@@ -101,6 +101,22 @@ $exui-tab-border-width: 1px;
   z-index: 2;
 }
 
+@include govuk-media-query($until: tablet) {
+  .mat-mdc-tab-group > .mat-mdc-tab-header {
+    .mat-mdc-tab-header-pagination {
+      display: none;
+    }
+
+    .mat-mdc-tab-list {
+      transform: none !important;
+    }
+
+    .mat-mdc-tab-labels {
+      flex-wrap: wrap;
+    }
+  }
+}
+
 // =============================================================================
 // Autocomplete
 // =============================================================================

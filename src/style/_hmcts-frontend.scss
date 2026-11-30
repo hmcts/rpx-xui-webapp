@@ -79,14 +79,8 @@ $hmcts-govuk-light-blue: #5694ca;
 }
 
 @include govuk-media-query($until: desktop) {
-  .js-enabled .hmcts-filter-layout__filter {
-    background-color: govuk-colour('white');
-    position: fixed;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    overflow-y: scroll;
-    z-index: 100;
+  .hmcts-filter-layout__filter {
+    margin-bottom: govuk-spacing(6);
   }
 }
 

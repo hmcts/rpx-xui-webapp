@@ -4,9 +4,13 @@
   display: flex;
   flex-direction: row;
 
+  // Wrap on narrow screens so the label, input and button never push the header past the viewport.
   form {
     display: flex;
+    flex-wrap: wrap;
     align-items: flex-start;
+    row-gap: govuk.govuk-spacing(1);
+    max-width: 100%;
   }
 
   .case-reference-search-label {
@@ -16,6 +20,8 @@
 
   .govuk-input {
     width: 219px;
+    min-width: 0;
+    flex: 0 1 219px;
   }
 
   .govuk-button {

@@ -35,7 +35,31 @@ import { getUserRolesExcludingSpecificAccessApprover } from '../../shared/utils/
  */
 export class AppHeaderComponent implements OnInit, OnDestroy {
   private static readonly ERROR_PAGE_URLS = ['/service-down', '/not-authorised'];
-  private static readonly CASE_PAGE_URL = /^\/cases\/(case-details|restricted-case-access)\//;
+  // Case pages, plus the loader the header case-reference search passes through on the way to one.
+  private static readonly CASE_PAGE_URL = /^\/cases\/((case-details|restricted-case-access)\/|case-loader(?:[/?#]|$))/;
+  // The section the user opened a case from (e.g. My work). Case pages render their own header
+  // instance and some task links reload the app, so it is kept in session storage for this tab.
+  public static readonly LAST_SECTION_STORAGE_KEY = 'exui-last-nav-section';
+
+  private static get lastActiveHref(): string | undefined {
+    try {
+      return sessionStorage.getItem(AppHeaderComponent.LAST_SECTION_STORAGE_KEY) || undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  private static set lastActiveHref(href: string | undefined) {
+    try {
+      if (href) {
+        sessionStorage.setItem(AppHeaderComponent.LAST_SECTION_STORAGE_KEY, href);
+      } else {
+        sessionStorage.removeItem(AppHeaderComponent.LAST_SECTION_STORAGE_KEY);
+      }
+    } catch {
+      // Storage unavailable: case pages fall back to Case list.
+    }
+  }
 
   private static withActiveHref(items: NavigationItem[], activeHref: string | undefined): NavigationItem[] {
     return items.map((item) => ({ ...item, active: !!activeHref && item.href === activeHref }));
@@ -217,12 +241,15 @@ export class AppHeaderComponent implements OnInit, OnDestroy {
     const previouslyActiveHref = this.navItems?.find((item) => item.active)?.href;
     if (AppHeaderComponent.ERROR_PAGE_URLS.includes(path)) {
       // Error pages are reached by redirect from the section the user was in, so keep that section selected.
-      this.navItems = AppHeaderComponent.withActiveHref(items, previouslyActiveHref);
+      this.navItems = AppHeaderComponent.withActiveHref(items, previouslyActiveHref || AppHeaderComponent.lastActiveHref);
     } else if (AppHeaderComponent.CASE_PAGE_URL.test(path)) {
       // A case can be opened from several sections; keep the one the user came from, else Case list.
-      this.navItems = AppHeaderComponent.withActiveHref(items, previouslyActiveHref || '/cases');
+      // The remembered section comes from the URL of the last section page, so it does not depend on
+      // which header instance (case pages render their own) handles this navigation.
+      this.navItems = AppHeaderComponent.withActiveHref(items, AppHeaderComponent.lastActiveHref || previouslyActiveHref || '/cases');
     } else {
       this.navItems = AppUtils.setActiveLink(items, this.router.url);
+      AppHeaderComponent.lastActiveHref = this.navItems.find((item) => item.active)?.href;
     }
   }
 }

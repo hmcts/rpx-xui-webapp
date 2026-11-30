@@ -13,6 +13,12 @@ $hmcts-images-path: '/assets/images/';
   }
 }
 
+// The CCD case header carries its own top margin (47px title, 40px reference), so the wrapper
+// padding would double the gap below the phase banner on case details.
+.govuk-main-wrapper:has(ccd-case-header) {
+  padding-top: 0;
+}
+
 // The cookie banner, header, service navigation, phase banner and page content use the full page
 // width (with GOV.UK gutters) so wide case and task tables have room and everything lines up on the left.
 body .govuk-width-container {

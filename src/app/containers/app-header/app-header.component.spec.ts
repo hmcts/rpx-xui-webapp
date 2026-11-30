@@ -41,6 +41,7 @@ describe('AppHeaderComponent', () => {
   let stateStoreMock: Store<fromActions.State>;
 
   beforeEach(async () => {
+    sessionStorage.removeItem(AppHeaderComponent.LAST_SECTION_STORAGE_KEY);
     dispatchSpy = spyOn(storeMock, 'dispatch');
     subscribeSpy = spyOn(subscriptionMock, 'unsubscribe');
     headerConfigServiceMock.constructHeaderConfig.and.returnValue(of(AppConstants.DEFAULT_MENU_ITEMS));
@@ -329,6 +330,32 @@ describe('AppHeaderComponent', () => {
       (component as any).setupActiveNavLink(caseNavItems());
 
       expect(component.navItems.map((item) => item.active)).toEqual([false, true, false]);
+    });
+
+    it('should keep the originating section when a new header instance shows the case', () => {
+      (component.router as any).url = '/work/my-work/list';
+      (component as any).setupActiveNavLink(caseNavItems());
+      expect(component.navItems.map((item) => item.active)).toEqual([true, false, false]);
+
+      // Case pages render their own header (and some task links reload the app), so the next
+      // instance starts without nav items.
+      component.navItems = undefined;
+      (component.router as any).url = '/cases/case-details/IA/Asylum/1773932663436290';
+      (component as any).setupActiveNavLink(caseNavItems());
+
+      expect(component.navItems.map((item) => item.active)).toEqual([true, false, false]);
+    });
+
+    it('should keep the originating section through the case loader to a restricted case', () => {
+      const items = [...caseNavItems(), { text: 'Find case', href: '', active: false, align: 'right' }];
+      (component.router as any).url = '/search';
+      (component as any).setupActiveNavLink(items);
+
+      for (const url of ['/cases/case-loader', '/cases/restricted-case-access/1773932663436290']) {
+        (component.router as any).url = url;
+        (component as any).setupActiveNavLink(items);
+        expect(component.navItems.map((item) => item.active)).toEqual([false, false, true, false]);
+      }
     });
   });
 });

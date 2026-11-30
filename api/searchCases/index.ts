@@ -47,7 +47,7 @@ export function prepareElasticQuery(
   body: any,
   user: UserInfo
 ): ElasticSearchQuery {
-  const metaCriteria = queryParams as { [key: string]: string };
+  const metaCriteria = { ...queryParams } as { [key: string]: string };
   const { bounds, error } = readLastModifiedBounds(metaCriteria);
   if (error !== undefined) {
     throw new Error(error);
@@ -61,6 +61,21 @@ export function prepareElasticQuery(
   const canPerformWildCardSearch: boolean = userCanPerformWildCardSearch(user);
   const caseType: string = metaCriteria.ctid;
   const fieldsToApplyWildCardSearchesTo = getConfigValue(WILDCARD_SEARCH_FIELDS) as { [key: string]: string[] };
+  const stateIds = getStateIds(metaCriteria.state);
+  delete metaCriteria.state;
+
+  if (stateIds.length === 1) {
+    matchList.push({
+      match: {
+        state: {
+          operator: 'and',
+          query: stateIds[0],
+        },
+      },
+    });
+  } else if (stateIds.length > 1) {
+    matchList.push({ terms: { 'state.keyword': stateIds } });
+  }
 
   Object.keys(metaCriteria).map((key: string): void => {
     if (
@@ -228,6 +243,14 @@ export function prepareElasticQuery(
     native_es_query: nativeEsQuery,
     supplementary_data: ['*'],
   };
+}
+
+function getStateIds(stateValue: string | string[]): string[] {
+  const values = Array.isArray(stateValue) ? stateValue : stateValue ? [stateValue] : [];
+  return values
+    .flatMap((state) => String(state).split(','))
+    .map((state) => state.trim())
+    .filter(Boolean);
 }
 
 function prepareSort(params) {

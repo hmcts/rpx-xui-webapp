@@ -1,4 +1,4 @@
-import { SessionStorageGuard } from '@hmcts/ccd-case-ui-toolkit';
+import { SessionStorageGuard } from '@hmcts/ccd-case-ui-toolkit/core';
 import { ROUTES } from './app.routes';
 import { SitemapComponent } from './components';
 import { AuthGuard } from './services/auth/auth.guard';

@@ -41,7 +41,7 @@ test.describe(
       await expect(page.getByRole('tab', { name: 'Hearings', exact: true })).toHaveAttribute('aria-selected', 'true');
       await expect(page.getByText('Current and upcoming', { exact: true })).toBeVisible();
       await expect
-        .poll(() => page.evaluate((key) => JSON.parse(sessionStorage.getItem(key)), jurisdictionStorageKey))
+        .poll(() => page.evaluate((key) => JSON.parse(sessionStorage.getItem(key) ?? 'null'), jurisdictionStorageKey))
         .toEqual(HEARINGS_WA_SUPPORTED_JURISDICTIONS);
 
       await hearingsTabPage.openRequestHearing();
@@ -95,7 +95,7 @@ test.describe(
       await page.goto('/cases');
       await globalSearchPage.performGlobalSearchWithCase(GLOBAL_SEARCH_CASE_REFERENCE, 'PUBLICLAW');
       await expect(globalSearchPage.viewLink).toBeVisible();
-      expect(await page.evaluate((key) => JSON.parse(sessionStorage.getItem(key)), jurisdictionStorageKey)).toEqual(
+      expect(await page.evaluate((key) => JSON.parse(sessionStorage.getItem(key) ?? 'null'), jurisdictionStorageKey)).toEqual(
         HEARINGS_WA_SUPPORTED_JURISDICTIONS
       );
       await globalSearchPage.viewLink.click();

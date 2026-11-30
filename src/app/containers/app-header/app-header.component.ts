@@ -246,7 +246,10 @@ export class AppHeaderComponent implements OnInit, OnDestroy {
       // A case can be opened from several sections; keep the one the user came from, else Case list.
       // The remembered section comes from the URL of the last section page, so it does not depend on
       // which header instance (case pages render their own) handles this navigation.
-      this.navItems = AppHeaderComponent.withActiveHref(items, AppHeaderComponent.lastActiveHref || previouslyActiveHref || '/cases');
+      this.navItems = AppHeaderComponent.withActiveHref(
+        items,
+        AppHeaderComponent.lastActiveHref || previouslyActiveHref || '/cases'
+      );
     } else {
       this.navItems = AppUtils.setActiveLink(items, this.router.url);
       AppHeaderComponent.lastActiveHref = this.navItems.find((item) => item.active)?.href;

@@ -118,6 +118,19 @@ describe('WA Supported Jurisdictions', () => {
       expect(next).not.to.have.been.called;
     });
 
+    it('should include the current user jurisdictions in the detailed services', async () => {
+      req.session = { passport: { user: { userinfo: { uid: 'user-1' } } } };
+      getConfigValueStub.withArgs('waSupportedJurisdictionUsers').returns([{ uid: 'user-1', jurisdictions: 'SSCS' }]);
+      httpGetStub.resolves({
+        data: [...mockRefDataResponse.data, { ccd_service_name: 'SSCS', service_short_description: 'Social Security' }],
+      });
+
+      await waSupportedJurisdictions.getDetailedWASupportedJurisdictions(req, res, next);
+
+      expect(res.send.firstCall.args[0]).to.deep.include({ serviceId: 'SSCS', serviceName: 'Social Security' });
+      expect(next).not.to.have.been.called;
+    });
+
     it('should handle errors when getting detailed jurisdictions', async () => {
       const error = new Error('API Error');
       httpGetStub.rejects(error);
@@ -178,6 +191,43 @@ describe('WA Supported Jurisdictions', () => {
       expect(res.send).to.have.been.calledWith(['']);
       expect(res.status).to.have.been.calledWith(200);
     });
+
+    it('should add configured jurisdictions for the current user and remove duplicates', async () => {
+      req.session = { passport: { user: { userinfo: { uid: 'user-1' } } } };
+      getConfigValueStub.withArgs('waSupportedJurisdictionUsers').returns([{ uid: 'user-1', jurisdictions: 'CIVIL,SSCS, SSCS' }]);
+
+      await waSupportedJurisdictions.getWASupportedJurisdictions(req, res, next);
+
+      expect(res.send).to.have.been.calledWith(['IA', 'CIVIL', 'PRIVATELAW', 'PUBLICLAW', 'EMPLOYMENT', 'ST_CIC', 'SSCS']);
+    });
+
+    it('should add configured jurisdictions when the current user is identified by id', async () => {
+      req.session = { passport: { user: { userinfo: { id: 'user-1' } } } };
+      getConfigValueStub.withArgs('waSupportedJurisdictionUsers').returns([{ uid: 'user-1', jurisdictions: 'SSCS' }]);
+
+      await waSupportedJurisdictions.getWASupportedJurisdictions(req, res, next);
+
+      expect(res.send).to.have.been.calledWith(['IA', 'CIVIL', 'PRIVATELAW', 'PUBLICLAW', 'EMPLOYMENT', 'ST_CIC', 'SSCS']);
+    });
+
+    it('should use only the global jurisdictions when the current user has no override', async () => {
+      req.session = { passport: { user: { userinfo: { uid: 'user-2' } } } };
+      getConfigValueStub.withArgs('waSupportedJurisdictionUsers').returns([{ uid: 'user-1', jurisdictions: 'SSCS' }]);
+
+      await waSupportedJurisdictions.getWASupportedJurisdictions(req, res, next);
+
+      expect(res.send).to.have.been.calledWith(['IA', 'CIVIL', 'PRIVATELAW', 'PUBLICLAW', 'EMPLOYMENT', 'ST_CIC']);
+    });
+
+    it('should ignore an invalid user override configuration', async () => {
+      req.session = { passport: { user: { userinfo: { uid: 'user-1' } } } };
+      getConfigValueStub.withArgs('waSupportedJurisdictionUsers').returns({ uid: 'user-1', jurisdictions: 'SSCS' });
+
+      await waSupportedJurisdictions.getWASupportedJurisdictions(req, res, next);
+
+      expect(res.send).to.have.been.calledWith(['IA', 'CIVIL', 'PRIVATELAW', 'PUBLICLAW', 'EMPLOYMENT', 'ST_CIC']);
+      expect(next).not.to.have.been.called;
+    });
   });
 
   describe('getWASupportedJurisdictionsList', () => {
@@ -204,6 +254,15 @@ describe('WA Supported Jurisdictions', () => {
       const jurisdictionList = waSupportedJurisdictions.getWASupportedJurisdictionsList();
 
       expect(jurisdictionList).to.deep.equal(['']);
+    });
+
+    it('should apply a user override for internal consumers', () => {
+      req.session = { passport: { user: { userinfo: { uid: 'user-1' } } } };
+      getConfigValueStub.withArgs('waSupportedJurisdictionUsers').returns([{ uid: 'user-1', jurisdictions: 'SSCS' }]);
+
+      const jurisdictionList = waSupportedJurisdictions.getWASupportedJurisdictionsList(req);
+
+      expect(jurisdictionList).to.include('SSCS');
     });
   });
 

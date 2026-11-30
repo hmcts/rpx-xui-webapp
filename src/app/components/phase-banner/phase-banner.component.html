@@ -7,6 +7,9 @@
         class="language govuk-js-link"
       >
         {{ currentLang == 'cy' ? 'English' : currentLang == 'en' ? 'Cymraeg' : 'English' }}
+        <span class="govuk-visually-hidden">{{
+          (currentLang === 'en' ? '(Change the page language to Welsh)' : '(Change the page language to English)') | rpxTranslate
+        }}</span>
       </button>
     </ng-container>
     <p class="govuk-phase-banner__content">

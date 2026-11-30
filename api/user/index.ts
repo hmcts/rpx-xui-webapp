@@ -44,8 +44,20 @@ export async function getUserDetails(req, res: Response, next: NextFunction): Pr
       token: `Bearer ${bearerToken}`,
       filterOwnerHash: userId ? createHash('sha256').update(`exui-filter-owner:${userId}`).digest('hex') : undefined,
     };
-    trackTrace(`User ${userInfo?.id} roles: ${JSON.stringify(userInfo.roles)}`, { functionCall: 'getUserDetails' });
-    trackTrace(`User ${userInfo?.id} has ${userInfo?.roleCategories} roleCategories`, { functionCall: 'getUserDetails' });
+    /**
+     * Only emit user role telemetry when a valid user ID is available.
+     *
+     * Previously these traces were also emitted when userInfo.id was undefined,
+     * generating millions of low-value "User undefined..." entries in
+     * Application Insights and contributing to unnecessary telemetry costs.
+     *
+     * The traces are retained for valid users to preserve the existing
+     * diagnostic behaviour while preventing the known unnecessary telemetry.
+     */
+    if (userInfo.id) {
+      trackTrace(`User ${userInfo.id} roles: ${JSON.stringify(userInfo.roles)}`, { functionCall: 'getUserDetails' });
+      trackTrace(`User ${userInfo.id} has ${userInfo?.roleCategories} roleCategories`, { functionCall: 'getUserDetails' });
+    }
     res.send({
       canShareCases,
       roleAssignmentInfo,

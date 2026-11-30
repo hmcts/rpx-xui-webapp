@@ -36,7 +36,7 @@ test.describe(
       });
 
       await page.goto(caseDetailsUrl());
-      await expect(page.getByRole('tab', { name: 'Tasks', exact: true })).toBeVisible();
+      await expect(page.getByRole('tab', { name: /^Tasks(?:,|$)/ })).toBeVisible();
       await page.getByRole('tab', { name: 'Hearings', exact: true }).click();
       await expect(page.getByRole('tab', { name: 'Hearings', exact: true })).toHaveAttribute('aria-selected', 'true');
       await expect(page.getByText('Current and upcoming', { exact: true })).toBeVisible();
@@ -50,7 +50,7 @@ test.describe(
 
       await expect(page).toHaveURL(/#Hearings$/);
       await expect(page.getByRole('tab', { name: 'Hearings', exact: true })).toHaveAttribute('aria-selected', 'true');
-      await expect(page.getByRole('tab', { name: 'Tasks', exact: true })).toHaveAttribute('aria-selected', 'false');
+      await expect(page.getByRole('tab', { name: /^Tasks(?:,|$)/ })).toHaveAttribute('aria-selected', 'false');
       await expect(page.getByText('Current and upcoming', { exact: true })).toBeVisible();
       expect(jurisdictionRequests).toEqual([]);
     });
@@ -103,9 +103,9 @@ test.describe(
       await expect(page).toHaveURL(
         new RegExp(`/cases/case-details/PUBLICLAW/CARE_SUPERVISION_EPO/${GLOBAL_SEARCH_CASE_REFERENCE}#Summary$`)
       );
-      await expect(page.getByRole('tab', { name: 'Tasks', exact: true })).toBeVisible();
+      await expect(page.getByRole('tab', { name: /^Tasks(?:,|$)/ })).toBeVisible();
       await expect(page.getByRole('tab', { name: /^Summary(?:,|$)/ })).toHaveAttribute('aria-selected', 'true');
-      await expect(page.getByRole('tab', { name: 'Tasks', exact: true })).toHaveAttribute('aria-selected', 'false');
+      await expect(page.getByRole('tab', { name: /^Tasks(?:,|$)/ })).toHaveAttribute('aria-selected', 'false');
       await expect(page.getByText('Case information', { exact: true }).first()).toBeVisible();
       expect(jurisdictionRequests).toEqual([]);
     });

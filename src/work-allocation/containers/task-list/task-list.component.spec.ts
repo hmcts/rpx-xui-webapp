@@ -480,7 +480,7 @@ describe('TaskListComponent', () => {
     it('preserves booking navigation state when updating the selected task hash', () => {
       component = fixture.componentInstance.appComponentRef;
       const location = TestBed.inject(Location);
-      const state = { location: { ids: ['20262'] }, bookingFilterApplied: true, navigationId: 2 };
+      const state = { location: { ids: ['20262'] }, bookingHandoffId: 'booking-handoff', navigationId: 2 };
       spyOn(location, 'path').and.returnValue(mockRouter.url);
       spyOn(location, 'getState').and.returnValue(state);
       const go = spyOn(location, 'go');

@@ -71,6 +71,7 @@ export class MyWorkFilterComponent implements OnInit, OnDestroy {
   public toggleFilter = false;
   public errorSubscription: Subscription;
   private readonly bookingFilterApplied: boolean;
+  private readonly bookingHandoffKey: string;
   private routeSubscription: Subscription;
   private subscription: Subscription;
   private selectedLocationsSubscription: Subscription;
@@ -95,11 +96,16 @@ export class MyWorkFilterComponent implements OnInit, OnDestroy {
     // The filter can be created after NavigationEnd, when there is no current navigation.
     const navigationState = this.router.getCurrentNavigation()?.extras?.state ?? history.state;
     this.bookingLocations = navigationState?.location?.ids ?? [];
-    this.bookingFilterApplied = navigationState?.bookingFilterApplied === true;
-    if (this.bookingLocations.length && !this.bookingFilterApplied) {
-      // Mark the originating entry before asynchronous initialization or a tab change.
-      // Retain the IDs so a reload still identifies this as a visit from a booking.
-      history.replaceState({ ...history.state, ...navigationState, bookingFilterApplied: true }, '');
+    this.bookingFilterApplied = false;
+    if (this.bookingLocations.length) {
+      const handoffId = navigationState?.bookingHandoffId ?? crypto.randomUUID();
+      this.bookingHandoffKey = `booking-filter-applied:${handoffId}`;
+      this.bookingFilterApplied = this.sessionStorageService.getItem(this.bookingHandoffKey) === 'true';
+      if (!navigationState?.bookingHandoffId) {
+        // Identify the originating entry before asynchronous initialization or a tab change.
+        // Completion is stored separately only after the booking filter is persisted.
+        history.replaceState({ ...history.state, ...navigationState, bookingHandoffId: handoffId }, '');
+      }
     }
     this.router.events
       .pipe(
@@ -264,7 +270,7 @@ export class MyWorkFilterComponent implements OnInit, OnDestroy {
         !userDetails.roleAssignmentInfo?.some((p) => p.roleType && p.roleType === 'ORGANISATION' && !p.bookable);
       if (isFeePaidJudgeWithNoBooking) {
         localStorage.removeItem(MyWorkFilterComponent.FILTER_NAME);
-      } else if (!isLocationsAvailable) {
+      } else if (!filterService && !isLocationsAvailable) {
         const baseLocations: string[] = [];
         userDetails.roleAssignmentInfo.forEach((roleAssignment) => {
           const roleJurisdiction = roleAssignment.jurisdiction;
@@ -297,6 +303,9 @@ export class MyWorkFilterComponent implements OnInit, OnDestroy {
     // if there are bookings we have been led to this by or if there is no saved filter
     if ((this.defaultLocations && this.defaultLocations.length > 0) || !savedFilterSetting) {
       this.filterService.persist(this.fieldsSettings, this.fieldsConfig.persistence);
+      if (this.bookingLocations.length && this.bookingHandoffKey) {
+        this.sessionStorageService.setItem(this.bookingHandoffKey, 'true');
+      }
       this.filterService.isInitialSetting = true;
     }
   }

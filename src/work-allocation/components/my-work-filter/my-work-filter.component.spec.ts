@@ -285,6 +285,16 @@ describe('MyWorkFilterComponent booking handoff', () => {
   const aberdeen = { epimms_id: '219164', site_name: 'Aberdeen Tribunal Hearing Centre' };
   let component: MyWorkFilterComponent;
   let originalHistoryState: unknown;
+  let sessionItems: Map<string, string>;
+  let userDetails: {
+    roleAssignmentInfo: Array<{
+      jurisdiction: string;
+      roleType: string;
+      bookable?: boolean;
+      substantive?: string;
+      baseLocation?: string;
+    }>;
+  };
   let serviceNames: BehaviorSubject<typeof servicesMap>;
   let router: jasmine.SpyObj<Router>;
   let filterService: jasmine.SpyObj<FilterService>;
@@ -292,6 +302,8 @@ describe('MyWorkFilterComponent booking handoff', () => {
 
   beforeEach(() => {
     originalHistoryState = history.state;
+    sessionItems = new Map();
+    userDetails = { roleAssignmentInfo: [{ jurisdiction: 'IA', roleType: 'ORGANISATION', bookable: true }] };
     serviceNames = new BehaviorSubject(servicesMap);
     history.replaceState({}, '');
     router = jasmine.createSpyObj('Router', ['getCurrentNavigation'], { events: of(), url: '/work/my-work/list' });
@@ -313,8 +325,12 @@ describe('MyWorkFilterComponent booking handoff', () => {
       { getUsersAssignedTasks: () => assignedTasks, currentTasks$: of([]) } as any,
       { getWASupportedJurisdictions: () => of(['IA']) } as WASupportedJurisdictionsService,
       { getTypesOfWork: () => of(typesOfWorkForBooking) } as TaskTypesService,
-      { getItem: () => '[]' } as any,
-      { pipe: () => of({ roleAssignmentInfo: [{ jurisdiction: 'IA', roleType: 'ORGANISATION', bookable: true }] }) } as any,
+      {
+        getItem: (key: string) =>
+          ['regionLocations', 'bookableServices'].includes(key) ? '[]' : (sessionItems.get(key) ?? null),
+        setItem: (key: string, value: string) => sessionItems.set(key, value),
+      } as any,
+      { pipe: () => of(userDetails) } as any,
       { getValue: () => serviceNames } as any
     );
     component.ngOnInit();
@@ -376,7 +392,7 @@ describe('MyWorkFilterComponent booking handoff', () => {
       location: { ids: [london.epimms_id] },
       navigationId: 2,
       newBooking: true,
-      bookingFilterApplied: true,
+      bookingHandoffId: jasmine.any(String),
     });
     component.ngOnDestroy();
     filterService.get.and.returnValue({ id: filterId, fields: [{ name: 'locations', value: [aberdeen] }] });
@@ -388,17 +404,20 @@ describe('MyWorkFilterComponent booking handoff', () => {
     expect(filterService.persist).not.toHaveBeenCalled();
   });
 
-  it('marks the originating entry before pending requests finish after a tab change', () => {
+  it('tracks completion for the originating entry when pending requests finish after a tab change', () => {
     const assignedTasks = new Subject<[]>();
     history.replaceState({ location: { ids: [london.epimms_id] }, navigationId: 2 }, '');
     initialise(assignedTasks);
     const bookingEntry = history.state;
-    expect(bookingEntry.bookingFilterApplied).toBe(true);
+    const completionKey = `booking-filter-applied:${bookingEntry.bookingHandoffId}`;
+    expect(bookingEntry.bookingHandoffId).toEqual(jasmine.any(String));
+    expect(sessionItems.has(completionKey)).toBe(false);
     expect(filterService.persist).not.toHaveBeenCalled();
 
     // The shared filter stays mounted when switching to Available tasks.
     history.replaceState({ navigationId: 3 }, '');
     assignedTasks.next([]);
+    expect(sessionItems.get(completionKey)).toBe('true');
     expect(history.state).toEqual({ navigationId: 3 });
     expect(filterService.persist).toHaveBeenCalledTimes(1);
     component.ngOnDestroy();
@@ -412,10 +431,90 @@ describe('MyWorkFilterComponent booking handoff', () => {
   });
 
   it('retries booking defaults on reload if initialization never persisted a filter', () => {
-    history.replaceState({ location: { ids: [london.epimms_id] }, bookingFilterApplied: true }, '');
+    history.replaceState({ location: { ids: [london.epimms_id] }, bookingHandoffId: 'previous-handoff' }, '');
+    sessionItems.set('booking-filter-applied:previous-handoff', 'true');
     initialise();
     expect(component.defaultLocations).toEqual([london.epimms_id]);
     expect(filterService.persist).toHaveBeenCalled();
+  });
+
+  it('retries an interrupted booking handoff even when an older saved filter exists', () => {
+    const savedSetting = { id: filterId, fields: [{ name: 'locations', value: [aberdeen] }] };
+    filterService.get.and.returnValue(savedSetting);
+    history.replaceState({ location: { ids: [london.epimms_id] }, navigationId: 2 }, '');
+    initialise(new Subject<[]>());
+    expect(filterService.persist).not.toHaveBeenCalled();
+    component.ngOnDestroy();
+
+    initialise();
+    expect(component.defaultLocations).toEqual([london.epimms_id]);
+    expect(filterService.persist).toHaveBeenCalledWith(
+      jasmine.objectContaining({ fields: jasmine.arrayContaining([{ name: 'locations', value: [london] }]) }),
+      'session'
+    );
+  });
+
+  it('preserves an empty saved location and edited services and work types despite an eligible base location', () => {
+    const savedSetting = {
+      id: filterId,
+      fields: [
+        { name: 'services', value: ['SSCS'] },
+        { name: 'locations', value: [] },
+        { name: 'types-of-work', value: ['hearing_work'] },
+      ],
+    };
+    const original = JSON.parse(JSON.stringify(savedSetting));
+    filterService.get.and.returnValue(savedSetting);
+    userDetails = {
+      roleAssignmentInfo: [
+        {
+          jurisdiction: 'IA',
+          roleType: 'ORGANISATION',
+          substantive: 'Y',
+          baseLocation: aberdeen.epimms_id,
+        },
+      ],
+    };
+    initialise();
+    expect(component.defaultLocations).toBeNull();
+    expect(filterService.persist).not.toHaveBeenCalled();
+    expect(savedSetting).toEqual(original);
+  });
+
+  it('marks completion only after the booking filter has been persisted', () => {
+    history.replaceState({ location: { ids: [london.epimms_id] }, bookingHandoffId: 'persist-order' }, '');
+    const completionKey = 'booking-filter-applied:persist-order';
+    filterService.persist.and.callFake(() => expect(sessionItems.has(completionKey)).toBe(false));
+    initialise();
+    expect(filterService.persist).toHaveBeenCalledTimes(1);
+    expect(sessionItems.get(completionKey)).toBe('true');
+  });
+
+  it('does not mark completion if saving the booking filter fails', () => {
+    history.replaceState({ location: { ids: [london.epimms_id] }, bookingHandoffId: 'failed-persistence' }, '');
+    initialise(new Subject<[]>());
+    filterService.persist.and.throwError('Storage unavailable');
+    expect(() => component['persistFirstSetting']()).toThrowError('Storage unavailable');
+    expect(sessionItems.has('booking-filter-applied:failed-persistence')).toBe(false);
+  });
+
+  it('still creates base-location defaults when there is no saved filter', () => {
+    userDetails = {
+      roleAssignmentInfo: [
+        {
+          jurisdiction: 'IA',
+          roleType: 'ORGANISATION',
+          substantive: 'Y',
+          baseLocation: aberdeen.epimms_id,
+        },
+      ],
+    };
+    initialise();
+    expect(component.defaultLocations).toEqual([aberdeen.epimms_id]);
+    expect(filterService.persist).toHaveBeenCalledWith(
+      jasmine.objectContaining({ fields: jasmine.arrayContaining([{ name: 'locations', value: [aberdeen] }]) }),
+      'session'
+    );
   });
 
   it('retains the single-location history handoff', () => {

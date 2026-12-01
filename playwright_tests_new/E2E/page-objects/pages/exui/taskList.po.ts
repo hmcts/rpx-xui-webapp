@@ -401,7 +401,10 @@ export class TaskListPage extends Base {
 
     for (let attempt = 1; attempt <= TASK_LIST_NAVIGATION_ATTEMPTS; attempt += 1) {
       try {
-        await this.page.goto(path, { waitUntil: 'commit', timeout: Math.min(15_000, remaining()) });
+        const response = await this.page.goto(path, { waitUntil: 'commit', timeout: Math.min(15_000, remaining()) });
+        if (response && response.status() >= 400) {
+          throw new Error(`Task list document GET ${response.url()} returned HTTP ${response.status()} while ${context}.`);
+        }
         break;
       } catch (error) {
         const navigationError = error as Error;

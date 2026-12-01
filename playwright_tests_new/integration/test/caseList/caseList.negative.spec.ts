@@ -17,6 +17,10 @@ test.beforeEach(async ({ page }) => {
     const body = JSON.stringify({ workbasketInputs: [] });
     await route.fulfill({ status: 200, contentType: 'application/json', body });
   });
+  await page.route('**/data/internal/case-types/**/work-basket-inputs*', async (route) => {
+    const body = JSON.stringify({ workbasketInputs: [] });
+    await route.fulfill({ status: 200, contentType: 'application/json', body });
+  });
 });
 
 test.describe(

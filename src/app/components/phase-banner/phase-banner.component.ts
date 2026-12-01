@@ -1,4 +1,5 @@
-import { Component, Input, OnDestroy, OnInit } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
+import { Component, Inject, Input, OnDestroy, OnInit } from '@angular/core';
 import { RpxLanguage, RpxTranslationService } from 'rpx-xui-translation';
 import { Subscription } from 'rxjs';
 import { SessionStorageService } from '../../../app/services';
@@ -21,7 +22,8 @@ export class PhaseBannerComponent implements OnInit, OnDestroy {
 
   constructor(
     private readonly langService: RpxTranslationService,
-    private readonly sessionStorageService: SessionStorageService
+    private readonly sessionStorageService: SessionStorageService,
+    @Inject(DOCUMENT) private readonly document: Document
   ) {}
 
   public ngOnInit(): void {
@@ -53,6 +55,7 @@ export class PhaseBannerComponent implements OnInit, OnDestroy {
   }
 
   private applyLanguageChanges(language: RpxLanguage): void {
+    this.document.documentElement.lang = language;
     const bannerPreviouslyClosed = this.sessionStorageService.getItem(this.bannerClosedSessionKey) === 'true';
     // Show banner when Welsh and not previously closed
     this.bannerPresent = language === 'cy' && !bannerPreviouslyClosed;

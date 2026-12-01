@@ -112,6 +112,7 @@ describe('PhaseBannerComponent additional tests', () => {
   let fixture: ComponentFixture<PhaseBannerComponent>;
   let component: PhaseBannerComponent;
   let mockSessionStorage: any;
+  let originalDocumentLanguage: string;
 
   class MockTranslationService {
     private _language: RpxLanguage = 'en';
@@ -127,6 +128,7 @@ describe('PhaseBannerComponent additional tests', () => {
   }
 
   beforeEach(() => {
+    originalDocumentLanguage = document.documentElement.lang;
     mockSessionStorage = {
       getItem: jasmine.createSpy('getItem').and.callFake((key: string) => {
         if (key === 'bannerClosed') {
@@ -152,6 +154,42 @@ describe('PhaseBannerComponent additional tests', () => {
     fixture = TestBed.createComponent(PhaseBannerComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
+  });
+
+  afterEach(() => {
+    document.documentElement.lang = originalDocumentLanguage;
+  });
+
+  it('should declare English as the document language on init', () => {
+    expect(document.documentElement.lang).toBe('en');
+  });
+
+  it('should declare Welsh when the saved language is restored on init', () => {
+    fixture.destroy();
+    TestBed.inject(RpxTranslationService).language = 'cy';
+    document.documentElement.lang = 'en';
+
+    fixture = TestBed.createComponent(PhaseBannerComponent);
+    fixture.detectChanges();
+
+    expect(document.documentElement.lang).toBe('cy');
+  });
+
+  it('should update the document language when toggled in the banner', () => {
+    component.toggleLanguage('cy');
+    expect(document.documentElement.lang).toBe('cy');
+
+    component.toggleLanguage('en');
+    expect(document.documentElement.lang).toBe('en');
+  });
+
+  it('should update the document language when changed elsewhere through the translation service', () => {
+    const langService = TestBed.inject(RpxTranslationService);
+    langService.language = 'cy';
+    expect(document.documentElement.lang).toBe('cy');
+
+    langService.language = 'en';
+    expect(document.documentElement.lang).toBe('en');
   });
 
   it('should show banner on init when initial language is cy and not previously closed', () => {

@@ -89,6 +89,7 @@ const allWorkKnownViolations: KnownAxeViolation[] = [
 
 const staticAndErrorPages = [
   { path: '/accessibility', title: 'accessibility statement' },
+  { path: '/sitemap', title: 'site map' },
   { path: '/cookies', title: 'cookies' },
   { path: '/privacy-policy', title: 'privacy policy' },
   { path: '/get-help', title: 'get help' },
@@ -133,7 +134,8 @@ const solicitorUser = {
 };
 const globalSearchUser = {
   userId: 'a11y-global-search',
-  roles: ['caseworker', 'caseworker-publiclaw', 'caseworker-ia-caseofficer'],
+
+  roles: ['caseworker', 'caseworker-publiclaw', 'caseworker-ia-caseofficer', 'hmcts-legal-operations'],
   roleCategory: 'LEGAL_OPERATIONS',
   roleAssignmentInfo: [
     {

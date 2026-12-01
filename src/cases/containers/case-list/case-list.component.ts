@@ -1,7 +1,6 @@
 import { safeJsonParse } from '@hmcts/ccd-case-ui-toolkit/json-utils';
-import { ChangeDetectorRef, Component, OnDestroy, OnInit, ViewChild, ViewEncapsulation } from '@angular/core';
-import { FormGroup } from '@angular/forms';
 import {
+  CurrentUserService,
   CaseEditValidationError,
   CaseState,
   CaseType,
@@ -13,6 +12,8 @@ import {
   SearchResultViewItem,
   WindowService,
 } from '@hmcts/ccd-case-ui-toolkit';
+import { ChangeDetectorRef, Component, OnDestroy, OnInit, ViewChild, ViewEncapsulation } from '@angular/core';
+import { FormGroup } from '@angular/forms';
 import { FeatureToggleService } from '@hmcts/rpx-xui-common-lib';
 import { SharedCase } from '@hmcts/rpx-xui-common-lib';
 import { Store, select } from '@ngrx/store';
@@ -162,7 +163,7 @@ export class CaseListComponent implements OnInit, OnDestroy {
 
     this.triggerQuery();
 
-    this.userDetails = this.store.pipe(select(fromRoot.getUserDetails)) as unknown as Observable<any>;
+    this.userDetails = CurrentUserService.selectUserDetails(this.store, fromRoot.getUserDetails) as unknown as Observable<any>;
     this.pIsCaseShareVisible$ = combineLatest([this.userDetails, this.shareableJurisdictions$, this.jurisdiction$]).pipe(
       mergeMap((project) => {
         this.cd.detectChanges();

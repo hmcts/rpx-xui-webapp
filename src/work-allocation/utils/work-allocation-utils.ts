@@ -1,4 +1,5 @@
-import { CurrentUserService, safeJsonParse } from '@hmcts/ccd-case-ui-toolkit';
+import { safeJsonParse } from '@hmcts/ccd-case-ui-toolkit/json-utils';
+import { CurrentUserService } from '@hmcts/ccd-case-ui-toolkit';
 import { NavigationExtras } from '@angular/router';
 import { PersonRole, RoleCategory } from '@hmcts/rpx-xui-common-lib';
 import { HMCTSServiceDetails } from '../../app/models';

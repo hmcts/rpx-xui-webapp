@@ -3201,13 +3201,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@hmcts/ccd-case-ui-toolkit@npm:7.4.29-innerhtml-security-update":
-  version: 7.4.29-innerhtml-security-update
-  resolution: "@hmcts/ccd-case-ui-toolkit@npm:7.4.29-innerhtml-security-update"
+"@hmcts/ccd-case-ui-toolkit@npm:7.4.29-innerhtml-security-update-1":
+  version: 7.4.29-innerhtml-security-update-1
+  resolution: "@hmcts/ccd-case-ui-toolkit@npm:7.4.29-innerhtml-security-update-1"
   dependencies:
     "@edium/fsm": "npm:^3.0.2"
     "@hmcts/ccpay-web-component": "npm:6.5.28"
-    "@hmcts/media-viewer": "npm:4.2.49"
+    "@hmcts/media-viewer": "npm:4.2.50-innerhtml-security-update-1"
     file-saver: "npm:^2.0.5"
     govuk-frontend: "npm:5.13.0"
     lz-string: "npm:^1.5.0"
@@ -3250,7 +3250,7 @@ __metadata:
     rxjs-compat: ^6.6.7
     underscore: ^1.9.1
     zone.js: ^0.15.1
-  checksum: 10/00657c62263fd1a2d0aa69b0f336676ee7b558ac06d452fa4a910d50ac7fce35d680d00918cecb2e962d6ce856cadbb7a31c8922148df4fdd99cbd3e4ce4afaa
+  checksum: 10/1396b7dfcd4bcb41751b1dd4288dbd141bb76fd815e5543548de8e55c2348123cf2deaf5280377da252f85266809333bc9cacb464bae1a641cadff6d1a1f9acd
   languageName: node
   linkType: hard
 
@@ -3268,38 +3268,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@hmcts/media-viewer@npm:4.2.49":
-  version: 4.2.49
-  resolution: "@hmcts/media-viewer@npm:4.2.49"
-  dependencies:
-    "@swimlane/ngx-datatable": "npm:^23.0.1"
-    moment-timezone: "npm:^0.6.2"
-    mutable-div: "npm:^2.0.0"
-    pdfjs-dist: "npm:^4.10.38"
-    socket.io-client: "npm:^4.8.0"
-    tslib: "npm:^2.3.0"
-    uuid: "npm:^11.1.1"
-  peerDependencies:
-    "@angular/animations": ^20.0.0
-    "@angular/cdk": ^20.0.0
-    "@angular/common": ^20.0.0
-    "@angular/core": ^20.0.0
-    "@angular/forms": ^20.0.0
-    "@angular/platform-browser": ^20.0.0
-    "@angular/router": ^20.0.0
-    "@ngrx/effects": ^20
-    "@ngrx/store": ^20
-    "@ngrx/store-devtools": ^20
-    ngx-chips: 3.0.0
-    rpx-xui-translation: 1.2.18
-    rxjs: ^7.8.2
-  checksum: 10/e4d5e83230e00fa0f0d0f91bf3b6b6e8d7e526b29ca4f759c93a037bb6e9a7e5eb76dd24769f9a38f0302728033d10fd0d8c5769117e1abc0d7d10ab42290a6a
-  languageName: node
-  linkType: hard
-
-"@hmcts/media-viewer@npm:4.2.50-innerhtml-security-update":
-  version: 4.2.50-innerhtml-security-update
-  resolution: "@hmcts/media-viewer@npm:4.2.50-innerhtml-security-update"
+"@hmcts/media-viewer@npm:4.2.50-innerhtml-security-update-1":
+  version: 4.2.50-innerhtml-security-update-1
+  resolution: "@hmcts/media-viewer@npm:4.2.50-innerhtml-security-update-1"
   dependencies:
     "@swimlane/ngx-datatable": "npm:23.0.1"
     moment-timezone: "npm:^0.6.2"
@@ -3322,7 +3293,7 @@ __metadata:
     ngx-chips: 3.0.0
     rpx-xui-translation: 1.2.18
     rxjs: ^7.8.2
-  checksum: 10/fc485e771f6812fe91f1ec327abe281582d45fb00f046c9a5953507d57983bd6ca34d273ef91c87bc47dbee3fda28034c26442ab42ad4c228028fa5abb43dbbd
+  checksum: 10/a4ef1c33ae61e69b6ee20f0fe4526ed8cbe875c2f465beae39e91294bdd67b8517153480e8c93463207c85b7fc4cfa2da8c9c1dad91c73c66c9353f50d2a5fda
   languageName: node
   linkType: hard
 
@@ -7525,7 +7496,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@swimlane/ngx-datatable@npm:23.0.1, @swimlane/ngx-datatable@npm:^23.0.1":
+"@swimlane/ngx-datatable@npm:23.0.1":
   version: 23.0.1
   resolution: "@swimlane/ngx-datatable@npm:23.0.1"
   dependencies:
@@ -20063,9 +20034,9 @@ __metadata:
     "@eslint-community/eslint-plugin-eslint-comments": "npm:^4.8.1"
     "@eslint/js": "npm:^9.39.5"
     "@faker-js/faker": "npm:^9.2.0"
-    "@hmcts/ccd-case-ui-toolkit": "npm:7.4.29-innerhtml-security-update"
+    "@hmcts/ccd-case-ui-toolkit": "npm:7.4.29-innerhtml-security-update-1"
     "@hmcts/ccpay-web-component": "npm:6.5.28"
-    "@hmcts/media-viewer": "npm:4.2.50-innerhtml-security-update"
+    "@hmcts/media-viewer": "npm:4.2.50-innerhtml-security-update-1"
     "@hmcts/nodejs-healthcheck": "npm:^1.8.6"
     "@hmcts/playwright-common": "npm:1.1.7"
     "@hmcts/properties-volume": "npm:^1.4.1"

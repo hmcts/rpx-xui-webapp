@@ -181,8 +181,9 @@ describe('Fee Pay Judge', () => {
       try {
         await getLocations(req, response, next);
         expect(spy.firstCall.args[0]).to.contain(
-          '/refdata/location/court-venues/venue-search?search-string=Gla&court-type-id=4,23,10&service_code=BFA1,AAA6,AAA7'
+          '/refdata/location/court-venues/venue-search?search-string=Gla&service_code=BFA1,AAA6,AAA7'
         );
+        expect(spy.firstCall.args[0]).not.to.contain('court-type-id=');
       } catch (err) {
         console.log(err.stack);
         throw new Error(err);
@@ -206,8 +207,9 @@ describe('Fee Pay Judge', () => {
       try {
         await getLocations(req, response, next);
         expect(spy.firstCall.args[0]).to.contain(
-          '/refdata/location/court-venues/venue-search?search-string=Gla&court-type-id=4,23,10&service_code=BFA1,AAA6'
+          '/refdata/location/court-venues/venue-search?search-string=Gla&service_code=BFA1,AAA6'
         );
+        expect(spy.firstCall.args[0]).not.to.contain('court-type-id=');
       } catch (err) {
         console.log(err.stack);
         throw new Error(err);
@@ -344,6 +346,7 @@ describe('Fee Pay Judge', () => {
 
       try {
         await getLocations(req, response, next);
+        expect(spy.firstCall.args[0]).not.to.contain('court-type-id=');
         expect(getSentLocations(response)).to.deep.equal(serviceFilteredLocations);
       } catch (err) {
         console.log(err.stack);

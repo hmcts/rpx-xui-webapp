@@ -43,7 +43,7 @@ export async function getLocations(req: EnhancedRequest, res: Response, next: Ne
   if (!isValidServiceId(serviceIds[0])) {
     serviceIds = getServiceIdsByService(serviceIds);
   }
-  const markupPath: string = `${url}/refdata/location/court-venues/venue-search?search-string=${searchTerm}&court-type-id=${courtTypeIds}&service_code=${serviceIds}`;
+  const markupPath: string = `${url}/refdata/location/court-venues/venue-search?search-string=${searchTerm}&service_code=${serviceIds}`;
   trackTrace(`POFCC-138 - Track trace - getLocations, markupPath used -->: ${markupPath}`, { functionCall: 'getLocations' });
   logger.info(`POFCC-138 - Logger - getLocations, markupPath used -->: ${markupPath}`);
   try {

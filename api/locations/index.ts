@@ -67,7 +67,7 @@ export async function getLocations(req: EnhancedRequest, res: Response, next: Ne
       // when we are trying to filter out locations when booking location is present - my work
       if (containsServiceCode) {
         const serviceCodes = isValidServiceId(userLocation.service)
-          ? [userLocation.service]
+          ? [userLocation.service.trim().toUpperCase()]
           : getServiceIdsByService([userLocation.service]);
         results = filterOutResultsWhenServiceCodePresent(results, locationIds, regionIds, serviceCodes);
       } else {
@@ -118,7 +118,7 @@ export function filterOutResultsWhenServiceCodePresent(
   logger.info('POFCC-138 - in new filter method filterOutResultsWhenServiceCodePresent');
   return locations.filter(
     (location) =>
-      (location.service_code && !serviceCodes.includes(location.service_code)) ||
+      (location.service_code && !serviceCodes.includes(location.service_code.trim().toUpperCase())) ||
       locationIds.includes(location.epimms_id) ||
       regions.includes(location.region_id)
   );

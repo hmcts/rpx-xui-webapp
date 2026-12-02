@@ -323,6 +323,32 @@ describe('Fee Pay Judge', () => {
       expect(getSentLocations(response).map((venue) => venue.epimms_id)).to.deep.equal(['1234', '2345']);
     });
 
+    for (const service of ['bfa1', ' BFA1 ']) {
+      it(`enforces direct service restrictions for the accepted spelling ${JSON.stringify(service)}`, async () => {
+        sandbox.stub(http, GET).resolves(
+          mockHttpResponse([
+            { ...mockLocations[0], service_code: 'BFA1' },
+            { ...mockLocations[1], service_code: ' bfa1 ' },
+            { ...mockLocations[2], service_code: 'AAA6' },
+          ])
+        );
+        const response = mockRes();
+        await getLocations(
+          mockReq({
+            body: {
+              searchTerm: 'Gla',
+              serviceIds: ['BFA1', 'AAA6'],
+              userLocations: [{ service, locations: [{ id: '1234' }] }],
+            },
+          }),
+          response,
+          next
+        );
+        expect(next).not.to.have.been.called;
+        expect(getSentLocations(response).map((venue) => venue.epimms_id)).to.deep.equal(['1234', '2345']);
+      });
+    }
+
     it('should not remove service_code results using the legacy court type cleanup', async () => {
       const serviceFilteredLocations = [
         {

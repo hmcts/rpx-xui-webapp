@@ -17,6 +17,8 @@
     "build:node": "cd api && yarn build",
     "build:node:dev": "cd api && yarn build:dev",
     "build:prod": "node --max_old_space_size=8192 node_modules/@angular/cli/bin/ng build --configuration production",
+    "build:stats": "node node_modules/@angular/cli/bin/ng build --configuration production --stats-json && node scripts/analyse-bundles.mjs dist/rpx-exui/browser",
+    "analyse:bundles": "node scripts/analyse-bundles.mjs dist/rpx-exui/browser",
     "cve": "yarn audit --groups dependencies --json | grep auditAdvisory > yarn-audit-known-issues",
     "clean": "rimraf node_modules",
     "coverage:node": "cd api && yarn coverage",

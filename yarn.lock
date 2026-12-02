@@ -3215,9 +3215,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@hmcts/ccd-case-ui-toolkit@npm:7.4.28-pofcc-156":
-  version: 7.4.28-pofcc-156
-  resolution: "@hmcts/ccd-case-ui-toolkit@npm:7.4.28-pofcc-156"
+"@hmcts/ccd-case-ui-toolkit@npm:7.4.28-exui-5310-sonar-fixes-v4":
+  version: 7.4.28-exui-5310-sonar-fixes-v4
+  resolution: "@hmcts/ccd-case-ui-toolkit@npm:7.4.28-exui-5310-sonar-fixes-v4"
   dependencies:
     "@edium/fsm": "npm:^3.0.2"
     "@hmcts/ccpay-web-component": "npm:6.5.28"
@@ -3264,7 +3264,7 @@ __metadata:
     rxjs-compat: ^6.6.7
     underscore: ^1.9.1
     zone.js: ^0.15.1
-  checksum: 10/a8a8de028d06a7b543a1ec0366624cbbb7f31c043420a253d806d4e94ada275e256f43592cb1cb4b526137bf9fab7951ff7d821c578d10c849e4426fe7877ecb
+  checksum: 10/aa89f657c6199a3ab505b28e80b9e2d2ac1756c7ccd73d65520b77fed3e9fb226a5777a92f67af9e2c2f96ca839879b650551b65ae1cd869ed9a4ffaaa96287f
   languageName: node
   linkType: hard
 
@@ -20119,7 +20119,7 @@ __metadata:
     "@eslint-community/eslint-plugin-eslint-comments": "npm:^4.8.1"
     "@eslint/js": "npm:^9.39.5"
     "@faker-js/faker": "npm:^9.2.0"
-    "@hmcts/ccd-case-ui-toolkit": "npm:7.4.28-pofcc-156"
+    "@hmcts/ccd-case-ui-toolkit": "npm:7.4.28-exui-5310-sonar-fixes-v4"
     "@hmcts/ccpay-web-component": "npm:6.5.28"
     "@hmcts/media-viewer": "npm:4.2.49"
     "@hmcts/nodejs-healthcheck": "npm:^1.8.6"

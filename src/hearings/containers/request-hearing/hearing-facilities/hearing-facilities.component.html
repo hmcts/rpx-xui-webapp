@@ -36,8 +36,9 @@
             </h2>
           </legend>
           <span class="govuk-error-message" *ngIf="!additionSecurityRequiredValid">
-            <span class="govuk-visually-hidden">{{ 'Error:' | rpxTranslate }}</span
-            >{{ hearingFacilitiesEnum.additionSecurityError | rpxTranslate }}
+            <span class="govuk-visually-hidden">{{ 'Error:' | rpxTranslate }}</span>{{
+              hearingFacilitiesEnum.additionSecurityError | rpxTranslate
+            }}
           </span>
           <div class="govuk-radios govuk-radios--inline">
             <div class="govuk-radios__item">

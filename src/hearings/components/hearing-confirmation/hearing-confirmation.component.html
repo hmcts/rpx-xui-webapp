@@ -17,8 +17,7 @@
             [routerLink]="['/', 'cases', 'case-details', jurisdiction, caseType, caseId, 'hearings']"
             class="govuk-link"
           >
-            {{ 'view the status of this hearing in the hearings tab' | rpxTranslate }} </a
-          >.
+            {{ 'view the status of this hearing in the hearings tab' | rpxTranslate }} </a>.
         </div>
         <div class="govuk-body" *ngIf="additionalDescription" [innerHtml]="additionalDescription | rpxTranslate"></div>
       </div>

@@ -87,8 +87,24 @@ test.describe('Multi-day work booking', { tag: ['@integration', '@integration-bo
         }
         await availableWorkRequest;
         await expect(taskListPage.taskListTable).toBeVisible();
+        const returnedMyTasksRequest = page.waitForRequest((request) => {
+          if (new URL(request.url()).pathname !== '/workallocation/task' || request.method() !== 'POST') {
+            return false;
+          }
+          const body = request.postDataJSON();
+          return body?.view === 'MyTasks' && body?.searchRequest?.pagination_parameters != null;
+        });
         await page.goBack();
         await expect(page).toHaveURL(/\/work\/my-work\/list/);
+        expect((await returnedMyTasksRequest).postDataJSON()).toMatchObject({
+          view: 'MyTasks',
+          searchRequest: {
+            search_parameters: expect.arrayContaining([
+              { key: 'user', operator: 'IN', values: [state.sessionUserId] },
+              { key: 'location', operator: 'IN', values: [singleLocationMock[0].epimms_id] },
+            ]),
+          },
+        });
       }
       expect(requests).toEqual([
         {

@@ -22,7 +22,7 @@ import { Location, LocationByEpimmsModel } from '../../models/dtos';
 import Task from '../../models/tasks/task.model';
 import { LocationDataService, WASupportedJurisdictionsService, WorkAllocationTaskService } from '../../services';
 import { TaskTypesService } from '../../services/task-types.service';
-import { locationWithinRegion, servicesMap } from '../../utils';
+import { handleFatalErrors, locationWithinRegion, servicesMap } from '../../utils';
 
 export const LOCATION_ERROR: ErrorMessage = {
   title: 'There is a problem',
@@ -193,6 +193,7 @@ export class MyWorkFilterComponent implements OnInit, OnDestroy {
     const applyingBookingAtStart =
       this.bookingLocations.length > 0 &&
       (!this.bookingFilterApplied || !this.filterService.get(MyWorkFilterComponent.FILTER_NAME));
+    const recoveringBooking = applyingBookingAtStart || this.bookingLocationRetryPending;
     let locationLookupFailed = false;
     if (applyingBookingAtStart) {
       this.defaultLocations = this.bookingLocations;
@@ -216,7 +217,16 @@ export class MyWorkFilterComponent implements OnInit, OnDestroy {
       .pipe(
         take(1),
         catchError((error) => {
-          if (!applyingBookingAtStart || !locationLookupFailed) {
+          if (
+            recoveringBooking &&
+            (error?.status === 401 ||
+              error?.status === 403 ||
+              (!locationLookupFailed && (error?.status === 500 || error?.status === 503)))
+          ) {
+            handleFatalErrors(error.status, this.router);
+            return EMPTY;
+          }
+          if (!recoveringBooking || !locationLookupFailed) {
             return throwError(() => error);
           }
           this.bookingLocationLookupFailed = true;
@@ -256,7 +266,7 @@ export class MyWorkFilterComponent implements OnInit, OnDestroy {
             !applyingBooking &&
             (savedDuringLookup || this.bookingLocationLookupFailed)
           ) {
-            this.filterService.persist(savedFilter, this.fieldsConfig.persistence);
+            this.filterService.persist(savedFilter, 'memory');
           } else {
             this.persistFirstSetting();
           }

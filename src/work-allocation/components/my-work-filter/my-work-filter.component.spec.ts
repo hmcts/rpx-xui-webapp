@@ -9,7 +9,7 @@ import { RouterTestingModule } from '@angular/router/testing';
 import { SessionStorageService } from '@hmcts/ccd-case-ui-toolkit';
 import { ExuiCommonLibModule, FeatureToggleService, FilterService } from '@hmcts/rpx-xui-common-lib';
 import { Store, StoreModule } from '@ngrx/store';
-import { BehaviorSubject, ReplaySubject, Subject, of } from 'rxjs';
+import { BehaviorSubject, ReplaySubject, Subject, defer, of, throwError } from 'rxjs';
 import * as fromAppStore from '../../../app/store';
 import { LocationDataService, WASupportedJurisdictionsService, WorkAllocationTaskService } from '../../services';
 import { TaskTypesService } from '../../services/task-types.service';
@@ -324,7 +324,7 @@ describe('MyWorkFilterComponent booking handoff', () => {
     userDetails = { roleAssignmentInfo: [{ jurisdiction: 'IA', roleType: 'ORGANISATION', bookable: true }] };
     serviceNames = new BehaviorSubject(servicesMap);
     history.replaceState({}, '');
-    router = jasmine.createSpyObj('Router', ['getCurrentNavigation'], { events: of(), url: '/work/my-work/list' });
+    router = jasmine.createSpyObj('Router', ['getCurrentNavigation', 'navigate'], { events: of(), url: '/work/my-work/list' });
     filterService = jasmine.createSpyObj('FilterService', ['get', 'persist', 'getStream'], {
       givenErrors: new BehaviorSubject(null),
     });
@@ -415,6 +415,102 @@ describe('MyWorkFilterComponent booking handoff', () => {
       );
       expect(sessionItems.get(completionKey)).toBe('true');
       expect(component.error).toBeNull();
+    });
+  });
+
+  [401, 403].forEach((status) => {
+    it(`routes a booking location lookup ${status} to the not-authorised page`, () => {
+      locationService.getSpecificLocations.and.returnValue(throwError(() => ({ status })));
+      history.replaceState({ location: { ids: [london.epimms_id] } }, '');
+      initialise();
+
+      expect(router.navigate).toHaveBeenCalledWith(['/not-authorised']);
+      expect(component.bookingLocationLookupFailed).toBe(false);
+      expect(component.error).toBeNull();
+      expect(filterService.persist).not.toHaveBeenCalled();
+      expect(sessionItems.has(`booking-filter-applied:${history.state.bookingHandoffId}`)).toBe(false);
+    });
+
+    it(`routes a booking location retry ${status} to the not-authorised page`, () => {
+      locationService.getSpecificLocations.and.returnValues(
+        of([]),
+        throwError(() => ({ status }))
+      );
+      history.replaceState({ location: { ids: [london.epimms_id] } }, '');
+      initialise();
+      component.retryBookingLocations();
+
+      expect(router.navigate).toHaveBeenCalledWith(['/not-authorised']);
+      expect(filterService.persist).not.toHaveBeenCalled();
+      expect(sessionItems.has(`booking-filter-applied:${history.state.bookingHandoffId}`)).toBe(false);
+    });
+
+    it(`routes an assigned-tasks ${status} during booking retry to the not-authorised page`, () => {
+      let calls = 0;
+      const assignedTasks = defer(() => (++calls === 1 ? of([]) : throwError(() => ({ status }))));
+      locationService.getSpecificLocations.and.returnValue(of([]));
+      history.replaceState({ location: { ids: [london.epimms_id] } }, '');
+      initialise(assignedTasks);
+      expect(component.bookingLocationLookupFailed).toBe(true);
+
+      component.retryBookingLocations();
+
+      expect(router.navigate).toHaveBeenCalledWith(['/not-authorised']);
+      expect(filterService.persist).not.toHaveBeenCalled();
+      expect(sessionItems.has(`booking-filter-applied:${history.state.bookingHandoffId}`)).toBe(false);
+    });
+  });
+
+  [500, 503].forEach((status) => {
+    it(`routes an assigned-tasks ${status} during booking retry to the service-down page`, () => {
+      let calls = 0;
+      const assignedTasks = defer(() => (++calls === 1 ? of([]) : throwError(() => ({ status }))));
+      locationService.getSpecificLocations.and.returnValue(of([]));
+      history.replaceState({ location: { ids: [london.epimms_id] } }, '');
+      initialise(assignedTasks);
+      expect(component.bookingLocationLookupFailed).toBe(true);
+
+      component.retryBookingLocations();
+
+      expect(router.navigate).toHaveBeenCalledWith(['/service-down']);
+      expect(filterService.persist).not.toHaveBeenCalled();
+      expect(sessionItems.has(`booking-filter-applied:${history.state.bookingHandoffId}`)).toBe(false);
+    });
+  });
+
+  it('keeps a booking location 503 retryable', () => {
+    locationService.getSpecificLocations.and.returnValues(
+      throwError(() => ({ status: 503 })),
+      of([london]) as any
+    );
+    history.replaceState({ location: { ids: [london.epimms_id] } }, '');
+    initialise();
+    expect(component.bookingLocationLookupFailed).toBe(true);
+    expect(router.navigate).not.toHaveBeenCalled();
+
+    component.retryBookingLocations();
+
+    expect(component.bookingLocationLookupFailed).toBe(false);
+    expect(filterService.persist).toHaveBeenCalledTimes(1);
+  });
+
+  [401, 503].forEach((status) => {
+    it(`routes assigned-tasks ${status} on retry when a completed handoff gains a saved filter`, () => {
+      const completionKey = 'booking-filter-applied:completed-handoff';
+      sessionItems.set(completionKey, 'true');
+      let calls = 0;
+      const assignedTasks = defer(() => (++calls === 1 ? of([]) : throwError(() => ({ status }))));
+      locationService.getSpecificLocations.and.returnValue(of([]));
+      history.replaceState({ location: { ids: [london.epimms_id] }, bookingHandoffId: 'completed-handoff' }, '');
+      initialise(assignedTasks);
+      expect(component.bookingLocationLookupFailed).toBe(true);
+      filterService.get.and.returnValue({ id: filterId, fields: [{ name: 'locations', value: [aberdeen] }] });
+
+      component.retryBookingLocations();
+
+      expect(router.navigate).toHaveBeenCalledWith([status === 401 ? '/not-authorised' : '/service-down']);
+      expect(filterService.persist).not.toHaveBeenCalled();
+      expect(sessionItems.get(completionKey)).toBe('true');
     });
   });
 
@@ -513,7 +609,7 @@ describe('MyWorkFilterComponent booking handoff', () => {
     filterService.get.and.returnValue(newerSetting);
     pendingLocations.next([london]);
 
-    expect(filterService.persist).toHaveBeenCalledOnceWith(newerSetting, 'session');
+    expect(filterService.persist).toHaveBeenCalledOnceWith(newerSetting, 'memory');
     expect(filterService.get(filterId)).toBe(newerSetting);
   });
 
@@ -545,11 +641,13 @@ describe('MyWorkFilterComponent booking handoff', () => {
       initialise(undefined, actualFilterService, 'local');
 
       localStorage.setItem(filterId, JSON.stringify(newerSetting));
+      const localWrite = spyOn(localStorage, 'setItem').and.callThrough();
       pendingLocations.next([london]);
 
       expect(actualFilterService.get(filterId)).toEqual(newerSetting);
       expect(JSON.parse(localStorage.getItem(filterId)!)).toEqual(newerSetting);
       expect(observed[observed.length - 1]).toEqual(newerSetting);
+      expect(localWrite).not.toHaveBeenCalled();
       streamSubscription.unsubscribe();
     } finally {
       component?.ngOnDestroy();
@@ -584,7 +682,7 @@ describe('MyWorkFilterComponent booking handoff', () => {
 
     expect(locationService.getSpecificLocations.calls.mostRecent().args).toEqual([null, []]);
     expect(component.bookingLocationLookupFailed).toBe(false);
-    expect(filterService.persist).toHaveBeenCalledOnceWith(newerSetting, 'session');
+    expect(filterService.persist).toHaveBeenCalledOnceWith(newerSetting, 'memory');
     expect(filterService.get(filterId)).toBe(newerSetting);
   });
 

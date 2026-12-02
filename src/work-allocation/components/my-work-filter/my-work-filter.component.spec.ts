@@ -9,7 +9,7 @@ import { RouterTestingModule } from '@angular/router/testing';
 import { SessionStorageService } from '@hmcts/ccd-case-ui-toolkit';
 import { ExuiCommonLibModule, FeatureToggleService, FilterService } from '@hmcts/rpx-xui-common-lib';
 import { Store, StoreModule } from '@ngrx/store';
-import { BehaviorSubject, Subject, of } from 'rxjs';
+import { BehaviorSubject, ReplaySubject, Subject, of } from 'rxjs';
 import * as fromAppStore from '../../../app/store';
 import { LocationDataService, WASupportedJurisdictionsService, WorkAllocationTaskService } from '../../services';
 import { TaskTypesService } from '../../services/task-types.service';
@@ -197,6 +197,15 @@ describe('MyWorkFilterComponent', () => {
     expect(button.nativeElement.innerText).toContain('Show work filter');
   });
 
+  it('hides the filter and disables retry while booking locations are loading', () => {
+    component.bookingLocationLookupFailed = true;
+    component.bookingLocationRetryPending = true;
+    fixture.detectChanges();
+
+    expect(fixture.debugElement.query(By.css('.button-heading'))).toBeNull();
+    expect(fixture.debugElement.query(By.css('#booking-location-retry')).nativeElement.disabled).toBe(true);
+  });
+
   it('should set the persistence to be local storage if the  user is a judicial user', () => {
     expect(component.fieldsConfig.persistence).toBe('local');
   });
@@ -326,11 +335,15 @@ describe('MyWorkFilterComponent booking handoff', () => {
     );
   });
 
-  function initialise(assignedTasks = of([])): void {
+  function initialise(
+    assignedTasks = of([]),
+    actualFilterService: FilterService = filterService,
+    persistence?: 'local' | 'session'
+  ): void {
     component = new MyWorkFilterComponent(
       { snapshot: { data: {} } } as ActivatedRoute,
       { path: () => '/work/my-work/list' } as AngularLocation,
-      filterService,
+      actualFilterService,
       locationService,
       router,
       { getUsersAssignedTasks: () => assignedTasks, currentTasks$: of([]) } as any,
@@ -344,6 +357,7 @@ describe('MyWorkFilterComponent booking handoff', () => {
       { pipe: () => of(userDetails) } as any,
       { getValue: () => serviceNames } as any
     );
+    component.persistence = persistence;
     component.errorChanged.subscribe(errorChanged);
     component.ngOnInit();
   }
@@ -427,6 +441,151 @@ describe('MyWorkFilterComponent booking handoff', () => {
     expect(sessionItems.get(completionKey)).toBe('true');
     component.retryBookingLocations();
     expect(locationService.getSpecificLocations).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps the filter hidden and ignores another retry while the lookup is pending', () => {
+    const pendingLocations = new Subject<any[]>();
+    locationService.getSpecificLocations.and.returnValues(of([]), pendingLocations as any);
+    history.replaceState({ location: { ids: [london.epimms_id] } }, '');
+    initialise();
+
+    component.retryBookingLocations();
+    expect(component.bookingLocationLookupFailed).toBe(true);
+    expect(component.fieldsConfig.fields).toEqual([]);
+    component.retryBookingLocations();
+    expect(locationService.getSpecificLocations).toHaveBeenCalledTimes(2);
+
+    pendingLocations.next([london]);
+    expect(component.bookingLocationLookupFailed).toBe(false);
+    expect(filterService.persist).toHaveBeenCalledTimes(1);
+  });
+
+  it('restores the retry error after a failed lookup and recovers on the next attempt', () => {
+    const failedLocations = new Subject<any[]>();
+    locationService.getSpecificLocations.and.returnValues(of([]), failedLocations as any, of([london]) as any);
+    history.replaceState({ location: { ids: [london.epimms_id] } }, '');
+    initialise();
+    const completionKey = `booking-filter-applied:${history.state.bookingHandoffId}`;
+
+    component.retryBookingLocations();
+    failedLocations.error(new Error('Location service unavailable'));
+    expect(component.bookingLocationLookupFailed).toBe(true);
+    expect(component.error?.fieldId).toBe('booking-location-retry');
+    expect(sessionItems.has(completionKey)).toBe(false);
+    expect(filterService.persist).not.toHaveBeenCalled();
+
+    component.retryBookingLocations();
+    expect(component.bookingLocationLookupFailed).toBe(false);
+    expect(component.error).toBeNull();
+    expect(filterService.persist).toHaveBeenCalledTimes(1);
+    expect(sessionItems.get(completionKey)).toBe('true');
+  });
+
+  it('retries booking IDs when the saved filter disappears during initialization', () => {
+    const assignedTasks = new ReplaySubject<[]>(1);
+    filterService.get.and.returnValue({ id: filterId, fields: [{ name: 'locations', value: [aberdeen] }] });
+    history.replaceState({ location: { ids: [london.epimms_id] }, bookingHandoffId: 'completed-handoff' }, '');
+    sessionItems.set('booking-filter-applied:completed-handoff', 'true');
+    initialise(assignedTasks);
+
+    filterService.get.and.returnValue(null);
+    assignedTasks.next([]);
+    expect(component.bookingLocationLookupFailed).toBe(true);
+    component.retryBookingLocations();
+    expect(locationService.getSpecificLocations).toHaveBeenCalledWith([london.epimms_id], []);
+    expect(component.bookingLocationLookupFailed).toBe(false);
+    expect(filterService.persist).toHaveBeenCalledWith(
+      jasmine.objectContaining({ fields: jasmine.arrayContaining([{ name: 'locations', value: [london] }]) }),
+      'session'
+    );
+  });
+
+  it('preserves a newer saved filter created while a completed handoff lookup is pending', () => {
+    const pendingLocations = new Subject<any[]>();
+    locationService.getSpecificLocations.and.returnValue(pendingLocations as any);
+    filterService.get.and.returnValue(null);
+    history.replaceState({ location: { ids: [london.epimms_id] }, bookingHandoffId: 'completed-handoff' }, '');
+    sessionItems.set('booking-filter-applied:completed-handoff', 'true');
+    initialise();
+    expect(locationService.getSpecificLocations).toHaveBeenCalledWith([london.epimms_id], []);
+
+    const newerSetting = { id: filterId, fields: [{ name: 'locations', value: [aberdeen] }] };
+    filterService.get.and.returnValue(newerSetting);
+    pendingLocations.next([london]);
+
+    expect(filterService.persist).toHaveBeenCalledOnceWith(newerSetting, 'session');
+    expect(filterService.get(filterId)).toBe(newerSetting);
+  });
+
+  it('publishes a newer same-owner local filter that appears during a completed handoff lookup', () => {
+    const localBefore = localStorage.getItem(filterId);
+    const sessionBefore = sessionStorage.getItem(filterId);
+    const userBefore = sessionStorage.getItem('userDetails');
+    const pendingLocations = new Subject<any[]>();
+    const actualFilterService = new FilterService();
+    const observed: unknown[] = [];
+    const newerSetting = {
+      id: filterId,
+      ownerHash: 'test-owner',
+      fields: [
+        { name: 'services', value: ['IA'] },
+        { name: 'locations', value: [aberdeen] },
+        { name: 'types-of-work', value: ['hearing_work'] },
+      ],
+    };
+    try {
+      localStorage.removeItem(filterId);
+      sessionStorage.removeItem(filterId);
+      sessionStorage.setItem('userDetails', JSON.stringify({ filterOwnerHash: 'test-owner' }));
+      locationService.getSpecificLocations.and.returnValue(pendingLocations as any);
+      history.replaceState({ location: { ids: [london.epimms_id] }, bookingHandoffId: 'completed-handoff' }, '');
+      sessionItems.set('booking-filter-applied:completed-handoff', 'true');
+      const streamSubscription = actualFilterService.getStream(filterId).subscribe((value) => observed.push(value));
+      expect(observed).toEqual([null]);
+      initialise(undefined, actualFilterService, 'local');
+
+      localStorage.setItem(filterId, JSON.stringify(newerSetting));
+      pendingLocations.next([london]);
+
+      expect(actualFilterService.get(filterId)).toEqual(newerSetting);
+      expect(JSON.parse(localStorage.getItem(filterId)!)).toEqual(newerSetting);
+      expect(observed[observed.length - 1]).toEqual(newerSetting);
+      streamSubscription.unsubscribe();
+    } finally {
+      component?.ngOnDestroy();
+      for (const [storage, key, value] of [
+        [localStorage, filterId, localBefore],
+        [sessionStorage, filterId, sessionBefore],
+        [sessionStorage, 'userDetails', userBefore],
+      ] as [Storage, string, string | null][]) {
+        if (value === null) {
+          storage.removeItem(key);
+        } else {
+          storage.setItem(key, value);
+        }
+      }
+    }
+  });
+
+  it('preserves a newer saved filter when a completed handoff lookup fails and is retried', () => {
+    const pendingLocations = new Subject<any[]>();
+    locationService.getSpecificLocations.and.returnValues(pendingLocations as any, of([]));
+    filterService.get.and.returnValue(null);
+    history.replaceState({ location: { ids: [london.epimms_id] }, bookingHandoffId: 'completed-handoff' }, '');
+    sessionItems.set('booking-filter-applied:completed-handoff', 'true');
+    initialise();
+    expect(locationService.getSpecificLocations).toHaveBeenCalledWith([london.epimms_id], []);
+
+    const newerSetting = { id: filterId, fields: [{ name: 'locations', value: [aberdeen] }] };
+    filterService.get.and.returnValue(newerSetting);
+    pendingLocations.error(new Error('Location service unavailable'));
+    expect(component.bookingLocationLookupFailed).toBe(true);
+    component.retryBookingLocations();
+
+    expect(locationService.getSpecificLocations.calls.mostRecent().args).toEqual([null, []]);
+    expect(component.bookingLocationLookupFailed).toBe(false);
+    expect(filterService.persist).toHaveBeenCalledOnceWith(newerSetting, 'session');
+    expect(filterService.get(filterId)).toBe(newerSetting);
   });
 
   it('uses the active navigation instead of an earlier history entry', () => {

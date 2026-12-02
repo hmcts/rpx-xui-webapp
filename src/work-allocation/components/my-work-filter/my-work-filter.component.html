@@ -5,11 +5,12 @@
   id="booking-location-retry"
   class="govuk-button"
   type="button"
+  [disabled]="bookingLocationRetryPending"
   (click)="retryBookingLocations()"
 >
   Try again
 </button>
-<div *ngIf="!bookingLocationLookupFailed" class="button-heading" [ngClass]="{ hideFilter: hideFilter }">
+<div *ngIf="filterOptionsReady && !bookingLocationLookupFailed" class="button-heading" [ngClass]="{ hideFilter: hideFilter }">
   <button class="govuk-button hmcts-button--secondary" type="button" (click)="onToggleFilter(allowTypesOfWorkFilter)">
     {{ toggleFilter ? 'Hide' : 'Show' }} work filter
   </button>

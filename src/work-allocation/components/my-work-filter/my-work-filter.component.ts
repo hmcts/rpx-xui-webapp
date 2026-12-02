@@ -13,8 +13,8 @@ import {
   FilterSetting,
 } from '@hmcts/rpx-xui-common-lib';
 import { Store, select } from '@ngrx/store';
-import { Subscription, combineLatest } from 'rxjs';
-import { filter, map, take } from 'rxjs/operators';
+import { EMPTY, Subscription, combineLatest, throwError } from 'rxjs';
+import { catchError, filter, finalize, map, take } from 'rxjs/operators';
 import * as _ from 'underscore';
 import { ErrorMessage } from '../../../app/models';
 import * as fromAppStore from '../../../app/store';
@@ -53,6 +53,8 @@ export class MyWorkFilterComponent implements OnInit, OnDestroy {
   public noDefaultLocationMessage = 'Use the work filter to show tasks and cases based on service, work type and location';
   public error: ErrorMessage;
   public bookingLocationLookupFailed = false;
+  public bookingLocationRetryPending = false;
+  public filterOptionsReady = false;
   public fieldsConfig: FilterConfig = {
     persistence: 'session',
     id: MyWorkFilterComponent.FILTER_NAME,
@@ -180,26 +182,50 @@ export class MyWorkFilterComponent implements OnInit, OnDestroy {
   }
 
   public retryBookingLocations(): void {
-    if (!this.bookingLocationLookupFailed) {
+    if (!this.bookingLocationLookupFailed || this.bookingLocationRetryPending) {
       return;
     }
-    this.bookingLocationLookupFailed = false;
-    this.error = null;
-    this.errorChanged.emit(null);
+    this.bookingLocationRetryPending = true;
     this.loadFilterOptions();
   }
 
   private loadFilterOptions(): void {
+    const applyingBookingAtStart =
+      this.bookingLocations.length > 0 &&
+      (!this.bookingFilterApplied || !this.filterService.get(MyWorkFilterComponent.FILTER_NAME));
+    let locationLookupFailed = false;
+    if (applyingBookingAtStart) {
+      this.defaultLocations = this.bookingLocations;
+    } else if (this.bookingLocations.length && this.bookingFilterApplied) {
+      this.defaultLocations = null;
+    }
     // TODO: CAM_BOOKING - are both subscriptions still needed, check this
     // EXUI-3967 - ticket needs to be made to combine subscriptions if possible
     this.subscription = combineLatest([
       this.taskTypesService.getTypesOfWork(),
       this.service.getWASupportedJurisdictions(),
       this.taskService.getUsersAssignedTasks(),
-      this.locationService.getSpecificLocations(this.defaultLocations, this.baseLocationServices),
+      this.locationService.getSpecificLocations(this.defaultLocations, this.baseLocationServices).pipe(
+        catchError((error) => {
+          locationLookupFailed = true;
+          return throwError(() => error);
+        })
+      ),
       this.featureToggleService.getValue('ServiceNames', servicesMap),
     ])
-      .pipe(take(1))
+      .pipe(
+        take(1),
+        catchError((error) => {
+          if (!applyingBookingAtStart || !locationLookupFailed) {
+            return throwError(() => error);
+          }
+          this.bookingLocationLookupFailed = true;
+          this.error = { ...BOOKING_LOCATION_ERROR };
+          this.errorChanged.emit(this.error);
+          return EMPTY;
+        }),
+        finalize(() => (this.bookingLocationRetryPending = false))
+      )
       .subscribe(
         ([typesOfWork, services, assignedTasks, locations, serviceNamesMap]: [
           any[],
@@ -208,9 +234,8 @@ export class MyWorkFilterComponent implements OnInit, OnDestroy {
           LocationByEpimmsModel[],
           any,
         ]) => {
-          const applyingBooking =
-            this.bookingLocations.length > 0 &&
-            (!this.bookingFilterApplied || !this.filterService.get(MyWorkFilterComponent.FILTER_NAME));
+          const savedFilter = this.filterService.get(MyWorkFilterComponent.FILTER_NAME);
+          const applyingBooking = this.bookingLocations.length > 0 && (!this.bookingFilterApplied || !savedFilter);
           const resolvedIds = new Set(locations.map((location) => location.epimms_id));
           if (applyingBooking && this.bookingLocations.some((id) => !resolvedIds.has(id))) {
             this.bookingLocationLookupFailed = true;
@@ -218,11 +243,30 @@ export class MyWorkFilterComponent implements OnInit, OnDestroy {
             this.errorChanged.emit(this.error);
             return;
           }
+          const savedDuringLookup = this.bookingFilterApplied && applyingBookingAtStart && !applyingBooking;
+          if (savedDuringLookup) {
+            this.defaultLocations = null;
+          }
           this.setUpServicesFilter(services, serviceNamesMap);
-          this.setUpLocationFilter(locations);
+          this.setUpLocationFilter(savedDuringLookup ? [] : locations);
           this.setUpTypesOfWorkFilter(typesOfWork);
-          this.persistFirstSetting();
+          if (
+            savedFilter &&
+            this.bookingFilterApplied &&
+            !applyingBooking &&
+            (savedDuringLookup || this.bookingLocationLookupFailed)
+          ) {
+            this.filterService.persist(savedFilter, this.fieldsConfig.persistence);
+          } else {
+            this.persistFirstSetting();
+          }
           this.subscribeToFilters(assignedTasks);
+          this.filterOptionsReady = true;
+          if (this.bookingLocationLookupFailed) {
+            this.bookingLocationLookupFailed = false;
+            this.error = null;
+            this.errorChanged.emit(null);
+          }
         }
       );
   }

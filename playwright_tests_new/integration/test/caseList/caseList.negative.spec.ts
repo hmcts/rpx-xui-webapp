@@ -17,6 +17,10 @@ test.beforeEach(async ({ page }) => {
     const body = JSON.stringify({ workbasketInputs: [] });
     await route.fulfill({ status: 200, contentType: 'application/json', body });
   });
+  await page.route('**/data/internal/case-types/**/work-basket-inputs*', async (route) => {
+    const body = JSON.stringify({ workbasketInputs: [] });
+    await route.fulfill({ status: 200, contentType: 'application/json', body });
+  });
 });
 
 test.describe(
@@ -69,7 +73,7 @@ test.describe(`Case list filter validation for ${userIdentifier}`, { tag: ['@int
     await expect(caseListPage.caseListResultsAmount).toBeVisible();
     expect(searchRequestCount).toBe(1);
 
-    await caseListPage.setLastModifiedDateRange('24/11/2026', '23/11/2026');
+    await caseListPage.setLastModifiedDateRange('24/11/26', '23/11/26');
     await expect(caseListPage.dateRangeValidationErrors).toContainText(dateRangeError);
 
     const invalidSearchRequest = page
@@ -86,7 +90,7 @@ test.describe(`Case list filter validation for ${userIdentifier}`, { tag: ['@int
     expect(await invalidSearchRequest).toBe(false);
     expect(searchRequestCount).toBe(1);
 
-    await caseListPage.setLastModifiedDateRange('24/11/2026', '25/11/2026');
+    await caseListPage.setLastModifiedDateRange('24/11/26', '25/11/26');
     await expect(caseListPage.filterValidationSummary).toBeHidden();
 
     const validSearchRequest = page.waitForRequest((request) => request.url().includes('/data/internal/searchCases'));

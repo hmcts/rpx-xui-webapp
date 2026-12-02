@@ -26,6 +26,7 @@ class WrapperComponent {
 }
 
 describe('MyWorkFilterComponent', () => {
+  let originalHistoryState: unknown;
   let component: MyWorkFilterComponent;
   let wrapper: WrapperComponent;
   let fixture: ComponentFixture<WrapperComponent>;
@@ -141,6 +142,8 @@ describe('MyWorkFilterComponent', () => {
   let storeMock: jasmine.SpyObj<Store<fromAppStore.State>>;
 
   beforeEach(() => {
+    originalHistoryState = history.state;
+    history.replaceState({}, '');
     storeMock = jasmine.createSpyObj<Store<fromAppStore.State>>('store', ['pipe']);
     storeMock.pipe.and.returnValue(of(roleAssignmentInfo));
     TestBed.configureTestingModule({
@@ -274,6 +277,10 @@ describe('MyWorkFilterComponent', () => {
     expect(displayProp).toEqual('none');
   }));
 
+  afterEach(() => {
+    history.replaceState(originalHistoryState, '');
+  });
+
   afterAll(() => {
     component.ngOnDestroy();
   });
@@ -299,15 +306,19 @@ describe('MyWorkFilterComponent booking handoff', () => {
   let router: jasmine.SpyObj<Router>;
   let filterService: jasmine.SpyObj<FilterService>;
   let locationService: jasmine.SpyObj<LocationDataService>;
+  let errorChanged: jasmine.Spy;
 
   beforeEach(() => {
     originalHistoryState = history.state;
     sessionItems = new Map();
+    errorChanged = jasmine.createSpy('errorChanged');
     userDetails = { roleAssignmentInfo: [{ jurisdiction: 'IA', roleType: 'ORGANISATION', bookable: true }] };
     serviceNames = new BehaviorSubject(servicesMap);
     history.replaceState({}, '');
     router = jasmine.createSpyObj('Router', ['getCurrentNavigation'], { events: of(), url: '/work/my-work/list' });
-    filterService = jasmine.createSpyObj('FilterService', ['get', 'persist', 'getStream'], { givenErrors: of(null) });
+    filterService = jasmine.createSpyObj('FilterService', ['get', 'persist', 'getStream'], {
+      givenErrors: new BehaviorSubject(null),
+    });
     filterService.getStream.and.returnValue(of(null));
     locationService = jasmine.createSpyObj('LocationDataService', ['getSpecificLocations']);
     locationService.getSpecificLocations.and.callFake(
@@ -333,6 +344,7 @@ describe('MyWorkFilterComponent booking handoff', () => {
       { pipe: () => of(userDetails) } as any,
       { getValue: () => serviceNames } as any
     );
+    component.errorChanged.subscribe(errorChanged);
     component.ngOnInit();
   }
 
@@ -353,6 +365,68 @@ describe('MyWorkFilterComponent booking handoff', () => {
         'session'
       );
     });
+  });
+
+  [
+    { description: 'no selected booking locations', resolved: [] },
+    { description: 'only some selected booking locations', resolved: [london] },
+  ].forEach(({ description, resolved }) => {
+    it(`does not persist ${description} and completes the handoff only after a successful reload`, () => {
+      const savedSetting = { id: filterId, fields: [{ name: 'locations', value: [aberdeen] }] };
+      filterService.get.and.returnValue(savedSetting);
+      locationService.getSpecificLocations.and.returnValue(of(resolved) as any);
+      history.replaceState({ location: { ids: [london.epimms_id, aberdeen.epimms_id] }, navigationId: 2 }, '');
+      initialise();
+      const handoffId = history.state.bookingHandoffId;
+      const completionKey = `booking-filter-applied:${handoffId}`;
+      expect(filterService.persist).not.toHaveBeenCalled();
+      expect(sessionItems.has(completionKey)).toBe(false);
+      expect(filterService.get(filterId)).toEqual(savedSetting);
+      expect(component.fieldsConfig.fields).toEqual([]);
+      expect(component.error).toEqual(
+        jasmine.objectContaining({
+          description: 'We could not load all your booking locations. Try again.',
+          fieldId: 'booking-location-retry',
+        })
+      );
+      expect(errorChanged).toHaveBeenCalledWith(component.error);
+      component.ngOnDestroy();
+
+      locationService.getSpecificLocations.and.returnValue(of([london, aberdeen]) as any);
+      initialise();
+      expect(history.state.bookingHandoffId).toBe(handoffId);
+      expect(filterService.persist).toHaveBeenCalledWith(
+        jasmine.objectContaining({ fields: jasmine.arrayContaining([{ name: 'locations', value: [london, aberdeen] }]) }),
+        'session'
+      );
+      expect(sessionItems.get(completionKey)).toBe('true');
+      expect(component.error).toBeNull();
+    });
+  });
+
+  it('retries an incomplete lookup without duplicating controls or losing the error to validation resets', () => {
+    locationService.getSpecificLocations.and.returnValues(of([]), of([london]) as any, of([london, aberdeen]) as any);
+    history.replaceState({ location: { ids: [london.epimms_id, aberdeen.epimms_id] } }, '');
+    initialise();
+    const completionKey = `booking-filter-applied:${history.state.bookingHandoffId}`;
+    const lookupError = component.error;
+    filterService.givenErrors.next(null);
+    expect(component.error).toEqual(lookupError);
+
+    component.retryBookingLocations();
+    expect(component.bookingLocationLookupFailed).toBe(true);
+    expect(filterService.persist).not.toHaveBeenCalled();
+    expect(sessionItems.has(completionKey)).toBe(false);
+
+    component.retryBookingLocations();
+    expect(component.bookingLocationLookupFailed).toBe(false);
+    expect(component.error).toBeNull();
+    expect(errorChanged).toHaveBeenCalledWith(null);
+    expect(component.fieldsConfig.fields.map((field) => field.name)).toEqual(['services', 'locations', 'types-of-work']);
+    expect(filterService.persist).toHaveBeenCalledTimes(1);
+    expect(sessionItems.get(completionKey)).toBe('true');
+    component.retryBookingLocations();
+    expect(locationService.getSpecificLocations).toHaveBeenCalledTimes(3);
   });
 
   it('uses the active navigation instead of an earlier history entry', () => {

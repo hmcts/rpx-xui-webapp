@@ -30,6 +30,12 @@ export const LOCATION_ERROR: ErrorMessage = {
   fieldId: 'myWork',
 };
 
+export const BOOKING_LOCATION_ERROR: ErrorMessage = {
+  title: 'There is a problem',
+  description: 'We could not load all your booking locations. Try again.',
+  fieldId: 'booking-location-retry',
+};
+
 @Component({
   standalone: false,
   selector: 'exui-my-work-filter',
@@ -46,6 +52,7 @@ export class MyWorkFilterComponent implements OnInit, OnDestroy {
   public showFilteredText = false;
   public noDefaultLocationMessage = 'Use the work filter to show tasks and cases based on service, work type and location';
   public error: ErrorMessage;
+  public bookingLocationLookupFailed = false;
   public fieldsConfig: FilterConfig = {
     persistence: 'session',
     id: MyWorkFilterComponent.FILTER_NAME,
@@ -161,6 +168,28 @@ export class MyWorkFilterComponent implements OnInit, OnDestroy {
     this.fieldsConfig.fields = [];
 
     this.setPersistenceAndDefaultLocations();
+    this.setErrors();
+    this.loadFilterOptions();
+    this.setAllowTypesOfWorkFilter(this.router.url);
+    this.routeSubscription = this.router.events.subscribe((event) => {
+      if (event instanceof NavigationEnd) {
+        this.setAllowTypesOfWorkFilter(this.router.url);
+        this.toggleFilter = false;
+      }
+    });
+  }
+
+  public retryBookingLocations(): void {
+    if (!this.bookingLocationLookupFailed) {
+      return;
+    }
+    this.bookingLocationLookupFailed = false;
+    this.error = null;
+    this.errorChanged.emit(null);
+    this.loadFilterOptions();
+  }
+
+  private loadFilterOptions(): void {
     // TODO: CAM_BOOKING - are both subscriptions still needed, check this
     // EXUI-3967 - ticket needs to be made to combine subscriptions if possible
     this.subscription = combineLatest([
@@ -179,6 +208,16 @@ export class MyWorkFilterComponent implements OnInit, OnDestroy {
           LocationByEpimmsModel[],
           any,
         ]) => {
+          const applyingBooking =
+            this.bookingLocations.length > 0 &&
+            (!this.bookingFilterApplied || !this.filterService.get(MyWorkFilterComponent.FILTER_NAME));
+          const resolvedIds = new Set(locations.map((location) => location.epimms_id));
+          if (applyingBooking && this.bookingLocations.some((id) => !resolvedIds.has(id))) {
+            this.bookingLocationLookupFailed = true;
+            this.error = { ...BOOKING_LOCATION_ERROR };
+            this.errorChanged.emit(this.error);
+            return;
+          }
           this.setUpServicesFilter(services, serviceNamesMap);
           this.setUpLocationFilter(locations);
           this.setUpTypesOfWorkFilter(typesOfWork);
@@ -186,15 +225,6 @@ export class MyWorkFilterComponent implements OnInit, OnDestroy {
           this.subscribeToFilters(assignedTasks);
         }
       );
-
-    this.setErrors();
-    this.setAllowTypesOfWorkFilter(this.router.url);
-    this.routeSubscription = this.router.events.subscribe((event) => {
-      if (event instanceof NavigationEnd) {
-        this.setAllowTypesOfWorkFilter(this.router.url);
-        this.toggleFilter = false;
-      }
-    });
   }
 
   public ngOnDestroy(): void {
@@ -312,6 +342,9 @@ export class MyWorkFilterComponent implements OnInit, OnDestroy {
 
   private setErrors(): void {
     this.errorSubscription = this.filterService.givenErrors.subscribe((errors: FilterError[]) => {
+      if (this.bookingLocationLookupFailed) {
+        return;
+      }
       if (errors) {
         this.error = LOCATION_ERROR;
         this.error.multiple = true;

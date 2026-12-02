@@ -1,6 +1,5 @@
 import { expect, test } from '../../fixtures';
-import { applySessionCookiesFromPool } from '../../../common/sessionCapture';
-import { resolveBookingUiSessionCandidates } from '../../../integration/helpers/bookingUiUserPool.helper';
+import { applySessionCookies } from '../../../common/sessionCapture';
 import { getUtcDayRangeForLocalDate } from '../../page-objects/pages/exui/bookingUi.po';
 import { findLiveBookableLocation } from '../../utils/test-setup/bookingLiveLocation.helper';
 
@@ -10,8 +9,8 @@ test.describe('Live booking location handoff', { tag: ['@e2e', '@e2e-booking-liv
     page,
     bookingUiPage,
     taskListPage,
-  }, testInfo) => {
-    await applySessionCookiesFromPool(page, resolveBookingUiSessionCandidates(testInfo));
+  }) => {
+    await applySessionCookies(page, 'BOOKING_UI-FT-ON-1');
     const userDetailsResponse = await page.request.get('/api/user/details');
     expect(userDetailsResponse.ok()).toBe(true);
     const userDetails = await userDetailsResponse.json();

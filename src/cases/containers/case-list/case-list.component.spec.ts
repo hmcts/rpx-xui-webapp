@@ -163,6 +163,18 @@ describe('CaseListComponent', () => {
 
       expect(spyOnDispatchToStore).toHaveBeenCalled();
     });
+
+    it('should reflect the filter visibility in aria-expanded', () => {
+      const toggleButton: HTMLButtonElement = fixture.nativeElement.querySelector('button[aria-controls="case-list-filter"]');
+
+      component.showFilter = false;
+      fixture.detectChanges();
+      expect(toggleButton.getAttribute('aria-expanded')).toBe('false');
+
+      component.showFilter = true;
+      fixture.detectChanges();
+      expect(toggleButton.getAttribute('aria-expanded')).toBe('true');
+    });
   });
 
   describe('createEvent()', () => {

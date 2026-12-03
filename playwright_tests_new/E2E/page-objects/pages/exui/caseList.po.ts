@@ -10,7 +10,7 @@ export class CaseListPage extends Base {
   readonly container = this.page.locator('exui-case-home');
   readonly caseListHeading = this.page.locator('main h1');
   readonly filtersContainer = this.page.locator('.search-block .hmcts-filter-layout__filter');
-  readonly showHideFilterButton = this.page.locator('.search-block button[aria-controls]').first();
+  readonly showHideFilterButton = this.page.locator('exui-case-list button[aria-controls="case-list-filter"]');
   readonly applyFilterButton = this.page.locator('.search-block button[type="submit"]');
   readonly resetFilterButton = this.page.locator('.search-block button[type="reset"]');
   readonly jurisdictionSelect = this.page.locator('#wb-jurisdiction');
@@ -55,19 +55,18 @@ export class CaseListPage extends Base {
   }
 
   public async searchByTextField0(textField0: string): Promise<boolean> {
-    let input = this.textField0Input;
-    if (!(await input.isVisible().catch(() => false))) {
-      const canToggleFilters = await this.showHideFilterButton.isVisible().catch(() => false);
-      if (canToggleFilters) {
+    if (!(await this.textField0Input.isVisible().catch(() => false))) {
+      const isFilterPanelCollapsed = (await this.showHideFilterButton.getAttribute('aria-expanded')) === 'false';
+      if (isFilterPanelCollapsed) {
         await this.showHideFilterButton.click();
       }
     }
 
-    if (!(await input.isVisible().catch(() => false))) {
-      input = this.textField0FallbackInput;
-    }
-
-    const isVisible = await input.isVisible().catch(() => false);
+    const input = this.textField0FallbackInput;
+    const isVisible = await input
+      .waitFor({ state: 'visible', timeout: EXUI_TIMEOUTS.SEARCH_FIELD_VISIBLE })
+      .then(() => true)
+      .catch(() => false);
     if (!isVisible) {
       return false;
     }

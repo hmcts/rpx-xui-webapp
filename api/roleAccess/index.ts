@@ -22,9 +22,17 @@ import { getEmail, getJudicialUsersFromApi, getUserName, mapRoleCategory } from 
 import { CaseRoleRequestPayload } from './models/caseRoleRequestPayload';
 import { release2ContentType } from './models/release2ContentType';
 import { getAllRoles, getSubstantiveRoles } from './roleAssignmentService';
+import { RoleCategory } from './models/allocate-role.enum';
 
 const baseRoleAccessUrl = getConfigValue(SERVICES_ROLE_ASSIGNMENT_API_PATH);
-const SUPPORTED_ROLE_CATEGORIES = ['LEGAL_OPERATIONS', 'JUDICIAL', 'CTSC', 'ADMIN'];
+
+const SUPPORTED_ROLE_CATEGORIES = [
+  RoleCategory.LEGAL_OPERATIONS,
+  RoleCategory.JUDICIAL,
+  RoleCategory.CTSC,
+  RoleCategory.ADMIN,
+  RoleCategory.ENFORCEMENT,
+];
 
 export async function getRolesByCaseId(req: EnhancedRequest, res: Response, next: NextFunction): Promise<Response> {
   const requestPayload = getRoleCategoryRequestPayload(req.body.caseId, req.body.jurisdiction, req.body.caseType);
@@ -117,6 +125,34 @@ export async function getJudicialUsers(req: EnhancedRequest, res: Response, next
     if (error?.status === 404) {
       return res.status(200).send(searchResult);
     }
+    next(error);
+  }
+}
+
+export async function getRoleCategoriesByUserId(req: EnhancedRequest, res: Response, next: NextFunction): Promise<Response> {
+  const userId = req.body.userId;
+  if (!userId) {
+    return res.status(200).send([]);
+  }
+  const requestPayload = {
+    queryRequests: [
+      {
+        actorId: [userId],
+      },
+    ],
+  };
+  const fullPath = `${baseRoleAccessUrl}/am/role-assignments/query`;
+  const headers = setHeaders(req, release2ContentType);
+  try {
+    const response: AxiosResponse = await http.post(fullPath, requestPayload, { headers });
+    const roleAssignments = response.data?.roleAssignmentResponse || [];
+    const roleCategories = roleAssignments
+      .map((roleAssignment: RoleAssignment) => roleAssignment.roleCategory)
+      .filter((roleCategory: string) =>
+        SUPPORTED_ROLE_CATEGORIES.some((supportedCategory) => supportedCategory === roleCategory)
+      );
+    return res.status(response.status).send([...new Set(roleCategories)]);
+  } catch (error) {
     next(error);
   }
 }

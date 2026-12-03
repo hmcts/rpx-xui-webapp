@@ -1,4 +1,5 @@
 import { Component, OnInit } from '@angular/core';
+import { CurrentUserService } from '@hmcts/ccd-case-ui-toolkit';
 import { select, Store } from '@ngrx/store';
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
@@ -7,7 +8,7 @@ import { DeploymentEnvironmentEnum } from '../../enums/deployment-environment-en
 import { UserDetails } from '../../models/user-details.model';
 import { EnvironmentService } from '../../shared/services/environment.service';
 import * as fromRoot from '../../store';
-import { Helper, Navigation, NavigationItems } from './footer.model';
+import { Navigation, NavigationItems } from './footer.model';
 
 @Component({
   standalone: false,
@@ -16,7 +17,6 @@ import { Helper, Navigation, NavigationItems } from './footer.model';
   styleUrls: ['./footer.component.scss'],
 })
 export class FooterComponent implements OnInit {
-  public helpData: Helper = AppConstants.FOOTER_DATA;
   public navigationData: Navigation = AppConstants.FOOTER_DATA_NAVIGATION;
   public userEmail$: Observable<string>;
 
@@ -27,8 +27,7 @@ export class FooterComponent implements OnInit {
 
   public ngOnInit() {
     if (this.environmentService.getDeploymentEnv() !== DeploymentEnvironmentEnum.PROD) {
-      this.userEmail$ = this.store.pipe(
-        select(fromRoot.getUserDetails),
+      this.userEmail$ = CurrentUserService.selectUserDetails(this.store, fromRoot.getUserDetails).pipe(
         map((userDetails: UserDetails) => userDetails?.userInfo?.email)
       );
     }

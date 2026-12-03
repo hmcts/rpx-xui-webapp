@@ -33,7 +33,13 @@ function buildCcdGatewayUrl(protocol: string, environment: string): string {
   return `${protocol}//gateway-ccd${environmentSegment}.platform.hmcts.net`;
 }
 
-export function resolveCcdDataStoreUrl(env: CaseCreationRouteEnv = process.env): string {
+export function resolveCcdDataStoreUrl(
+  env: CaseCreationRouteEnv = {
+    CCD_DATA_STORE_URL: process.env.CCD_DATA_STORE_URL,
+    TEST_ENV: process.env.TEST_ENV,
+    TEST_URL: process.env.TEST_URL,
+  }
+): string {
   const configuredUrl = env.CCD_DATA_STORE_URL?.trim();
   if (configuredUrl) {
     return configuredUrl.replace(/\/+$/, '');
@@ -183,7 +189,6 @@ export async function routeCaseCreationFlow(page: Page): Promise<unknown> {
       contentType: 'application/json',
       body: JSON.stringify({
         id: CREATED_CASE_ID,
-        caseId: CREATED_CASE_ID,
         jurisdiction: CREATED_CASE_JURISDICTION,
         case_type: CREATED_CASE_TYPE,
       }),

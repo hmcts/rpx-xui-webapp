@@ -86,7 +86,7 @@ describe('MyWorkFilterComponent', () => {
   const mockWASupportedJurisdictionService = jasmine.createSpyObj('mockWASupportedJurisdictionService', [
     'getWASupportedJurisdictions',
   ]);
-  const mockSessionStorageService = jasmine.createSpyObj('mockSessionStorageService', ['getItem', 'setItem']);
+  const mockSessionStorageService = jasmine.createSpyObj('mockSessionStorageService', ['getItem', 'setItem', 'removeItem']);
   mockWASupportedJurisdictionService.getWASupportedJurisdictions.and.returnValue(of(['IA', 'SSCS']));
   const mockFeatureToggleService = jasmine.createSpyObj('featureToggleService', ['getValue']);
   mockTaskService.getUsersAssignedTasks.and.returnValue(of([]));
@@ -353,6 +353,7 @@ describe('MyWorkFilterComponent booking handoff', () => {
         getItem: (key: string) =>
           ['regionLocations', 'bookableServices'].includes(key) ? '[]' : (sessionItems.get(key) ?? null),
         setItem: (key: string, value: string) => sessionItems.set(key, value),
+        removeItem: (key: string) => sessionItems.delete(key),
       } as any,
       { pipe: () => of(userDetails) } as any,
       { getValue: () => serviceNames } as any

@@ -1,4 +1,4 @@
-<main class="govuk-main-wrapper">
+<div class="govuk-main-wrapper">
   <div class="govuk-grid-row">
     <div class="govuk-grid-column-two-thirds">
       <div class="govuk-panel govuk-panel--confirmation">
@@ -17,11 +17,10 @@
             [routerLink]="['/', 'cases', 'case-details', jurisdiction, caseType, caseId, 'hearings']"
             class="govuk-link"
           >
-            {{ 'view the status of this hearing in the hearings tab' | rpxTranslate }} </a
-          >.
+            {{ 'view the status of this hearing in the hearings tab' | rpxTranslate }} </a>.
         </div>
         <div class="govuk-body" *ngIf="additionalDescription" [innerHtml]="additionalDescription | rpxTranslate"></div>
       </div>
     </div>
   </div>
-</main>
+</div>

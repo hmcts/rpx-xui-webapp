@@ -44,8 +44,6 @@ export async function getUserDetails(req, res: Response, next: NextFunction): Pr
       token: `Bearer ${bearerToken}`,
       filterOwnerHash: userId ? createHash('sha256').update(`exui-filter-owner:${userId}`).digest('hex') : undefined,
     };
-    const syntheticRoles = getSyntheticRoles(roleAssignmentInfo);
-    const allRoles = [...new Set([...userInfo.roles, ...syntheticRoles])];
     /**
      * Only emit user role telemetry when a valid user ID is available.
      *
@@ -57,10 +55,9 @@ export async function getUserDetails(req, res: Response, next: NextFunction): Pr
      * diagnostic behaviour while preventing the known unnecessary telemetry.
      */
     if (userInfo.id) {
-      trackTrace(`User ${userInfo.id} roles: ${JSON.stringify(allRoles)}`, { functionCall: 'getUserDetails' });
+      trackTrace(`User ${userInfo.id} roles: ${JSON.stringify(userInfo.roles)}`, { functionCall: 'getUserDetails' });
       trackTrace(`User ${userInfo.id} has ${userInfo?.roleCategories} roleCategories`, { functionCall: 'getUserDetails' });
     }
-    userInfo.roles = allRoles;
     res.send({
       canShareCases,
       roleAssignmentInfo,
@@ -70,28 +67,6 @@ export async function getUserDetails(req, res: Response, next: NextFunction): Pr
   } catch (error) {
     next(error);
   }
-}
-
-export function getSyntheticRoles(roleAssignments: RoleAssignment[]): string[] {
-  let syntheticRoles = [];
-  const activeRoleAssignments = getActiveRoleAssignments(roleAssignments, new Date());
-  activeRoleAssignments?.forEach((roleAssignment) => {
-    if (
-      roleAssignment?.substantive === 'Y' &&
-      roleAssignment?.jurisdiction &&
-      roleAssignment?.roleName &&
-      roleAssignment?.roleType &&
-      roleAssignment?.roleType.toUpperCase() === 'ORGANISATION'
-    ) {
-      syntheticRoles = [...syntheticRoles, getSyntheticRole(roleAssignment.jurisdiction, roleAssignment.roleName)];
-    }
-  });
-  syntheticRoles = [...new Set(syntheticRoles)];
-  return syntheticRoles;
-}
-
-export function getSyntheticRole(jurisdiction: string, roleName: string): string {
-  return jurisdiction && roleName ? `${jurisdiction.toLocaleLowerCase()}-${roleName.toLocaleLowerCase()}` : '';
 }
 
 export async function refreshRoleAssignmentForUser(userInfo: UserInfo, req: any): Promise<any[]> {

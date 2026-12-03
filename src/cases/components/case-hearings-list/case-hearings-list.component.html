@@ -1,11 +1,11 @@
 <table class="govuk-table" *ngIf="hearingStageOptions">
   <thead class="govuk-table__head">
     <tr class="govuk-table__row">
-      <th class="govuk-table__header govuk-body-lead">{{ status | rpxTranslate }}</th>
-      <th *ngIf="(hearingList$ | async)?.length" class="govuk-table__header">{{ 'Hearing Id' | rpxTranslate }}</th>
-      <th *ngIf="(hearingList$ | async)?.length" class="govuk-table__header">{{ 'Hearing date' | rpxTranslate }}</th>
-      <th *ngIf="(hearingList$ | async)?.length" class="govuk-table__header">{{ 'Status' | rpxTranslate }}</th>
-      <th *ngIf="(hearingList$ | async)?.length" class="govuk-table__header">{{ 'Actions' | rpxTranslate }}</th>
+      <th scope="col" class="govuk-table__header govuk-body-lead">{{ status | rpxTranslate }}</th>
+      <th *ngIf="(hearingList$ | async)?.length" scope="col" class="govuk-table__header">{{ 'Hearing Id' | rpxTranslate }}</th>
+      <th *ngIf="(hearingList$ | async)?.length" scope="col" class="govuk-table__header">{{ 'Hearing date' | rpxTranslate }}</th>
+      <th *ngIf="(hearingList$ | async)?.length" scope="col" class="govuk-table__header">{{ 'Status' | rpxTranslate }}</th>
+      <th *ngIf="(hearingList$ | async)?.length" scope="col" class="govuk-table__header">{{ 'Actions' | rpxTranslate }}</th>
     </tr>
   </thead>
   <tbody class="govuk-table__body">
@@ -15,7 +15,7 @@
       </td>
     </tr>
     <tr class="govuk-table__row" *ngFor="let hearing of hearingList$ | async">
-      <td class="govuk-table__header govuk-table-width-30-percent gds-font">
+      <th scope="row" class="govuk-table__header govuk-table-width-25-percent">
         {{ hearing.hearingType | convertToValue: hearingStageOptions }}
         <img
           *ngIf="hasUpdateAction && isManageLinksEnabled(hearing.hearingGroupRequestId)"
@@ -24,9 +24,9 @@
           class="align-middle"
           alt="Linked"
         />
-      </td>
-      <td class="govuk-table__cell govuk-table-width-15-percent gds-font">{{ hearing.hearingID ? hearing.hearingID : '' }}</td>
-      <td class="govuk-table__cell govuk-table-width-15-percent gds-font">
+      </th>
+      <td class="govuk-table__cell govuk-table-width-15-percent">{{ hearing.hearingID ? hearing.hearingID : '' }}</td>
+      <td class="govuk-table__cell govuk-table-width-15-percent">
         {{ hearing.earliestHearingStartDateTime ? (hearing.earliestHearingStartDateTime | date: 'd MMMM yyyy') : '' }}
         <img
           *ngIf="hearing.hearingDaySchedule && hearing.hearingDaySchedule.length > 1"
@@ -36,7 +36,7 @@
           alt="Linked"
         />
       </td>
-      <td class="govuk-table__cell govuk-table-width-25-percent gds-font">
+      <td class="govuk-table__cell govuk-table-width-15-percent">
         <strong [ngClass]="hearing.exuiDisplayStatus | hearingsBadge">{{ hearing.exuiDisplayStatus }} </strong>
       </td>
       <td class="govuk-table__cell govuk-table-width-30-percent">
@@ -58,8 +58,7 @@
               class="govuk-js-link"
               (click)="viewAndEdit(hearing.hearingID)"
             >
-              {{ 'View details' | rpxTranslate }}</button
-            >&nbsp;&nbsp;&nbsp;&nbsp;
+              {{ 'View details' | rpxTranslate }}</button>&nbsp;&nbsp;&nbsp;&nbsp;
           </ng-container>
           <ng-container *ngIf="isAwaitingActual(hearing.exuiDisplayStatus)">
             <button
@@ -68,8 +67,7 @@
               class="govuk-js-link"
               (click)="addAndEdit(hearing.hearingID)"
             >
-              {{ 'Add or edit' | rpxTranslate }}</button
-            >&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+              {{ 'Add or edit' | rpxTranslate }}</button>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
           </ng-container>
         </div>
         <div
@@ -82,8 +80,7 @@
             class="govuk-js-link"
             (click)="cancelHearing(hearing.hearingID)"
           >
-            {{ 'Cancel' | rpxTranslate }}</button
-          >&nbsp;&nbsp;&nbsp;&nbsp;
+            {{ 'Cancel' | rpxTranslate }}</button>&nbsp;&nbsp;&nbsp;&nbsp;
         </div>
         <div
           *ngIf="
@@ -101,8 +98,7 @@
             class="govuk-js-link"
             (click)="linkHearing(hearing.hearingID)"
           >
-            {{ 'Link hearing' | rpxTranslate }}</button
-          >&nbsp;&nbsp;&nbsp;&nbsp;
+            {{ 'Link hearing' | rpxTranslate }}</button>&nbsp;&nbsp;&nbsp;&nbsp;
         </div>
         <div
           *ngIf="
@@ -119,8 +115,7 @@
             class="govuk-js-link"
             (click)="manageLinks(hearing)"
           >
-            {{ 'Manage links' | rpxTranslate }}</button
-          >&nbsp;&nbsp;&nbsp;&nbsp;
+            {{ 'Manage links' | rpxTranslate }}</button>&nbsp;&nbsp;&nbsp;&nbsp;
         </div>
         <div *ngIf="hasReadOnlyAction || isNonCancellable(hearing.exuiDisplayStatus)" class="div-action">
           <button

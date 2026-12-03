@@ -65,6 +65,10 @@
                 (click)="toggleLanguage(currentLang === 'cy' ? 'en' : 'cy')"
               >
                 {{ currentLang === 'cy' ? 'English' : 'Cymraeg' }}
+                <span class="govuk-visually-hidden">{{
+                  (currentLang === 'cy' ? '(Change the page language to English)' : '(Change the page language to Welsh)')
+                    | rpxTranslate
+                }}</span>
               </button>
             </ng-container>
           </li>

@@ -148,7 +148,9 @@ export async function getRoleCategoriesByUserId(req: EnhancedRequest, res: Respo
     const roleAssignments = response.data?.roleAssignmentResponse || [];
     const roleCategories = roleAssignments
       .map((roleAssignment: RoleAssignment) => roleAssignment.roleCategory)
-      .filter((roleCategory: string) => SUPPORTED_ROLE_CATEGORIES.includes(roleCategory));
+      .filter((roleCategory: string) =>
+        SUPPORTED_ROLE_CATEGORIES.some((supportedCategory) => supportedCategory === roleCategory)
+      );
     return res.status(response.status).send([...new Set(roleCategories)]);
   } catch (error) {
     next(error);

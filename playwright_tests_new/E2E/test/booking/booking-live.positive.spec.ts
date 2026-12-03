@@ -5,6 +5,9 @@ import { findLiveBookableLocation } from '../../utils/test-setup/bookingLiveLoca
 
 test.describe('Live booking location handoff', { tag: ['@e2e', '@e2e-booking-live'] }, () => {
   test.describe.configure({ retries: 0 });
+  test.beforeEach(({}, testInfo) => {
+    test.skip(testInfo.project.name !== 'chromium', 'Create one live booking per run in the Chromium project.');
+  });
   test('carries a real multi-day booking location into My Tasks and keeps it after reload', async ({
     page,
     bookingUiPage,
@@ -27,6 +30,11 @@ test.describe('Live booking location handoff', { tag: ['@e2e', '@e2e-booking-liv
     await bookingUiPage.locationSearch.fill(location.site_name.slice(0, 8));
     const lookup = await locationResponse;
     expect(lookup.status()).toBe(200);
+    expect(
+      String(lookup.request().postDataJSON().serviceIds)
+        .split(',')
+        .map((service) => service.trim())
+    ).toEqual(expect.arrayContaining(['IA', 'CIVIL']));
     expect((await lookup.json()).some((venue: { epimms_id: string }) => venue.epimms_id === location.epimms_id)).toBe(true);
     const venueOption = bookingUiPage.locationAutocompleteOptions.filter({ hasText: location.site_name });
     await expect(venueOption).toHaveCount(1);
@@ -104,6 +112,11 @@ test.describe('Live booking location handoff', { tag: ['@e2e', '@e2e-booking-liv
     await taskListPage.allWorkLocationSearchInput.fill(location.site_name.slice(0, 8));
     const workLookup = await workLocationResponse;
     expect(workLookup.status()).toBe(200);
+    expect(
+      String(workLookup.request().postDataJSON().serviceIds)
+        .split(',')
+        .map((service) => service.trim())
+    ).toEqual(expect.arrayContaining(['IA', 'CIVIL']));
     expect((await workLookup.json()).some((venue: { epimms_id: string }) => venue.epimms_id === location.epimms_id)).toBe(true);
 
     const reloadedScopedTasks = page.waitForResponse((response) => {

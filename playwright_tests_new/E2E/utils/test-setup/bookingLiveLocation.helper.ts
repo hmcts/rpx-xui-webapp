@@ -11,6 +11,7 @@ export type LiveBookingLocation = {
   court_name: string;
 };
 
+// This dedicated IA/CIVIL fixture uses base locations; API tests cover region-only and unrestricted roles.
 export async function findLiveBookableLocation(page: Page, roles: BookableRole[]): Promise<LiveBookingLocation> {
   const services = Array.from(
     new Set(
@@ -20,8 +21,8 @@ export async function findLiveBookableLocation(page: Page, roles: BookableRole[]
         .filter(Boolean)
     )
   );
-  if (services.length < 2) {
-    throw new Error('The test account needs at least two bookable services for this live regression.');
+  if (!['IA', 'CIVIL'].every((service) => services.includes(service))) {
+    throw new Error('The dedicated test account needs bookable IA and CIVIL roles for this live regression.');
   }
 
   const allowedLocations = await page.evaluate(() => sessionStorage.getItem('bookableUserLocations'));
@@ -43,7 +44,7 @@ export async function findLiveBookableLocation(page: Page, roles: BookableRole[]
     (candidate) => allowedIds.has(candidate.epimms_id) && candidate.site_name && candidate.court_name && candidate.region_id
   );
   if (!location) {
-    throw new Error('The test account has no selectable venue in the live full-location response.');
+    throw new Error('The dedicated base-location fixture has no permitted venue in the live full-location response.');
   }
   return location;
 }

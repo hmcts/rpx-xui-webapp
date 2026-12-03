@@ -2,10 +2,11 @@ import { supportsScrollBehavior as cdkSupportsScrollBehavior } from '@angular/cd
 import { ComponentFixture, fakeAsync, TestBed, tick, waitForAsync } from '@angular/core/testing';
 import { ReactiveFormsModule } from '@angular/forms';
 import { By } from '@angular/platform-browser';
+import { Router } from '@angular/router';
 import { RouterTestingModule } from '@angular/router/testing';
 import { WindowService } from '@hmcts/ccd-case-ui-toolkit/core';
-import { of } from 'rxjs';
-import { BookingProcess } from '../../models';
+import { of, throwError } from 'rxjs';
+import { BookingNavigationEvent, BookingProcess } from '../../models';
 import { BookingService } from '../../services';
 import { BookingCheckComponent } from './booking-check.component';
 import SpyObj = jasmine.SpyObj;
@@ -211,9 +212,35 @@ describe('BookingCheckComponent', () => {
       });
 
       describe('submitBooking', () => {
-        beforeEach(() => {
-          // mockBookingServiceSpy.createBooking.and.returnValue(of({ status: 403 }));
+        it('routes a failed role refresh after successful creation to the refresh error page', () => {
+          const router = TestBed.inject(Router);
+          const navigate = spyOn(router, 'navigate').and.resolveTo(true);
+          mockBookingServiceSpy.refreshRoleAssignments.and.returnValue(throwError(() => ({ status: 500 })));
+
+          component.onEventTrigger(BookingNavigationEvent.CONFIRM);
+
+          expect(mockBookingServiceSpy.createBooking).toHaveBeenCalledTimes(1);
+          expect(mockBookingServiceSpy.refreshRoleAssignments).toHaveBeenCalledOnceWith(component.userId);
+          expect(navigate).toHaveBeenCalledOnceWith(['/refresh-booking-service-down']);
         });
+
+        for (const { status, path } of [
+          { status: 400, path: '/booking-service-down' },
+          { status: 500, path: '/service-down' },
+          { status: 401, path: '/not-authorised' },
+          { status: 403, path: '/not-authorised' },
+        ]) {
+          it(`keeps create-booking ${status} on its existing error route without refreshing roles`, () => {
+            const router = TestBed.inject(Router);
+            const navigate = spyOn(router, 'navigate').and.resolveTo(true);
+            mockBookingServiceSpy.createBooking.and.returnValue(throwError(() => ({ status })));
+
+            component.onEventTrigger(BookingNavigationEvent.CONFIRM);
+
+            expect(mockBookingServiceSpy.refreshRoleAssignments).not.toHaveBeenCalled();
+            expect(navigate).toHaveBeenCalledOnceWith([path]);
+          });
+        }
         it('should not do an http call if isBookingInProgress is true', () => {
           // @ts-expect-error - private property
           component.isBookingInProgress = true;

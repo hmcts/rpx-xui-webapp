@@ -306,7 +306,7 @@
     "typed-rest-client": "^2.0.0",
     "unzipper": "0.12.5",
     "webpack": "5.112.0",
-    "ws": "8.21.3",
+    "ws": "8.23.0",
     "xml2js": "^0.6.2",
     "ngx-markdown/katex": "^0.18.2",
     "mermaid/katex": "^0.18.2"

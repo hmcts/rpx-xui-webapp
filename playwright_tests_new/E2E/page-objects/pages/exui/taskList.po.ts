@@ -1,6 +1,15 @@
-import { errors, expect, Locator, Page, Request } from '@playwright/test';
+import { errors, expect, Locator, Page, Request, type Response } from '@playwright/test';
 import { Base } from '../../base';
 import { remainingNavigationTimeout } from '../../../utils/test-setup/navigationDeadline.js';
+
+function assertTaskListDocumentResponse(response: Response | null, context: string): void {
+  if (!response) return;
+
+  const status = response.status();
+  if (status >= 400) {
+    throw new Error(`Task list document GET ${response.url()} returned HTTP ${status} while ${context}.`);
+  }
+}
 
 const TASK_LIST_READY_TIMEOUT_MS = 30_000;
 const TASK_LIST_NAVIGATION_TIMEOUT_MS = 60_000;
@@ -401,7 +410,8 @@ export class TaskListPage extends Base {
 
     for (let attempt = 1; attempt <= TASK_LIST_NAVIGATION_ATTEMPTS; attempt += 1) {
       try {
-        await this.page.goto(path, { waitUntil: 'commit', timeout: Math.min(15_000, remaining()) });
+        const response = await this.page.goto(path, { waitUntil: 'commit', timeout: Math.min(15_000, remaining()) });
+        assertTaskListDocumentResponse(response, context);
         break;
       } catch (error) {
         const navigationError = error as Error;
@@ -535,13 +545,15 @@ export class TaskListPage extends Base {
       context,
       url: this.page.url(),
     });
-    await this.page.reload({ waitUntil: 'commit', timeout: Math.min(5_000, remaining()) }).catch((error) => {
+    const response = await this.page.reload({ waitUntil: 'commit', timeout: Math.min(5_000, remaining()) }).catch((error) => {
       this.logger.warn('TASK_LIST_BLANK_DOCUMENT_RELOAD_TIMEOUT', {
         context,
         url: this.page.url(),
         error: String(error),
       });
+      return null;
     });
+    assertTaskListDocumentResponse(response, context);
     try {
       await this.page.waitForURL(urlPattern, { timeout: Math.min(remaining(), 5_000), waitUntil: 'commit' });
     } catch (cause) {

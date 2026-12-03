@@ -233,8 +233,9 @@
                 formGroup.getError('invalidPauseStartTimeRange').pauseStartTime
               "
             >
-              <span class="govuk-visually-hidden">{{ 'Error:' | rpxTranslate }}</span
-              >{{ formGroup.getError('invalidPauseStartTimeRange').pauseStartTime.message | rpxTranslate }}
+              <span class="govuk-visually-hidden">{{ 'Error:' | rpxTranslate }}</span>{{
+                formGroup.getError('invalidPauseStartTimeRange').pauseStartTime.message | rpxTranslate
+              }}
             </span>
             <input
               class="govuk-input govuk-date-input__input govuk-input--width-5"
@@ -283,8 +284,9 @@
                 formGroup.getError('invalidPauseEndTimeRange').pauseEndTime
               "
             >
-              <span class="govuk-visually-hidden">{{ 'Error:' | rpxTranslate }}</span
-              >{{ formGroup.getError('invalidPauseEndTimeRange').pauseEndTime.message | rpxTranslate }}
+              <span class="govuk-visually-hidden">{{ 'Error:' | rpxTranslate }}</span>{{
+                formGroup.getError('invalidPauseEndTimeRange').pauseEndTime.message | rpxTranslate
+              }}
             </span>
 
             <input

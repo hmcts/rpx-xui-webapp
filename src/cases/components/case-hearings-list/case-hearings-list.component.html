@@ -58,8 +58,7 @@
               class="govuk-js-link"
               (click)="viewAndEdit(hearing.hearingID)"
             >
-              {{ 'View details' | rpxTranslate }}</button
-            >&nbsp;&nbsp;&nbsp;&nbsp;
+              {{ 'View details' | rpxTranslate }}</button>&nbsp;&nbsp;&nbsp;&nbsp;
           </ng-container>
           <ng-container *ngIf="isAwaitingActual(hearing.exuiDisplayStatus)">
             <button
@@ -68,8 +67,7 @@
               class="govuk-js-link"
               (click)="addAndEdit(hearing.hearingID)"
             >
-              {{ 'Add or edit' | rpxTranslate }}</button
-            >&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+              {{ 'Add or edit' | rpxTranslate }}</button>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
           </ng-container>
         </div>
         <div
@@ -82,8 +80,7 @@
             class="govuk-js-link"
             (click)="cancelHearing(hearing.hearingID)"
           >
-            {{ 'Cancel' | rpxTranslate }}</button
-          >&nbsp;&nbsp;&nbsp;&nbsp;
+            {{ 'Cancel' | rpxTranslate }}</button>&nbsp;&nbsp;&nbsp;&nbsp;
         </div>
         <div
           *ngIf="
@@ -101,8 +98,7 @@
             class="govuk-js-link"
             (click)="linkHearing(hearing.hearingID)"
           >
-            {{ 'Link hearing' | rpxTranslate }}</button
-          >&nbsp;&nbsp;&nbsp;&nbsp;
+            {{ 'Link hearing' | rpxTranslate }}</button>&nbsp;&nbsp;&nbsp;&nbsp;
         </div>
         <div
           *ngIf="
@@ -119,8 +115,7 @@
             class="govuk-js-link"
             (click)="manageLinks(hearing)"
           >
-            {{ 'Manage links' | rpxTranslate }}</button
-          >&nbsp;&nbsp;&nbsp;&nbsp;
+            {{ 'Manage links' | rpxTranslate }}</button>&nbsp;&nbsp;&nbsp;&nbsp;
         </div>
         <div *ngIf="hasReadOnlyAction || isNonCancellable(hearing.exuiDisplayStatus)" class="div-action">
           <button

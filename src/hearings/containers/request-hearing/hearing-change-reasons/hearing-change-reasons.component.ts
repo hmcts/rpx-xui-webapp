@@ -118,6 +118,11 @@ export class HearingChangeReasonsComponent extends RequestHearingPageFlow implem
   }
 
   public prepareHearingRequestData(): void {
+    let caseDetails = this.hearingRequestMainModel.caseDetails;
+    const caseDeepLink = this.serviceHearingValuesModel.caseDeepLink;
+    if (caseDeepLink && caseDetails.caseDeepLink !== caseDeepLink) {
+      caseDetails = { ...caseDetails, caseDeepLink };
+    }
     let hearingChannels = this.hearingRequestMainModel.hearingDetails.hearingChannels;
     let updatedPartyDetails = [];
 
@@ -132,6 +137,7 @@ export class HearingChangeReasonsComponent extends RequestHearingPageFlow implem
       JSON.stringify(
         {
           ...this.hearingRequestMainModel,
+          caseDetails,
           hearingDetails: {
             ...this.hearingRequestMainModel.hearingDetails,
             hearingChannels: [...hearingChannels],

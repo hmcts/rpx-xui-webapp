@@ -7,6 +7,7 @@ import { RouterTestingModule } from '@angular/router/testing';
 import { AbstractAppConfig } from '@hmcts/ccd-case-ui-toolkit';
 import { FeatureToggleService } from '@hmcts/rpx-xui-common-lib';
 import { provideMockStore } from '@ngrx/store/testing';
+import { Store } from '@ngrx/store';
 import { of, throwError } from 'rxjs';
 import { MockRpxTranslatePipe } from '../../../../app/shared/test/mock-rpx-translate.pipe';
 import { initialState } from '../../../hearing.test.data';
@@ -15,6 +16,7 @@ import { LovRefDataModel } from '../../../models/lovRefData.model';
 import { HearingsService } from '../../../services/hearings.service';
 import { HearingsFeatureService } from '../../../services/hearings-feature.service';
 import { HearingsUtils } from '../../../utils/hearings.utils';
+import * as fromHearingStore from '../../../store';
 import { HearingChangeReasonsComponent } from './hearing-change-reasons.component';
 import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
 
@@ -175,6 +177,69 @@ describe('HearingChangeReasonsComponent', () => {
     );
     component.prepareHearingRequestData();
     expect(component.hearingRequestMainModel.hearingDetails.amendReasonCodes).toEqual(['reasonOne', 'reasonTwo', 'reasonThree']);
+  });
+
+  [false, true].forEach((amendmentsEnabled) => {
+    [undefined, null, ''].forEach((serviceLink) => {
+      it(`preserves the stored link when SHV returns ${String(serviceLink)} with hearing amendments enabled=${amendmentsEnabled}`, () => {
+        component.isHearingAmendmentsEnabled = amendmentsEnabled;
+        const caseDetails = {
+          ...component.hearingRequestMainModel.caseDetails,
+          caseDeepLink: 'https://example.com/stored-case-link',
+        };
+        component.hearingRequestMainModel = { ...component.hearingRequestMainModel, caseDetails };
+        component.serviceHearingValuesModel = {
+          ...component.serviceHearingValuesModel,
+          caseDeepLink: serviceLink,
+        };
+        (component.hearingChangeReasonForm.controls.reasons as FormArray).controls[0].patchValue({ selected: true });
+        const dispatch = spyOn(TestBed.inject(Store), 'dispatch');
+
+        component.executeAction(ACTION.VIEW_EDIT_SUBMIT);
+
+        expect(dispatch).toHaveBeenCalledWith(
+          jasmine.objectContaining({
+            type: fromHearingStore.VIEW_EDIT_SUBMIT_HEARING_REQUEST,
+            payload: jasmine.objectContaining({
+              caseDetails,
+              hearingDetails: jasmine.objectContaining({ amendReasonCodes: ['reasonOne'] }),
+            }),
+          })
+        );
+        expect(caseDetails.caseDeepLink).toBe('https://example.com/stored-case-link');
+      });
+    });
+
+    [
+      { description: 'replaces a stale link', currentLink: 'https://example.com/old-case-link' },
+      { description: 'fills a missing link', currentLink: null },
+      { description: 'retains a matching link', currentLink: 'https://example.com/updated-case-link' },
+    ].forEach(({ description, currentLink }) => {
+      it(`${description} on submission with hearing amendments enabled=${amendmentsEnabled}`, () => {
+        component.isHearingAmendmentsEnabled = amendmentsEnabled;
+        const caseDetails = { ...component.hearingRequestMainModel.caseDetails, caseDeepLink: currentLink };
+        component.hearingRequestMainModel = { ...component.hearingRequestMainModel, caseDetails };
+        component.serviceHearingValuesModel = {
+          ...component.serviceHearingValuesModel,
+          caseDeepLink: 'https://example.com/updated-case-link',
+        };
+        (component.hearingChangeReasonForm.controls.reasons as FormArray).controls[0].patchValue({ selected: true });
+        const dispatch = spyOn(TestBed.inject(Store), 'dispatch');
+
+        component.executeAction(ACTION.VIEW_EDIT_SUBMIT);
+
+        expect(dispatch).toHaveBeenCalledWith(
+          jasmine.objectContaining({
+            type: fromHearingStore.VIEW_EDIT_SUBMIT_HEARING_REQUEST,
+            payload: jasmine.objectContaining({
+              caseDetails: { ...caseDetails, caseDeepLink: 'https://example.com/updated-case-link' },
+              hearingDetails: jasmine.objectContaining({ amendReasonCodes: ['reasonOne'] }),
+            }),
+          })
+        );
+        expect(caseDetails.caseDeepLink).toBe(currentLink);
+      });
+    });
   });
 
   it('should call unsubscribe', () => {

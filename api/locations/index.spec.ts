@@ -181,8 +181,9 @@ describe('Fee Pay Judge', () => {
       try {
         await getLocations(req, response, next);
         expect(spy.firstCall.args[0]).to.contain(
-          '/refdata/location/court-venues/venue-search?search-string=Gla&court-type-id=4,23,10&service_code=BFA1,AAA6,AAA7'
+          '/refdata/location/court-venues/venue-search?search-string=Gla&service_code=BFA1,AAA6,AAA7'
         );
+        expect(spy.firstCall.args[0]).not.to.contain('court-type-id=');
       } catch (err) {
         console.log(err.stack);
         throw new Error(err);
@@ -206,8 +207,9 @@ describe('Fee Pay Judge', () => {
       try {
         await getLocations(req, response, next);
         expect(spy.firstCall.args[0]).to.contain(
-          '/refdata/location/court-venues/venue-search?search-string=Gla&court-type-id=4,23,10&service_code=BFA1,AAA6'
+          '/refdata/location/court-venues/venue-search?search-string=Gla&service_code=BFA1,AAA6'
         );
+        expect(spy.firstCall.args[0]).not.to.contain('court-type-id=');
       } catch (err) {
         console.log(err.stack);
         throw new Error(err);
@@ -241,6 +243,112 @@ describe('Fee Pay Judge', () => {
       }
     });
 
+    for (const reverse of [false, true]) {
+      it(`retains each service's permitted venues regardless of restriction order (${reverse})`, async () => {
+        const venues = [
+          { ...mockLocations[0], service_code: 'BFA1' },
+          { ...mockLocations[2], service_code: 'AAA6' },
+          { ...mockLocations[1], service_code: 'BBA3' },
+          { ...mockLocations[0], epimms_id: 'wrong-service', service_code: 'AAA6' },
+          { ...mockLocations[3], service_code: 'AAA7' },
+        ];
+        sandbox.stub(http, GET).resolves(mockHttpResponse(venues));
+        const restrictions = [
+          { service: 'IA', locations: [{ id: '1234' }, { id: 'wrong-service' }] },
+          { service: 'CIVIL', locations: [{ id: '2345' }] },
+        ];
+        const response = mockRes();
+        await getLocations(
+          mockReq({
+            body: {
+              searchTerm: 'Gla',
+              serviceIds: ['IA', 'CIVIL', 'SSCS'],
+              userLocations: reverse ? restrictions.reverse() : restrictions,
+            },
+          }),
+          response,
+          next
+        );
+        expect(next).not.to.have.been.called;
+        expect(getSentLocations(response).map((venue) => venue.epimms_id)).to.deep.equal(['1234', '2345', '231596']);
+      });
+    }
+
+    it('keeps another service when one scope is empty and permits regions within their own service', async () => {
+      const venues = [
+        { ...mockLocations[0], service_code: 'BFA1' },
+        { ...mockLocations[2], service_code: 'AAA6' },
+        { ...mockLocations[3], service_code: 'AAA7' },
+      ];
+      sandbox.stub(http, GET).resolves(mockHttpResponse(venues));
+      const response = mockRes();
+      await getLocations(
+        mockReq({
+          body: {
+            searchTerm: 'Gla',
+            serviceIds: ['IA', 'CIVIL'],
+            userLocations: [
+              { service: 'IA', locations: [] },
+              { service: 'CIVIL', locations: [{ regionId: '2' }] },
+            ],
+          },
+        }),
+        response,
+        next
+      );
+      expect(next).not.to.have.been.called;
+      expect(getSentLocations(response).map((venue) => venue.epimms_id)).to.deep.equal(['2345', '3456']);
+    });
+
+    it('accepts direct service-code scopes and does not exempt uncoded rows in mixed responses', async () => {
+      const venues = [
+        { ...mockLocations[0], service_code: 'BFA1' },
+        { ...mockLocations[2], service_code: 'AAA6' },
+        { ...mockLocations[3] },
+      ];
+      sandbox.stub(http, GET).resolves(mockHttpResponse(venues));
+      const response = mockRes();
+      await getLocations(
+        mockReq({
+          body: {
+            searchTerm: 'Gla',
+            serviceIds: ['BFA1', 'AAA6'],
+            userLocations: [{ service: 'BFA1', locations: [{ id: '1234' }] }],
+          },
+        }),
+        response,
+        next
+      );
+      expect(next).not.to.have.been.called;
+      expect(getSentLocations(response).map((venue) => venue.epimms_id)).to.deep.equal(['1234', '2345']);
+    });
+
+    for (const service of ['bfa1', ' BFA1 ']) {
+      it(`enforces direct service restrictions for the accepted spelling ${JSON.stringify(service)}`, async () => {
+        sandbox.stub(http, GET).resolves(
+          mockHttpResponse([
+            { ...mockLocations[0], service_code: 'BFA1' },
+            { ...mockLocations[1], service_code: ' bfa1 ' },
+            { ...mockLocations[2], service_code: 'AAA6' },
+          ])
+        );
+        const response = mockRes();
+        await getLocations(
+          mockReq({
+            body: {
+              searchTerm: 'Gla',
+              serviceIds: ['BFA1', 'AAA6'],
+              userLocations: [{ service, locations: [{ id: '1234' }] }],
+            },
+          }),
+          response,
+          next
+        );
+        expect(next).not.to.have.been.called;
+        expect(getSentLocations(response).map((venue) => venue.epimms_id)).to.deep.equal(['1234', '2345']);
+      });
+    }
+
     it('should not remove service_code results using the legacy court type cleanup', async () => {
       const serviceFilteredLocations = [
         {
@@ -264,6 +372,7 @@ describe('Fee Pay Judge', () => {
 
       try {
         await getLocations(req, response, next);
+        expect(spy.firstCall.args[0]).not.to.contain('court-type-id=');
         expect(getSentLocations(response)).to.deep.equal(serviceFilteredLocations);
       } catch (err) {
         console.log(err.stack);

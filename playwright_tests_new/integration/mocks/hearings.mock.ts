@@ -339,6 +339,7 @@ export function buildHearingRequestMock(scenario: HearingScenario = LISTED_HEARI
   requestDetails.hearingRequestID = scenario.hearingId;
   requestDetails.status = scenario.hmcStatus;
   caseDetails.caseRef = resolvedCase.caseReference;
+  caseDetails.caseDeepLink = `https://xui.example/cases/case-details/${resolvedCase.caseReference}`;
   caseDetails.hmctsInternalCaseName = resolvedCase.caseReference;
   caseDetails.publicCaseName = 'Mock case public name';
   caseDetails.hmctsServiceCode = resolvedCase.serviceId;

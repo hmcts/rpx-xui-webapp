@@ -378,10 +378,6 @@ export class HearingEditSummaryComponent extends RequestHearingPageFlow implemen
       ...this.hearingRequestMainModel,
       caseDetails: {
         ...this.hearingRequestMainModel?.caseDetails,
-        caseDeepLink: this.compareAndUpdateServiceHearingValues(
-          this.hearingRequestMainModel?.caseDetails.caseDeepLink,
-          this.serviceHearingValuesModel.caseDeepLink
-        ),
         caseManagementLocationCode: this.compareAndUpdateServiceHearingValues(
           this.hearingRequestMainModel?.caseDetails.caseManagementLocationCode,
           this.serviceHearingValuesModel.caseManagementLocationCode,

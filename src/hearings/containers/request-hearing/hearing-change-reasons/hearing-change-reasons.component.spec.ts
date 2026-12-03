@@ -180,6 +180,36 @@ describe('HearingChangeReasonsComponent', () => {
   });
 
   [false, true].forEach((amendmentsEnabled) => {
+    [undefined, null, ''].forEach((serviceLink) => {
+      it(`preserves the stored link when SHV returns ${String(serviceLink)} with hearing amendments enabled=${amendmentsEnabled}`, () => {
+        component.isHearingAmendmentsEnabled = amendmentsEnabled;
+        const caseDetails = {
+          ...component.hearingRequestMainModel.caseDetails,
+          caseDeepLink: 'https://example.com/stored-case-link',
+        };
+        component.hearingRequestMainModel = { ...component.hearingRequestMainModel, caseDetails };
+        component.serviceHearingValuesModel = {
+          ...component.serviceHearingValuesModel,
+          caseDeepLink: serviceLink,
+        };
+        (component.hearingChangeReasonForm.controls.reasons as FormArray).controls[0].patchValue({ selected: true });
+        const dispatch = spyOn(TestBed.inject(Store), 'dispatch');
+
+        component.executeAction(ACTION.VIEW_EDIT_SUBMIT);
+
+        expect(dispatch).toHaveBeenCalledWith(
+          jasmine.objectContaining({
+            type: fromHearingStore.VIEW_EDIT_SUBMIT_HEARING_REQUEST,
+            payload: jasmine.objectContaining({
+              caseDetails,
+              hearingDetails: jasmine.objectContaining({ amendReasonCodes: ['reasonOne'] }),
+            }),
+          })
+        );
+        expect(caseDetails.caseDeepLink).toBe('https://example.com/stored-case-link');
+      });
+    });
+
     [
       { description: 'replaces a stale link', currentLink: 'https://example.com/old-case-link' },
       { description: 'fills a missing link', currentLink: null },

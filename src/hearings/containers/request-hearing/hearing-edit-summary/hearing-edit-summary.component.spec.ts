@@ -684,7 +684,7 @@ describe('HearingEditSummaryComponent', () => {
     expect(hearingsService.propertiesUpdatedOnPageVisit.afterPageVisit.hearingWindowChangesRequired).toEqual(false);
   });
 
-  it('should update the case details properties automatically setPropertiesUpdatedAutomatically', () => {
+  it('should update case details automatically while preserving the stored case link until submission', () => {
     component.hearingRequestMainModel.caseDetails.caseDeepLink = 'https://example.com/old-case-link';
     component.serviceHearingValuesModel.caseDeepLink = 'https://example.com/updated-case-link';
     component.serviceHearingValuesModel.hmctsInternalCaseName = 'New hmcts case name from service hearings';
@@ -696,7 +696,7 @@ describe('HearingEditSummaryComponent', () => {
     const storeDispatchSpy = spyOn(store, 'dispatch');
     component.ngOnInit();
     const expectedResult = { ...component.hearingRequestMainModel.caseDetails };
-    expectedResult.caseDeepLink = 'https://example.com/updated-case-link';
+    expectedResult.caseDeepLink = 'https://example.com/old-case-link';
     expectedResult.hmctsInternalCaseName = 'New hmcts case name from service hearings';
     expectedResult.publicCaseName = 'New public case name from service hearings';
     expectedResult.caseManagementLocationCode = 'New location code';

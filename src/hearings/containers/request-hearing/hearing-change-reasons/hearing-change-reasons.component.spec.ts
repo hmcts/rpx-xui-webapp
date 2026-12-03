@@ -199,12 +199,13 @@ describe('HearingChangeReasonsComponent', () => {
         component.executeAction(ACTION.VIEW_EDIT_SUBMIT);
 
         expect(dispatch).toHaveBeenCalledWith(
-          new fromHearingStore.ViewEditSubmitHearingRequest(
-            jasmine.objectContaining({
+          jasmine.objectContaining({
+            type: fromHearingStore.VIEW_EDIT_SUBMIT_HEARING_REQUEST,
+            payload: jasmine.objectContaining({
               caseDetails: { ...caseDetails, caseDeepLink: 'https://example.com/updated-case-link' },
               hearingDetails: jasmine.objectContaining({ amendReasonCodes: ['reasonOne'] }),
-            })
-          )
+            }),
+          })
         );
         expect(caseDetails.caseDeepLink).toBe(currentLink);
       });

@@ -3,7 +3,12 @@ import type { HearingActualsModel } from '../../../src/hearings/models/hearingAc
 import { hearingManagerRoles } from './hearingJourneySetup.helper';
 import { openMigrationHearings } from './hearingMigrationJourney.helper';
 import { mockMigrationRequest } from './migrationVisualRoutes.helper';
-import { buildLinkedHearingGroupResponseMock, HEARINGS_LISTED_HEARING_ID, LISTED_HEARING_SCENARIO } from '../mocks/hearings.mock';
+import {
+  buildLinkedHearingGroupResponseMock,
+  HEARINGS_CASE_REFERENCE,
+  HEARINGS_LISTED_HEARING_ID,
+  LISTED_HEARING_SCENARIO,
+} from '../mocks/hearings.mock';
 import {
   buildMigrationLinkedCases,
   buildMigrationTwoDayActuals,
@@ -37,6 +42,9 @@ export async function openMigrationLinkedHearingReview(page: Page, origin: strin
 
 export async function openMigrationTwoDayActuals(page: Page, origin: string, model = buildMigrationTwoDayActuals()) {
   const firstDay = structuredClone(model.hearingActuals.actualHearingDays[0]);
+  await mockMigrationRequest(page, origin, 'POST', `/workallocation/case/task/${HEARINGS_CASE_REFERENCE}`, (route) =>
+    route.fulfill({ json: [] })
+  );
   const hearings = await openMigrationHearings(page, {
     userRoles: hearingManagerRoles,
     hearings: [MIGRATION_ACTUALS_HEARING],

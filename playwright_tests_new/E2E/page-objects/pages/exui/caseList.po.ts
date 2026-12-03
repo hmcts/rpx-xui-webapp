@@ -10,7 +10,7 @@ export class CaseListPage extends Base {
   readonly container = this.page.locator('exui-case-home');
   readonly caseListHeading = this.page.locator('main h1');
   readonly filtersContainer = this.page.locator('.search-block .hmcts-filter-layout__filter');
-  readonly showHideFilterButton = this.page.locator('.search-block button[aria-controls]').first();
+  readonly showHideFilterButton = this.page.locator('exui-case-list button[aria-controls="case-list-filter"]');
   readonly applyFilterButton = this.page.locator('.search-block button[type="submit"]');
   readonly resetFilterButton = this.page.locator('.search-block button[type="reset"]');
   readonly jurisdictionSelect = this.page.locator('#wb-jurisdiction');

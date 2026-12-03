@@ -48,6 +48,23 @@ test.describe(`Case List as ${userIdentifier}`, { tag: ['@integration', '@integr
     });
   });
 
+  test(`User ${userIdentifier} can expand and collapse the case list filters`, async ({ caseListPage, page }) => {
+    await setupCaseListMocks(page, { searchResponse: buildCaseListMock(20) });
+
+    await caseListPage.navigateTo();
+
+    await expect(caseListPage.showHideFilterButton).toHaveAttribute('aria-expanded', 'true');
+    await expect(caseListPage.filtersContainer).toBeVisible();
+
+    await caseListPage.showHideFilterButton.click();
+    await expect(caseListPage.showHideFilterButton).toHaveAttribute('aria-expanded', 'false');
+    await expect(caseListPage.filtersContainer).toBeHidden();
+
+    await caseListPage.showHideFilterButton.click();
+    await expect(caseListPage.showHideFilterButton).toHaveAttribute('aria-expanded', 'true');
+    await expect(caseListPage.filtersContainer).toBeVisible();
+  });
+
   test(`User ${userIdentifier} sees empty case list message when searchCases returns empty response`, async ({
     caseListPage,
     page,

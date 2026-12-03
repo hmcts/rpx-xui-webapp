@@ -36,11 +36,16 @@ export class NocDateFieldComponent extends AbstractFieldWriteComponent implement
     this.dateGroup.valueChanges.subscribe(() => {
       const val = [
         this.dateGroup.value.year !== null ? this.dateGroup.value.year : '',
-        this.dateGroup.value.month !== null ? AppUtils.pad(this.dateGroup.value.month) : '',
-        this.dateGroup.value.day !== null ? AppUtils.pad(this.dateGroup.value.day) : '',
+        this.padPart(this.dateGroup.value.month),
+        this.padPart(this.dateGroup.value.day),
       ].join('-');
       this.dateControl.setValue(val);
     });
+  }
+
+  // A cleared text input yields '', which must stay empty rather than be padded to '00'.
+  private padPart(value: string | null): string {
+    return value === null || value === undefined || value === '' ? '' : AppUtils.pad(value);
   }
 
   public dayId() {

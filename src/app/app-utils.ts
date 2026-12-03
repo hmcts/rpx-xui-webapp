@@ -1,3 +1,4 @@
+import { safeJsonParse } from '@hmcts/ccd-case-ui-toolkit/json-utils';
 import { ActivatedRouteSnapshot } from '@angular/router';
 import { RoleCategory } from '@hmcts/rpx-xui-common-lib';
 import {
@@ -10,7 +11,6 @@ import {
 } from './app.constants';
 import { Theme } from './models/theme.model';
 import { NavigationItem } from './models/theming.model';
-import { safeJsonParse } from '@hmcts/ccd-case-ui-toolkit';
 import { RoleAssignmentInfo, UserDetails, UserRole } from './models/user-details.model';
 import { WAVerificationModel } from './models';
 
@@ -275,12 +275,10 @@ export class AppUtils {
         break;
       case 'LegalOps':
         theme.appTitle.name = 'Manage cases';
-        theme.backgroundColor = '#202020';
         theme.logo = '';
         break;
       case 'Solicitor':
         theme.appTitle.name = 'Manage cases';
-        theme.backgroundColor = '#202020';
         theme.logo = 'myhmcts';
         break;
       default:

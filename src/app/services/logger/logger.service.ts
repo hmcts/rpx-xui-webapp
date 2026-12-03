@@ -73,7 +73,6 @@ export class LoggerService implements ILoggerService {
     this.monitoringService.logEvent(message);
   }
 
-   
   public warn(message: any, ...additional: any[]): void {
     const formattedMessage = this.getMessage(message);
     this.ngxLogger.warn(formattedMessage);

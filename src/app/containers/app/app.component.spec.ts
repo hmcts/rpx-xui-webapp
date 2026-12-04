@@ -160,6 +160,44 @@ describe('AppComponent', () => {
     });
   });
 
+  describe('idle warning dialog focus trap listeners', () => {
+    afterEach(() => {
+      appComponent.ngOnDestroy();
+    });
+
+    it('does not listen on the document while the dialog is closed', () => {
+      spyOn(document, 'addEventListener').and.callThrough();
+      appComponent.updateTimeoutModal('100 seconds', false);
+      expect(document.addEventListener).not.toHaveBeenCalled();
+    });
+
+    it('adds the document listeners once when the dialog opens and removes them when it closes', () => {
+      spyOn(document, 'addEventListener').and.callThrough();
+      spyOn(document, 'removeEventListener').and.callThrough();
+
+      appComponent.updateTimeoutModal('5 minutes', true);
+      appComponent.updateTimeoutModal('4 minutes', true);
+      expect(document.addEventListener).toHaveBeenCalledWith('keydown', jasmine.any(Function));
+      expect(document.addEventListener).toHaveBeenCalledWith('focusin', jasmine.any(Function));
+      expect(document.addEventListener).toHaveBeenCalledTimes(2);
+
+      appComponent.updateTimeoutModal(undefined, false);
+      expect(document.removeEventListener).toHaveBeenCalledWith('keydown', jasmine.any(Function));
+      expect(document.removeEventListener).toHaveBeenCalledWith('focusin', jasmine.any(Function));
+      expect(document.removeEventListener).toHaveBeenCalledTimes(2);
+    });
+
+    it('removes the document listeners on destroy while the dialog is open', () => {
+      spyOn(document, 'removeEventListener').and.callThrough();
+      appComponent.updateTimeoutModal('5 minutes', true);
+
+      appComponent.ngOnDestroy();
+
+      expect(document.removeEventListener).toHaveBeenCalledWith('keydown', jasmine.any(Function));
+      expect(document.removeEventListener).toHaveBeenCalledWith('focusin', jasmine.any(Function));
+    });
+  });
+
   describe('idle warning dialog focus', () => {
     let host: HTMLElement;
     let dialogBox: HTMLElement;

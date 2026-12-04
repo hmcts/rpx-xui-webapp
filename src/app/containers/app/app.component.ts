@@ -1,4 +1,4 @@
-import { Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, ViewEncapsulation } from '@angular/core';
+import { Component, ElementRef, OnDestroy, OnInit, ViewChild, ViewEncapsulation } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { NavigationStart, Router, RoutesRecognized } from '@angular/router';
 import {
@@ -44,6 +44,9 @@ export class AppComponent implements OnInit, OnDestroy {
   private idleModalDisplayTimeInMilliseconds: number;
   private totalIdleTimeInMilliseconds: number;
   private focusBeforeTimeoutModal: HTMLElement | null = null;
+  private timeoutModalFocusTrapActive = false;
+  private readonly documentKeydownListener = (event: KeyboardEvent): void => this.onDocumentKeydown(event);
+  private readonly documentFocusinListener = (event: FocusEvent): void => this.onDocumentFocusin(event);
 
   @ViewChild('sessionDialog', { read: ElementRef }) private sessionDialog?: ElementRef<HTMLElement>;
 
@@ -116,6 +119,8 @@ export class AppComponent implements OnInit, OnDestroy {
     if (this.foregroundSessionSubscription) {
       this.foregroundSessionSubscription.unsubscribe();
     }
+
+    this.toggleTimeoutModalFocusTrap(false);
   }
 
   public handleCookieBannerFeatureToggle(): void {
@@ -311,6 +316,26 @@ export class AppComponent implements OnInit, OnDestroy {
       countdown,
       isVisible,
     };
+    this.toggleTimeoutModalFocusTrap(isVisible);
+  }
+
+  /**
+   * Attach the document-level focus trap only while the idle warning dialog is open.
+   * Permanent document listeners (e.g. @HostListener) would run change detection on every
+   * focus change and keypress across the whole app, re-rendering unrelated templates mid-click.
+   */
+  private toggleTimeoutModalFocusTrap(enable: boolean): void {
+    if (typeof document === 'undefined' || enable === this.timeoutModalFocusTrapActive) {
+      return;
+    }
+    this.timeoutModalFocusTrapActive = enable;
+    if (enable) {
+      document.addEventListener('keydown', this.documentKeydownListener);
+      document.addEventListener('focusin', this.documentFocusinListener);
+    } else {
+      document.removeEventListener('keydown', this.documentKeydownListener);
+      document.removeEventListener('focusin', this.documentFocusinListener);
+    }
   }
 
   /**
@@ -327,7 +352,6 @@ export class AppComponent implements OnInit, OnDestroy {
    * Listens on the document so Tab is trapped even when focus has left the dialog,
    * e.g. after clicking the backdrop, which moves focus to the page body.
    */
-  @HostListener('document:keydown', ['$event'])
   public onDocumentKeydown(event: KeyboardEvent): void {
     if (!this.timeoutModalConfig.isVisible || event.key !== 'Tab') {
       return;
@@ -353,7 +377,6 @@ export class AppComponent implements OnInit, OnDestroy {
   /**
    * Pull focus back into the idle warning dialog if anything outside it receives focus while it is open.
    */
-  @HostListener('document:focusin', ['$event'])
   public onDocumentFocusin(event: FocusEvent): void {
     if (!this.timeoutModalConfig.isVisible) {
       return;

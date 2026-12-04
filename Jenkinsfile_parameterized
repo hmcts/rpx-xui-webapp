@@ -92,6 +92,7 @@ def runManualPlaywrightAccessibility = { String environmentName ->
 
     stage("${environmentName} Manual Playwright Accessibility") {
         stage('Playwright Accessibility Tests') {
+            sh 'rm -f functional-output/tests/playwright-accessibility/scan-coverage.json'
             try {
                 withEnv([
                     "ORG_USER_ASSIGNMENT_MODE=external",
@@ -102,7 +103,9 @@ def runManualPlaywrightAccessibility = { String environmentName ->
                     "A11Y_STRICT=false",
                     "PLAYWRIGHT_JUNIT_OUTPUT=functional-output/tests/playwright-accessibility/playwright-accessibility-junit.xml"
                 ]) {
-                    sh 'yarn test:accessibility:playwright'
+                    withEnv(['PW_ACCESSIBILITY_GATE_REPORT=functional-output/tests/playwright-accessibility/scan-coverage.json']) {
+                        sh 'yarn test:accessibility:playwright'
+                    }
                 }
             } catch (Exception e) {
                 if (e instanceof org.jenkinsci.plugins.workflow.steps.FlowInterruptedException) {
@@ -130,6 +133,8 @@ def runManualPlaywrightAccessibility = { String environmentName ->
                     echo "[playwright-accessibility] Report/evidence publish failed but is non-blocking: ${publishException.getClass().getName()}: ${publishException.getMessage()}"
                 }
             }
+            archiveArtifacts allowEmptyArchive: true, artifacts: 'functional-output/tests/playwright-accessibility/scan-coverage.json'
+            sh 'node scripts/accessibility-scan-gate.cjs functional-output/tests/playwright-accessibility/scan-coverage.json'
         }
     }
 }

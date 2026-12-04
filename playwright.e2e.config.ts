@@ -177,6 +177,9 @@ const buildConfig = (env: EnvMap = process.env) => {
   if (env.PLAYWRIGHT_JUNIT_OUTPUT?.trim()) {
     reporter.push(['junit', { outputFile: env.PLAYWRIGHT_JUNIT_OUTPUT.trim() }]);
   }
+  if (isAccessibilityRun && env.PW_ACCESSIBILITY_GATE_REPORT) {
+    reporter.unshift(['./scripts/accessibility-scan-gate.cjs', { outputFile: env.PW_ACCESSIBILITY_GATE_REPORT }]);
+  }
   return defineConfig({
     testDir: 'playwright_tests_new/E2E',
     testMatch: ['**/test/**/*.spec.ts'],

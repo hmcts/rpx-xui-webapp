@@ -33,8 +33,9 @@ test.describe('work allocation navigation for Enforcement', { tag: ['@integratio
       await page.route('**/api/wa-supported-jurisdiction/get*', (route) => route.fulfill({ json: ['CIVIL'] }));
 
       await caseListPage.navigateTo();
-      await expect(caseListPage.exuiHeader.header).toBeVisible();
-      const myWork = page.getByRole('link', { name: 'My work', exact: true });
+      const menu = page.getByRole('navigation', { name: 'Primary navigation' });
+      await expect(menu.getByRole('link', { name: 'Create case', exact: true })).toBeVisible();
+      const myWork = menu.getByRole('link', { name: 'My work', exact: true });
       if (canAccessMyWork) {
         await expect(myWork).toHaveAttribute('href', '/work/my-work/list');
       } else {

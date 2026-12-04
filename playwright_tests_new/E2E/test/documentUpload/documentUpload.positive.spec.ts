@@ -147,6 +147,9 @@ test.describe('Document upload V2', { tag: ['@e2e', '@e2e-document-upload'] }, (
                 feature: 'Document V2',
                 pageState: 'Document upload form',
                 defaultEngines: ['axe', 'wave-like', 'screen-reader'],
+                requiredEngines: ['axe', 'wave-like', 'screen-reader'],
+                checkSkipLink: true,
+                checkNarrowViewport: true,
                 continueAfterFindings: true,
               });
             }

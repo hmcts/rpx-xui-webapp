@@ -11,27 +11,23 @@ import {
 } from '../../utils/accessibility/accessibilityAudit';
 import { assertAccessibilityStateCoverage } from '../../utils/accessibility/accessibilityStateCoverage';
 import { reachQueryAccessibilityState, type QueryAccessibilityState } from '../../utils/test-setup/accessibilityJourneyStates';
+import type { QueryManagementPage } from '../../page-objects/pages/exui/queryManagement.po';
 
-const states: QueryAccessibilityState[] = [
-  'options',
-  'option validation',
-  'details',
-  'details validation',
-  'review',
-  'confirmation',
-];
-assertAccessibilityStateCoverage(
-  states.map((state) => ({
-    title: `solicitor raise query ${state}`,
-    feature: 'query management',
-    setup: async () => undefined,
-  }))
-);
+const queryAccessibilityStates = (
+  ['options', 'option validation', 'details', 'details validation', 'review', 'confirmation'] as QueryAccessibilityState[]
+).map((state) => ({
+  state,
+  title: `solicitor raise query ${state}`,
+  feature: 'query management',
+  setup: (query: QueryManagementPage) => reachQueryAccessibilityState(query, state),
+}));
+assertAccessibilityStateCoverage(queryAccessibilityStates);
 
 test.describe('Query accessibility — solicitor real session, mocked backend @accessibility @a11y', () => {
-  for (const state of states) {
+  for (const registeredState of queryAccessibilityStates) {
+    const { state } = registeredState;
     test(
-      `raise query — ${state}`,
+      `raise query — ${registeredState.state}`,
       {
         annotation: [
           { type: 'feature', description: 'query management' },
@@ -56,7 +52,7 @@ test.describe('Query accessibility — solicitor real session, mocked backend @a
           await openSolicitorRaiseQueryFromNextStep(page, caseDetailsPage, queryManagementPage, {
             skipSessionCookies: mockSession,
           });
-          await reachQueryAccessibilityState(queryManagementPage, state);
+          await registeredState.setup(queryManagementPage);
 
           await expect(page).toHaveURL(new RegExp(`/query-management/query/${QUERY_MANAGEMENT_CASE_REFERENCE}(?:$|[/?#])`));
           const headings = {
@@ -87,9 +83,12 @@ test.describe('Query accessibility — solicitor real session, mocked backend @a
           throw error;
         }
         await auditAccessibilityPage(page, testInfo, {
-          feature: 'query management',
-          pageState: `solicitor raise query ${state}`,
+          feature: registeredState.feature,
+          pageState: registeredState.title,
           defaultEngines: ['axe', 'wave-like', 'screen-reader'],
+          requiredEngines: REQUIRED_PAGE_STATE_ENGINES,
+          checkSkipLink: true,
+          checkNarrowViewport: true,
           context,
           checks:
             state === 'details validation'

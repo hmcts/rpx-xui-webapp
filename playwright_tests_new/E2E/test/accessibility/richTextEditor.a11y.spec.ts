@@ -1,4 +1,6 @@
 import { expect, test } from '../../fixtures';
+import type { Page } from '@playwright/test';
+import type { CaseDetailsPage } from '../../page-objects/pages/exui/caseDetails.po';
 import { openEventBehaviourJourney } from '../../../integration/helpers/eventBehaviourMockRoutes.helper';
 import { buildRichTextAccessibilityTrigger } from '../../../integration/mocks/richTextAccessibility.mock';
 import { auditAccessibilityPage } from '../../utils/accessibility/accessibilityAudit';
@@ -7,23 +9,34 @@ import {
   REQUIRED_PAGE_STATE_ENGINES,
 } from '../../utils/accessibility/accessibilityStateCoverage';
 
+const openRichTextEditor = async ({ page, caseDetailsPage }: { page: Page; caseDetailsPage: CaseDetailsPage }) => {
+  await openEventBehaviourJourney(page, caseDetailsPage, {
+    trigger: buildRichTextAccessibilityTrigger(),
+  });
+  await caseDetailsPage.selectCaseAction('Record outcome', {
+    expectedLocator: page.getByRole('toolbar', { name: 'Outcome note formatting options' }),
+  });
+};
+
 const richTextAccessibilityStates = [
   {
     title: 'Outcome note editor',
     feature: 'rich text editor',
     engines: REQUIRED_PAGE_STATE_ENGINES,
-    setup: async () => undefined,
+    setup: openRichTextEditor,
   },
   {
     title: 'Outcome note editor with required-field error',
     feature: 'rich text editor',
     engines: REQUIRED_PAGE_STATE_ENGINES,
-    setup: async () => undefined,
+    setup: async ({ page }: { page: Page }) => {
+      const editor = page.getByRole('textbox', { name: 'Outcome note' });
+      await editor.focus();
+      await editor.blur();
+    },
   },
 ];
 assertAccessibilityStateCoverage(richTextAccessibilityStates);
-const richTextAccessibilityState = richTextAccessibilityStates[0];
-
 test.describe(
   'rich text editor accessibility interactions @accessibility @a11y @wave-a11y',
   {
@@ -33,18 +46,18 @@ test.describe(
     ],
   },
   () => {
-    test.beforeEach(async ({ page, caseDetailsPage }, testInfo) => {
-      await openEventBehaviourJourney(page, caseDetailsPage, {
-        trigger: buildRichTextAccessibilityTrigger(),
-      });
-      await caseDetailsPage.selectCaseAction('Record outcome', {
-        expectedLocator: page.getByRole('toolbar', { name: 'Outcome note formatting options' }),
-      });
+    test.beforeEach(async ({ page, caseDetailsPage }) => {
+      await richTextAccessibilityStates[0].setup({ page, caseDetailsPage });
+    });
+
+    test('audits the initial editor state', async ({ page }, testInfo) => {
       await auditAccessibilityPage(page, testInfo, {
         defaultEngines: REQUIRED_PAGE_STATE_ENGINES,
         requiredEngines: REQUIRED_PAGE_STATE_ENGINES,
-        feature: richTextAccessibilityState.feature,
-        pageState: richTextAccessibilityState.title,
+        checkSkipLink: true,
+        checkNarrowViewport: true,
+        feature: richTextAccessibilityStates[0].feature,
+        pageState: richTextAccessibilityStates[0].title,
         continueAfterFindings: true,
       });
     });
@@ -96,13 +109,12 @@ test.describe(
     test(
       'reports the required-field error through the editor description',
       {
-        annotation: { type: 'accessibility-expected-scans', description: '2' },
+        annotation: { type: 'accessibility-expected-scans', description: '1' },
       },
       async ({ page }, testInfo) => {
         const editor = page.getByRole('textbox', { name: 'Outcome note' });
 
-        await editor.focus();
-        await editor.blur();
+        await richTextAccessibilityStates[1].setup({ page });
 
         await expect(editor).toHaveAttribute('aria-invalid', 'true');
         await expect(editor).toHaveAttribute('aria-describedby', /OutcomeNote_error/);
@@ -110,7 +122,7 @@ test.describe(
         await auditAccessibilityPage(page, testInfo, {
           defaultEngines: REQUIRED_PAGE_STATE_ENGINES,
           requiredEngines: REQUIRED_PAGE_STATE_ENGINES,
-          feature: richTextAccessibilityState.feature,
+          feature: richTextAccessibilityStates[1].feature,
           pageState: richTextAccessibilityStates[1].title,
         });
       }

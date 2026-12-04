@@ -16,17 +16,23 @@ test.describe('Lighthouse accessibility evidence', { tag: '@svc-internal' }, () 
     const evidenceDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lighthouse-evidence-'));
     process.env.PW_A11Y_EVIDENCE_DIR = evidenceDir;
 
-    const reportDirectory = path.resolve('test-results');
+    const reportDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'lighthouse-report-'));
     fs.mkdirSync(reportDirectory, { recursive: true });
     const staleReport = path.join(reportDirectory, `lighthouse-report-${Date.now()}.html`);
     fs.writeFileSync(staleReport, 'Report from an earlier audit', { flag: 'wx' });
     try {
       await expect(
-        runLighthouseAuditWithEvidence(fakeTestInfo('Authenticated case list lighthouse'), async () => undefined, {
-          feature: 'case list',
-          pageState: 'authenticated',
-          url: 'https://manage-case.example.test/cases',
-        })
+        runLighthouseAuditWithEvidence(
+          fakeTestInfo('Authenticated case list lighthouse'),
+          async () => undefined,
+          {
+            feature: 'case list',
+            pageState: 'authenticated',
+            url: 'https://manage-case.example.test/cases',
+          },
+          undefined,
+          reportDirectory
+        )
       ).rejects.toThrow('no generated Lighthouse HTML report');
 
       const manifest = JSON.parse(fs.readFileSync(path.join(evidenceDir, 'manifest.json'), 'utf8'));
@@ -36,7 +42,7 @@ test.describe('Lighthouse accessibility evidence', { tag: '@svc-internal' }, () 
         rules: ['lighthouse-report-missing'],
       });
     } finally {
-      fs.rmSync(staleReport, { force: true });
+      fs.rmSync(reportDirectory, { recursive: true, force: true });
       fs.rmSync(evidenceDir, { recursive: true, force: true });
     }
   });

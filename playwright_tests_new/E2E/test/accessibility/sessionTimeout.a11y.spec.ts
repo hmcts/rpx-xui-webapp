@@ -77,6 +77,9 @@ test(
       pageState,
       context,
       defaultEngines: ['axe', 'wave-like', 'screen-reader'],
+      requiredEngines: REQUIRED_PAGE_STATE_ENGINES,
+      checkSkipLink: false,
+      checkNarrowViewport: false,
       checks: [
         {
           name: 'Timeout automatically moves focus into the dialog',

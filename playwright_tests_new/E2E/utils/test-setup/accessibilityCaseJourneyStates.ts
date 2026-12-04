@@ -290,9 +290,12 @@ export const caseJourneyAccessibilityStates: JourneyAccessibilityState[] = [
     feature: 'create case',
     title: 'keyboard form completion and case submission',
     persona: 'solicitor',
-    setup: async (fixtures, testInfo) => {
-      const { page, createCasePage, caseDetailsPage } = fixtures;
+    setup: async (fixtures) => {
       await openCreateForm(fixtures);
+      return { url: createCaseUrl, ready: [fixtures.page.getByLabel('Case title'), fixtures.page.getByLabel('Case type')] };
+    },
+    interaction: async (fixtures, testInfo) => {
+      const { page, createCasePage, caseDetailsPage } = fixtures;
       await recordAccessibilityCheck(testInfo, 'Create Case form', 'ATCE-16', 'title starts with H1', () =>
         expect.soft(page).toHaveTitle(/^Create a case(?:\s|$)/i, { timeout: 3000 })
       );

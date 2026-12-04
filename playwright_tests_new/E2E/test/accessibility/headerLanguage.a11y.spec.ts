@@ -65,6 +65,9 @@ test.describe('Signed-in header accessibility — solicitor real session, mocked
             feature: 'signed-in header',
             pageState: `solicitor case list ${language}`,
             defaultEngines: ['axe', 'wave-like', 'screen-reader'],
+            requiredEngines: REQUIRED_PAGE_STATE_ENGINES,
+            checkSkipLink: true,
+            checkNarrowViewport: true,
             context,
             checks: [
               {

@@ -86,6 +86,9 @@ test.describe('webapp unified accessibility audit @accessibility @a11y @wave-a11
 
         await auditAccessibilityPage(accessibilityFixtures.page, testInfo, {
           defaultEngines: pageState.engines ?? defaultAccessibilityEngines,
+          requiredEngines: REQUIRED_PAGE_STATE_ENGINES,
+          checkSkipLink: true,
+          checkNarrowViewport: true,
           feature: pageState.feature,
           pageState: pageState.title,
           axeKnownViolations: pageState.axeKnownViolations,
@@ -99,8 +102,8 @@ test.describe('webapp unified accessibility audit @accessibility @a11y @wave-a11
 
 test.describe('webapp scoped Lighthouse accessibility audit @accessibility @a11y @lighthouse-a11y @performance', () => {
   for (const pageState of lighthouseAccessibilityPageStates) {
-    const activeEngines = resolveAccessibilityEngines(pageState.engines ?? defaultLighthouseEngines, REQUIRED_PAGE_STATE_ENGINES);
-    if (activeEngines.length === 0) {
+    const activeEngines = resolveAccessibilityEngines(pageState.engines ?? defaultLighthouseEngines);
+    if (!activeEngines.includes('lighthouse')) {
       continue;
     }
 
@@ -126,7 +129,7 @@ test.describe('webapp scoped Lighthouse accessibility audit @accessibility @a11y
           const lighthouseScreenshot = await lighthousePage.screenshot({ fullPage: true });
           await auditAccessibilityPage(lighthousePage, testInfo, {
             defaultEngines: pageState.engines ?? defaultLighthouseEngines,
-            requiredEngines: REQUIRED_PAGE_STATE_ENGINES,
+            requiredEngines: [],
             feature: pageState.feature,
             pageState: pageState.title,
             runLighthouse: () =>

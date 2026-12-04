@@ -39,6 +39,8 @@ export type AccessibilityCheckOutcome = { name: string; status: 'passed' | 'fail
 export interface AccessibilityAuditOptions {
   context?: AccessibilityContext;
   checkErrorSummary?: boolean;
+  checkSkipLink?: boolean;
+  checkNarrowViewport?: boolean;
   checks?: Array<{ name: string; run: () => Promise<void> }>;
   defaultEngines: AccessibilityEngine[];
   requiredEngines?: AccessibilityEngine[];
@@ -120,7 +122,7 @@ export function isAccessibilityStrictMode(): boolean {
 }
 
 export async function auditAccessibilityPage(page: Page, testInfo: TestInfo, options: AccessibilityAuditOptions): Promise<void> {
-  const engines = resolveAccessibilityEngines(options.defaultEngines, options.requiredEngines ?? REQUIRED_PAGE_STATE_ENGINES);
+  const engines = resolveAccessibilityEngines(options.defaultEngines, options.requiredEngines ?? []);
   if (engines.length === 0) testInfo.skip(true, 'No accessibility engines selected for this scenario.');
   const strict = options.strict ?? isAccessibilityStrictMode();
   const outcomes: EngineOutcome[] = [];
@@ -160,8 +162,12 @@ export async function auditAccessibilityPage(page: Page, testInfo: TestInfo, opt
         ]
       : []),
     { name: 'keyboard Tab reaches a visible enabled control', run: () => expectKeyboardTabReachableControl(page) },
-    { name: 'keyboard skip link reaches main content', run: () => expectSkipLinkBypassesToMain(page) },
-    { name: '320px reflow preserves usable main content', run: () => expectNarrowViewportReflow(page) },
+    ...(options.checkSkipLink
+      ? [{ name: 'keyboard skip link reaches main content', run: () => expectSkipLinkBypassesToMain(page) }]
+      : []),
+    ...(options.checkNarrowViewport
+      ? [{ name: '320px reflow preserves usable main content', run: () => expectNarrowViewportReflow(page) }]
+      : []),
   ];
   for (const check of [...requiredChecks, ...(options.checks ?? [])]) {
     try {

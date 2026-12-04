@@ -44,7 +44,6 @@ test.describe('Unified accessibility audit contract', { tag: '@svc-internal' }, 
     await expect(
       auditAccessibilityPage({} as Page, info, {
         defaultEngines: ['axe'],
-        requiredEngines: [],
         feature: 'query',
         pageState: 'form',
       })

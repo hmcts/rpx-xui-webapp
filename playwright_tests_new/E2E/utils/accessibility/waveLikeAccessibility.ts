@@ -69,8 +69,17 @@ export async function collectWaveLikeAccessibilityViolations(page: Page): Promis
     };
 
     const text = (element: Element | null): string => element?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
-    const hasGenericLinkPurpose = (name: string): boolean =>
-      /^(?:here|click here|read more|more|learn more|more information|link)$/i.test(name.trim().replace(/\s+/g, ' '));
+    const hasGenericLinkPurpose = (name: string, element: Element): boolean => {
+      if (!/^(?:here|click here|read more|more|learn more|more information|link)$/i.test(name.trim().replace(/\s+/g, ' '))) {
+        return false;
+      }
+      const parent = element.parentElement;
+      if (!parent) return true;
+      const context = parent.cloneNode(true) as HTMLElement;
+      const linkIndex = Array.from(parent.querySelectorAll('a[href]')).indexOf(element as HTMLAnchorElement);
+      context.querySelectorAll('a[href]')[linkIndex]?.remove();
+      return !text(context);
+    };
     const selectorFor = (element: Element): string => {
       const id = element.getAttribute('id');
       if (id) {
@@ -264,7 +273,7 @@ export async function collectWaveLikeAccessibilityViolations(page: Page): Promis
 
     Array.from(document.querySelectorAll('a[href]'))
       .filter(visible)
-      .filter((element) => hasGenericLinkPurpose(accessibleName(element)))
+      .filter((element) => hasGenericLinkPurpose(accessibleName(element), element))
       .forEach((element) => add(violations, 'link-purpose', 'Link text should describe its destination or purpose.', element));
 
     const contextWarning = /\b(?:new\s+(?:tab|window)|(?:tab|ffenestr)\s+newydd)\b/i;

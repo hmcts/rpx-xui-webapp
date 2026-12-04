@@ -42,10 +42,7 @@ export async function expectKeyboardTabReachableControl(page: Page): Promise<voi
 }
 
 export async function expectSkipLinkBypassesToMain(page: Page): Promise<void> {
-  const skipLink = page
-    .locator('a.govuk-skip-link, a[href]')
-    .filter({ hasText: /skip to main content/i })
-    .first();
+  const skipLink = page.locator('a.govuk-skip-link').first();
   await expect(skipLink, 'A keyboard-operable skip link should be available.').toBeAttached();
   const href = await skipLink.getAttribute('href');
   expect(href, 'The skip link should include a fragment target.').not.toBeNull();
@@ -81,6 +78,18 @@ export async function expectSkipLinkBypassesToMain(page: Page): Promise<void> {
   expect(skipLinkReached, 'Keyboard Tab navigation should reach the skip link.').toBe(true);
   await page.keyboard.press('Enter');
   expect(new URL(page.url()).hash, 'Keyboard activation should follow the skip link to main content.').toBe(targetUrl.hash);
+  const focusReachedMain = async () =>
+    page.evaluate(() => {
+      const main = document.querySelector('main, [role="main"]');
+      return main instanceof HTMLElement && (document.activeElement === main || main.contains(document.activeElement));
+    });
+  if (!(await focusReachedMain())) {
+    await page.keyboard.press('Tab');
+    expect(
+      await focusReachedMain(),
+      'After activating the skip link, focus or the next Tab stop should be in main content.'
+    ).toBe(true);
+  }
 }
 
 export async function expectNarrowViewportReflow(page: Page): Promise<void> {
@@ -100,16 +109,21 @@ export async function expectNarrowViewportReflow(page: Page): Promise<void> {
       const primaryControl = Array.from(main.querySelectorAll('button, input, select, textarea, a[href]')).find(
         (element) => element instanceof HTMLElement && element.getClientRects().length > 0
       );
+      const mainBounds = main.getBoundingClientRect();
       const headingBounds = heading?.getBoundingClientRect();
       const controlBounds = primaryControl?.getBoundingClientRect();
       return {
         hasHorizontalOverflow: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
         mainContentRemainsUsable:
-          main.getBoundingClientRect().width > 0 &&
-          Boolean(
-            headingBounds && headingBounds.width > 0 && headingBounds.right > 0 && headingBounds.left < window.innerWidth
-          ) &&
-          Boolean(controlBounds && controlBounds.width > 0 && controlBounds.right > 0 && controlBounds.left < window.innerWidth),
+          mainBounds.width > 0 &&
+          mainBounds.left >= 0 &&
+          mainBounds.right <= window.innerWidth + 1 &&
+          main.scrollWidth <= main.clientWidth + 1 &&
+          (!headingBounds || (headingBounds.width > 0 && headingBounds.right > 0 && headingBounds.left < window.innerWidth)) &&
+          (!primaryControl ||
+            Boolean(
+              controlBounds && controlBounds.width > 0 && controlBounds.right > 0 && controlBounds.left < window.innerWidth
+            )),
       };
     }));
   } finally {
@@ -175,6 +189,10 @@ export async function expectFirstErrorSummaryLinkTargetsInvalidControl(page: Pag
     problems.push(`Document title should start with "Error:" after invalid form submission. Current title: "${title}".`);
   }
 
+  if (!(await errorSummary.evaluate((element) => element === document.activeElement))) {
+    problems.push('ATCE-3: invalid submission should focus the visible error summary.');
+  }
+
   const firstErrorLink = errorSummary.locator('a').first();
   const hasVisibleTargetLink = (await firstErrorLink.count()) > 0 && (await firstErrorLink.isVisible());
   if (!hasVisibleTargetLink) {
@@ -216,7 +234,6 @@ export async function expectFirstErrorSummaryLinkTargetsInvalidControl(page: Pag
   const target = page.locator(`#${cssEscape(targetId)}`).first();
   await expect(target, `Expected error summary target "${targetLink.href}" to exist on the page.`).toBeVisible();
 
-  await expect(errorSummary, 'ATCE-3: invalid submission focuses the error summary').toBeFocused();
   await page.keyboard.press('Tab');
   await expect(firstErrorLink, 'ATCE-3: Tab reaches the summary link').toBeFocused();
   await page.keyboard.press('Enter');

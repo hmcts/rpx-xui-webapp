@@ -6,6 +6,7 @@ import { setupCaseworkerJurisdictionsRoute } from '../../../integration/helpers/
 import { setupCcdProfileMockRoute } from '../../../integration/helpers/ccdProfileMockRoute.helper';
 import { setupCaseLinkingMockRoutes } from '../../../integration/helpers/caseLinkingMockRoutes.helper';
 import { setupEventBehaviourMockRoutes } from '../../../integration/helpers/eventBehaviourMockRoutes.helper';
+import { dateOfBirthAccessibilityCaseData } from '../../../integration/mocks/dynamicFieldConfig.mock';
 import { openDynamicFieldConfigJourney } from '../../../integration/helpers/dynamicFieldConfigMockRoutes.helper';
 import {
   setupCaseFileViewDocumentBinaryMockRoutes,
@@ -70,12 +71,12 @@ async function openOutcomeForm(
   });
 }
 
-async function openCreateForm({ page }: Fixtures): Promise<void> {
+async function openCreateForm({ page }: Fixtures, caseData?: ReturnType<typeof dateOfBirthAccessibilityCaseData>): Promise<void> {
   await setupAccessibilityMockSession(page);
   await setupCaseworkerJurisdictionsRoute(page, ['DIVORCE']);
   const { userInfo } = buildHearingsUserDetailsMock(['caseworker-divorce', 'caseworker-divorce-solicitor']);
   await setupCcdProfileMockRoute(page, userInfo);
-  await openDynamicFieldConfigJourney(page, { skipSessionCookies: true });
+  await openDynamicFieldConfigJourney(page, { skipSessionCookies: true, caseData });
 }
 
 async function tabToControl(page: Page, control: Locator, maxTabs = 50): Promise<void> {
@@ -407,6 +408,67 @@ export const caseJourneyAccessibilityStates: JourneyAccessibilityState[] = [
       };
     },
   },
+  ...(['entry', 'validation', 'corrected review'] as const).map((state): JourneyAccessibilityState => ({
+    feature: 'create case',
+    title: `date of birth ${state}`,
+    persona: 'solicitor',
+    checkErrorSummary: state === 'validation',
+    setup: async (fixtures, testInfo) => {
+      const { page, createCasePage } = fixtures;
+      await openCreateForm(fixtures, dateOfBirthAccessibilityCaseData());
+      const day = page.locator('#dateOfBirth-day');
+      const month = page.locator('#dateOfBirth-month');
+      const year = page.locator('#dateOfBirth-year');
+      await day.waitFor({ state: 'visible' });
+      if (state === 'entry') {
+        await recordAccessibilityCheck(
+          testInfo,
+          'Date of birth entry',
+          'ATCE-2',
+          'Date part labels and example hint',
+          async () => {
+            await expect.soft(day).toHaveAccessibleName(/day/i);
+            await expect.soft(month).toHaveAccessibleName(/month/i);
+            await expect.soft(year).toHaveAccessibleName(/year/i);
+            await expect.soft(page.getByText('For example, 15 6 1990', { exact: true })).toBeVisible();
+          }
+        );
+        return { url: createCaseUrl, ready: [day, month, year] };
+      }
+
+      await page.locator('#CaseReference').fill('123');
+      await day.fill('31');
+      await month.fill('2');
+      await year.fill('1990');
+      await createCasePage.continueButton.click();
+      const error = page
+        .locator('.govuk-error-message, .validation-error')
+        .filter({ hasText: /date|valid/i })
+        .first();
+      if (state === 'validation') {
+        await recordAccessibilityCheck(testInfo, 'Date of birth validation', 'ATCE-3', 'Invalid date has a visible error', () =>
+          expect.soft(error).toBeVisible({ timeout: 2000 })
+        );
+        return { url: createCaseUrl, ready: [day] };
+      }
+
+      await day.fill('15');
+      await month.fill('6');
+      await createCasePage.continueButton.click();
+      const review = page.getByRole('row').filter({
+        has: page.getByRole('rowheader', { name: 'Date of birth', exact: true }),
+      });
+      await expect(review).toBeVisible();
+      await recordAccessibilityCheck(
+        testInfo,
+        'Date of birth corrected review',
+        'ATCE-2',
+        'Corrected value shown before submission',
+        () => expect.soft(review.getByRole('cell', { name: '15 Jun 1990', exact: true })).toBeVisible()
+      );
+      return { url: createCaseUrl, ready: [createCasePage.checkYourAnswersHeading, review] };
+    },
+  })),
   {
     feature: 'case file view',
     title: 'document sorting menu',

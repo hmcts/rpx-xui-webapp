@@ -1,3 +1,4 @@
+import { attachAtceCoverage } from './atceCoverage';
 import { expect, type Page, type TestInfo } from '@playwright/test';
 import type { AxeResults } from 'axe-core';
 import { attachAccessibilityEvidence, runAxeAudit } from './axeEvidence';
@@ -170,6 +171,22 @@ export async function auditAccessibilityPage(page: Page, testInfo: TestInfo, opt
       checks.push({ name: check.name, status: 'failed', message: error instanceof Error ? error.message : String(error) });
     }
   }
+
+  const mappedChecks = new Map([
+    ['ATCE-3: keyboard error summary to invalid field', 3],
+    ['keyboard Tab reaches a visible enabled control', 15],
+    ['keyboard skip link reaches main content', 7],
+    ['320px reflow preserves usable main content', 13],
+  ]);
+  await attachAtceCoverage(
+    testInfo,
+    `${options.feature} / ${options.pageState}`,
+    outcomes,
+    checks.flatMap(({ name, status }) => {
+      const criterion = mappedChecks.get(name);
+      return criterion === undefined ? [] : [{ criterion, name, status }];
+    })
+  );
 
   await attachAccessibilityAuditSummary(testInfo, {
     feature: options.feature,

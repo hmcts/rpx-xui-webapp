@@ -1,3 +1,4 @@
+import { attachAtceCoverage } from '../../utils/accessibility/atceCoverage';
 import { expect, test } from '@playwright/test';
 import { resolveAccessibilityEngines } from '../../utils/accessibility/accessibilityAudit';
 import { UserUtils } from '../../utils/user.utils';
@@ -14,6 +15,7 @@ test(
   {
     annotation: [
       { type: 'feature', description: 'Authentication' },
+      { type: 'accessibility-scan-profile', description: 'idam' },
       { type: 'page-state', description: 'IDAM login and authenticated handoff' },
     ],
   },
@@ -34,6 +36,15 @@ test(
     };
     for (const receipt of result.receipts) {
       await publishLoginAccessibilityEvidence(testInfo, receipt.stage, receipt.status, receipt.rules);
+      if (receipt.stage === 'idam-entry' || receipt.stage === 'idam-password') {
+        await attachAtceCoverage(testInfo, receipt.stage, [
+          {
+            engine: 'axe',
+            status: receipt.status,
+            rules: receipt.rules.map(({ rule }) => rule),
+          },
+        ]);
+      }
     }
     if (result.failureStage) {
       await publishLoginAccessibilityEvidence(testInfo, result.failureStage, result.failureStatus ?? 'blocked');

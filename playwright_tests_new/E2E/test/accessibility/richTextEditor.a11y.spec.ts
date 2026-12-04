@@ -45,6 +45,7 @@ test.describe(
         requiredEngines: REQUIRED_PAGE_STATE_ENGINES,
         feature: richTextAccessibilityState.feature,
         pageState: richTextAccessibilityState.title,
+        continueAfterFindings: true,
       });
     });
 
@@ -92,22 +93,28 @@ test.describe(
       await expect(editor.locator('strong')).toContainText('Formatted outcome note');
     });
 
-    test('reports the required-field error through the editor description', async ({ page }, testInfo) => {
-      const editor = page.getByRole('textbox', { name: 'Outcome note' });
+    test(
+      'reports the required-field error through the editor description',
+      {
+        annotation: { type: 'accessibility-expected-scans', description: '2' },
+      },
+      async ({ page }, testInfo) => {
+        const editor = page.getByRole('textbox', { name: 'Outcome note' });
 
-      await editor.focus();
-      await editor.blur();
+        await editor.focus();
+        await editor.blur();
 
-      await expect(editor).toHaveAttribute('aria-invalid', 'true');
-      await expect(editor).toHaveAttribute('aria-describedby', /OutcomeNote_error/);
-      await expect(page.getByText('Outcome note is required')).toBeVisible();
-      await auditAccessibilityPage(page, testInfo, {
-        defaultEngines: REQUIRED_PAGE_STATE_ENGINES,
-        requiredEngines: REQUIRED_PAGE_STATE_ENGINES,
-        feature: richTextAccessibilityState.feature,
-        pageState: richTextAccessibilityStates[1].title,
-      });
-    });
+        await expect(editor).toHaveAttribute('aria-invalid', 'true');
+        await expect(editor).toHaveAttribute('aria-describedby', /OutcomeNote_error/);
+        await expect(page.getByText('Outcome note is required')).toBeVisible();
+        await auditAccessibilityPage(page, testInfo, {
+          defaultEngines: REQUIRED_PAGE_STATE_ENGINES,
+          requiredEngines: REQUIRED_PAGE_STATE_ENGINES,
+          feature: richTextAccessibilityState.feature,
+          pageState: richTextAccessibilityStates[1].title,
+        });
+      }
+    );
 
     test('exposes italic and underline state through toolbar buttons', async ({ page }) => {
       const editor = page.getByRole('textbox', { name: 'Outcome note' });

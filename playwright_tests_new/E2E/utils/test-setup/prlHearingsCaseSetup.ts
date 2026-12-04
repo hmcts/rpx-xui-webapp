@@ -3,8 +3,10 @@ import { request } from '@playwright/test';
 import type { APIRequestContext } from '@playwright/test';
 import * as dotenv from 'dotenv';
 
-dotenv.config({ path: process.env.DOTENV_CONFIG_PATH ?? '.env' });
-dotenv.config();
+if (!process.env.PW_ENV_FILE) {
+  dotenv.config({ path: process.env.DOTENV_CONFIG_PATH ?? '.env' });
+  dotenv.config();
+}
 
 type UserCredentials = {
   username: string;

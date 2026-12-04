@@ -144,3 +144,7 @@ Fortify Scan/
 /docs/RESULT.md
 /docs/TODO.md
 /test/java/.gradle
+/.env.aat
+/.env.aat.*
+/.env.demo
+/.env.demo.*

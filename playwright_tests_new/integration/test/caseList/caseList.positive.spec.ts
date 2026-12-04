@@ -1,5 +1,7 @@
 import { expect, test } from '../../../E2E/fixtures';
-import { applySessionCookies } from '../../../common/sessionCapture';
+import { setupMigrationVisualRoutes } from '../../helpers/migrationVisualRoutes.helper';
+import { buildXuiAppShellUserDetailsMock } from '../../helpers/xuiAppShellMockRoutes.helper';
+import { MIGRATION_FEATURE_FLAGS } from '../../mocks/govukMigration.mock';
 import {
   clearPersistedCaseListState,
   defaultSearchCasesRequestParams,
@@ -21,7 +23,6 @@ import {
   buildCaseListMockWithOptionalFieldsForPage,
   buildCaseListProbateFilterInputsMock,
   buildCaseListStateFilterInputsMock,
-  buildCaseListTextFilterInputsMock,
   CASE_LIST_STATE_FILTER_OPTIONS,
 } from '../../mocks/caseList.mock';
 
@@ -32,7 +33,7 @@ const PAGE_SIZE = 25;
 const sortStateParam = (state?: string | null): string => (state ?? '').split(',').filter(Boolean).sort().join(',');
 
 test.beforeEach(async ({ page }) => {
-  await applySessionCookies(page, userIdentifier);
+  await setupMigrationVisualRoutes(page, ['pui-case-manager', 'caseworker-divorce-solicitor']);
 });
 
 test.describe(`Case List as ${userIdentifier}`, { tag: ['@integration', '@integration-case-list'] }, () => {
@@ -257,6 +258,17 @@ test.describe(`Case List as ${userIdentifier}`, { tag: ['@integration', '@integr
     tableUtils,
     page,
   }) => {
+    const roles = ['pui-case-manager', 'caseworker-divorce-solicitor'];
+    await page.route('**/api/user/details*', (route) =>
+      route.fulfill({ json: { ...buildXuiAppShellUserDetailsMock({ roles }), canShareCases: true } })
+    );
+    const headers = { date: new Date().toUTCString(), 'access-control-expose-headers': 'Date' };
+    await page.route('**/*launchdarkly.com/sdk/eval**', (route) =>
+      route.fulfill({
+        headers,
+        json: { ...MIGRATION_FEATURE_FLAGS, 'shareable-jurisdictions': { value: ['DIVORCE'], version: 1 } },
+      })
+    );
     const jurisdictions = buildCaseListJurisdictionsMock();
     const workbasketInputs = buildCaseListStateFilterInputsMock();
     const anyStateMock = buildCaseListMockForDefaultState('Any');
@@ -469,16 +481,27 @@ test.describe(`Case List as ${userIdentifier}`, { tag: ['@integration', '@integr
       await expectCaseListSummary(caseListPage, anyStateMock.total, 1);
       await expectCaseListRows(caseListPage, tableUtils, anyStateMock);
     });
+
+    await test.step('Reset clears the selected states', async () => {
+      await caseListPage.searchByStates(['Closed']);
+      await expect(caseListPage.stateSelectedLabel).toHaveText('Closed');
+      await caseListPage.resetFilterButton.click();
+      await expect(caseListPage.stateSelectedLabel).toHaveText('Any');
+
+      const request = waitForSearchCasesRequest(page, { page: 1, ctid: defaultSearchCasesRequestParams.ctid });
+      await caseListPage.applyFilters();
+      expect((await request).state).toBeUndefined();
+    });
   });
 
-  test(`User ${userIdentifier} does not carry hidden dynamic filters across jurisdiction and case type changes`, async ({
+  test(`User ${userIdentifier} does not carry states or hidden dynamic filters across jurisdiction and case type changes`, async ({
     caseListPage,
     page,
   }) => {
     const divorceCaseTypeId = 'xuiTestJurisdiction';
     const probateCaseTypeId = 'GrantOfRepresentation';
     const staleDivorceFilterValue = 'divorce-hidden-filter';
-    const divorceWorkbasketInputs = buildCaseListTextFilterInputsMock();
+    const divorceWorkbasketInputs = buildCaseListStateFilterInputsMock();
     const probateWorkbasketInputs = buildCaseListProbateFilterInputsMock();
 
     await clearPersistedCaseListState(page);
@@ -501,6 +524,7 @@ test.describe(`Case List as ${userIdentifier}`, { tag: ['@integration', '@integr
     await caseListPage.searchByJurisdiction('Family Divorce');
     await caseListPage.searchByCaseType('XUI Case PoC');
     expect(await caseListPage.searchByTextField0(staleDivorceFilterValue)).toEqual(true);
+    await caseListPage.searchByStates(['Closed']);
 
     const divorceSearchRequestPromise = waitForSearchCasesRequest(page, {
       page: 1,
@@ -511,6 +535,7 @@ test.describe(`Case List as ${userIdentifier}`, { tag: ['@integration', '@integr
     const divorceSearchRequest = await divorceSearchRequestPromise;
 
     expect(divorceSearchRequest.caseFilters['case.TextField0']).toEqual(staleDivorceFilterValue);
+    expect(divorceSearchRequest.state).toBe('Closed');
 
     await caseListPage.searchByJurisdiction('Probate');
     await caseListPage.searchByCaseType('Grant of representation');
@@ -524,8 +549,54 @@ test.describe(`Case List as ${userIdentifier}`, { tag: ['@integration', '@integr
     const probateSearchRequest = await probateSearchRequestPromise;
 
     expect(probateSearchRequest.ctid).toEqual(probateCaseTypeId);
+    expect(probateSearchRequest.state).toBeUndefined();
     expect(probateSearchRequest.caseFilters['case.TextField0']).toBeUndefined();
     expect(Object.keys(probateSearchRequest.caseFilters)).not.toContain('case.TextField0');
+  });
+
+  test('keeps Last Modified Date bounds when applying filters, paging and sorting', async ({ caseListPage, page }) => {
+    const totalResults = PAGE_SIZE + 1;
+    await clearPersistedCaseListState(page);
+    await setupCaseListMocks(page, {
+      searchResponseHandler: async (route) => {
+        const pageNumber = Number(new URL(route.request().url()).searchParams.get('page'));
+        await route.fulfill({ json: buildCaseListMockForPage(totalResults, pageNumber, PAGE_SIZE) });
+      },
+    });
+    await caseListPage.navigateTo();
+    await expectCaseListSummary(caseListPage, totalResults, 1);
+
+    const date = '23/11/25';
+    const from = '2025-11-23T00:00:00.000';
+    const to = '2025-11-23T23:59:59.999';
+    for (const [label, dateFrom, dateTo, caseFilters] of [
+      ['From only', date, '', { 'case.dateFrom': from }],
+      ['To only', '', date, { 'case.dateTo': to }],
+      ['same day', date, date, { 'case.dateFrom': from, 'case.dateTo': to }],
+    ] as const) {
+      await test.step(`Apply the ${label} filter`, async () => {
+        await caseListPage.setLastModifiedDateRange(dateFrom, dateTo);
+        const request = waitForSearchCasesRequest(page, { page: 1 });
+        await caseListPage.applyFilters();
+        expect((await request).caseFilters).toEqual(caseFilters);
+      });
+    }
+
+    const pageTwoRequest = waitForSearchCasesRequest(page, { page: 2 });
+    await caseListPage.clickPaginationPage(2);
+    expect((await pageTwoRequest).caseFilters).toEqual({ 'case.dateFrom': from, 'case.dateTo': to });
+    await expectPaginationState(caseListPage, { currentPage: 2, previousVisible: true, nextVisible: false });
+
+    const sortedRequest = page.waitForRequest((request) => {
+      if (new URL(request.url()).pathname !== '/data/internal/searchCases') {
+        return false;
+      }
+      return request.postDataJSON()?.sort?.column === '[CASE_REFERENCE]';
+    });
+    await page.getByRole('link', { name: 'Sort Case reference', exact: true }).click();
+    const sortedQuery = new URL((await sortedRequest).url()).searchParams;
+    expect(sortedQuery.get('case.dateFrom')).toBe(from);
+    expect(sortedQuery.get('case.dateTo')).toBe(to);
   });
 
   test(`User ${userIdentifier} sends the selected states as a comma separated state parameter`, async ({

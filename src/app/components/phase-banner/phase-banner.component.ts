@@ -1,4 +1,5 @@
-import { Component, Input, OnDestroy, OnInit } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
+import { Component, Inject, Input, OnDestroy, OnInit } from '@angular/core';
 import { RpxLanguage, RpxTranslationService } from 'rpx-xui-translation';
 import { Subscription } from 'rxjs';
 import { SessionStorageService } from '../../../app/services';
@@ -21,7 +22,8 @@ export class PhaseBannerComponent implements OnInit, OnDestroy {
 
   constructor(
     private readonly langService: RpxTranslationService,
-    private readonly sessionStorageService: SessionStorageService
+    private readonly sessionStorageService: SessionStorageService,
+    @Inject(DOCUMENT) private readonly document: Document
   ) {}
 
   public ngOnInit(): void {
@@ -56,6 +58,8 @@ export class PhaseBannerComponent implements OnInit, OnDestroy {
     const bannerPreviouslyClosed = this.sessionStorageService.getItem(this.bannerClosedSessionKey) === 'true';
     // Show banner when Welsh and not previously closed
     this.bannerPresent = language === 'cy' && !bannerPreviouslyClosed;
+    // Keep the page language in step with the selected language (WCAG 3.1.1)
+    this.document.documentElement.lang = language === 'cy' ? 'cy' : 'en';
     // This allows us to set the client context language when initialising and when header or footer changes the language
     this.updateClientContextLanguage(language);
   }

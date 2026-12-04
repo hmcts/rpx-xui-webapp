@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit, ViewEncapsulation } from '@angular/core';
+import { Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, ViewEncapsulation } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { NavigationStart, Router, RoutesRecognized } from '@angular/router';
 import {
@@ -43,6 +43,14 @@ export class AppComponent implements OnInit, OnDestroy {
   private timeoutNotificationServiceInitialised: boolean = false;
   private idleModalDisplayTimeInMilliseconds: number;
   private totalIdleTimeInMilliseconds: number;
+  private focusBeforeTimeoutModal: HTMLElement | null = null;
+
+  @ViewChild('sessionDialog', { read: ElementRef }) private sessionDialog?: ElementRef<HTMLElement>;
+
+  // Move focus into the idle warning dialog as soon as it renders.
+  @ViewChild('staySignedInButton') public set staySignedInButton(button: ElementRef<HTMLButtonElement> | undefined) {
+    button?.nativeElement.focus();
+  }
 
   constructor(
     private readonly store: Store<fromRoot.State>,
@@ -295,6 +303,10 @@ export class AppComponent implements OnInit, OnDestroy {
    * Set the modal countdown, and if the modal is visible to the User.
    */
   public updateTimeoutModal(countdown: string, isVisible: boolean): void {
+    if (isVisible && !this.timeoutModalConfig.isVisible && typeof document !== 'undefined') {
+      const activeElement = document.activeElement;
+      this.focusBeforeTimeoutModal = activeElement instanceof HTMLElement ? activeElement : null;
+    }
     this.timeoutModalConfig = {
       countdown,
       isVisible,
@@ -307,6 +319,73 @@ export class AppComponent implements OnInit, OnDestroy {
   public staySignedInHandler() {
     this.updateTimeoutModal(undefined, false);
     this.timeoutNotificationsService.reset();
+    this.restoreFocusAfterTimeoutModal();
+  }
+
+  /**
+   * Keep keyboard focus inside the idle warning dialog while it is open (WCAG 2.4.3).
+   * Listens on the document so Tab is trapped even when focus has left the dialog,
+   * e.g. after clicking the backdrop, which moves focus to the page body.
+   */
+  @HostListener('document:keydown', ['$event'])
+  public onDocumentKeydown(event: KeyboardEvent): void {
+    if (!this.timeoutModalConfig.isVisible || event.key !== 'Tab') {
+      return;
+    }
+    const targets = this.getSessionDialogFocusTargets();
+    if (!targets) {
+      return;
+    }
+    const { dialogBox, first, last } = targets;
+    const active = document.activeElement;
+    if (!dialogBox.contains(active)) {
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus();
+    } else if (event.shiftKey && (active === first || active === dialogBox)) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && active === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+
+  /**
+   * Pull focus back into the idle warning dialog if anything outside it receives focus while it is open.
+   */
+  @HostListener('document:focusin', ['$event'])
+  public onDocumentFocusin(event: FocusEvent): void {
+    if (!this.timeoutModalConfig.isVisible) {
+      return;
+    }
+    const targets = this.getSessionDialogFocusTargets();
+    if (targets && event.target instanceof Node && !targets.dialogBox.contains(event.target)) {
+      targets.first.focus();
+    }
+  }
+
+  private getSessionDialogFocusTargets(): { dialogBox: HTMLElement; first: HTMLElement; last: HTMLElement } | null {
+    const dialogBox = this.sessionDialog?.nativeElement.querySelector<HTMLElement>('[role="dialog"]');
+    if (!dialogBox) {
+      return null;
+    }
+    const focusable = Array.from(
+      dialogBox.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      )
+    );
+    if (!focusable.length) {
+      return null;
+    }
+    return { dialogBox, first: focusable[0], last: focusable[focusable.length - 1] };
+  }
+
+  private restoreFocusAfterTimeoutModal(): void {
+    const previous = this.focusBeforeTimeoutModal;
+    this.focusBeforeTimeoutModal = null;
+    if (previous?.isConnected) {
+      previous.focus();
+    }
   }
 
   public signOutHandler() {

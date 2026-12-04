@@ -1,6 +1,20 @@
-import { fakeAsync, tick } from '@angular/core/testing';
-import { RoutesRecognized } from '@angular/router';
-import { of, throwError } from 'rxjs';
+import { Component, EventEmitter, Input, NO_ERRORS_SCHEMA, Output } from '@angular/core';
+import { fakeAsync, TestBed, tick } from '@angular/core/testing';
+import { Title } from '@angular/platform-browser';
+import { Router, RoutesRecognized } from '@angular/router';
+import {
+  CookieService,
+  FeatureToggleService,
+  GoogleTagManagerService,
+  TimeoutNotificationsService,
+} from '@hmcts/rpx-xui-common-lib';
+import { Store } from '@ngrx/store';
+import { EMPTY, of, throwError } from 'rxjs';
+import { SessionStorageService } from '../../services';
+import { AuthService } from '../../services/auth/auth.service';
+import { InitialisationSyncService } from '../../services/ccd-config/initialisation-sync-service';
+import { LoggerService } from '../../services/logger/logger.service';
+import { EnvironmentService } from '../../shared/services/environment.service';
 import { AppComponent } from './app.component';
 
 describe('AppComponent', () => {
@@ -26,6 +40,7 @@ describe('AppComponent', () => {
       'notificationOnChange',
       'initialise',
       'close',
+      'reset',
     ]);
     featureToggleService = jasmine.createSpyObj('FeatureToggleService', ['isEnabled', 'getValue', 'initialize']);
     cookieService = jasmine.createSpyObj('CookieService', ['deleteCookieByPartialMatch', 'checkCookie']);
@@ -142,6 +157,102 @@ describe('AppComponent', () => {
     expect(appComponent.timeoutModalConfig).toEqual({
       countdown: '100 seconds',
       isVisible: false,
+    });
+  });
+
+  describe('idle warning dialog focus', () => {
+    let host: HTMLElement;
+    let dialogBox: HTMLElement;
+    let staySignedIn: HTMLButtonElement;
+    let signOut: HTMLButtonElement;
+    let priorFocus: HTMLButtonElement;
+
+    const tab = (shiftKey = false) => {
+      const event = new KeyboardEvent('keydown', { key: 'Tab', shiftKey, cancelable: true });
+      appComponent.onDocumentKeydown(event);
+      return event;
+    };
+
+    const focusinOn = (target: HTMLElement) => {
+      const event = new FocusEvent('focusin');
+      Object.defineProperty(event, 'target', { value: target });
+      appComponent.onDocumentFocusin(event);
+    };
+
+    beforeEach(() => {
+      host = document.createElement('div');
+      host.innerHTML =
+        '<dialog role="dialog" tabindex="0" style="display:block"><button id="stay">Stay signed in</button>' +
+        '<button id="out">Sign out</button></dialog>';
+      priorFocus = document.createElement('button');
+      document.body.append(priorFocus, host);
+      dialogBox = host.querySelector('[role="dialog"]');
+      staySignedIn = host.querySelector('#stay');
+      signOut = host.querySelector('#out');
+      (appComponent as any).sessionDialog = { nativeElement: host };
+      appComponent.timeoutModalConfig = { countdown: '5 minutes', isVisible: true };
+    });
+
+    afterEach(() => {
+      host.remove();
+      priorFocus.remove();
+    });
+
+    it('wraps Tab from the last button to the first', () => {
+      signOut.focus();
+      const event = tab();
+      expect(event.defaultPrevented).toBeTrue();
+      expect(document.activeElement).toBe(staySignedIn);
+    });
+
+    it('wraps Shift+Tab from the dialog box to the last button', () => {
+      dialogBox.focus();
+      const event = tab(true);
+      expect(event.defaultPrevented).toBeTrue();
+      expect(document.activeElement).toBe(signOut);
+    });
+
+    it('leaves Tab between buttons to the browser', () => {
+      staySignedIn.focus();
+      expect(tab().defaultPrevented).toBeFalse();
+    });
+
+    it('moves Tab from outside the dialog to the first button', () => {
+      priorFocus.focus();
+      const event = tab();
+      expect(event.defaultPrevented).toBeTrue();
+      expect(document.activeElement).toBe(staySignedIn);
+    });
+
+    it('moves Shift+Tab from outside the dialog to the last button', () => {
+      (document.activeElement as HTMLElement)?.blur();
+      const event = tab(true);
+      expect(event.defaultPrevented).toBeTrue();
+      expect(document.activeElement).toBe(signOut);
+    });
+
+    it('pulls focus back into the dialog when something outside it is focused', () => {
+      priorFocus.focus();
+      focusinOn(priorFocus);
+      expect(document.activeElement).toBe(staySignedIn);
+    });
+
+    it('does not trap focus while the dialog is hidden', () => {
+      appComponent.timeoutModalConfig = { countdown: '0 seconds', isVisible: false };
+      priorFocus.focus();
+      expect(tab().defaultPrevented).toBeFalse();
+      focusinOn(priorFocus);
+      expect(document.activeElement).toBe(priorFocus);
+    });
+
+    it('restores focus to the element focused before the dialog opened', () => {
+      appComponent.timeoutModalConfig = { countdown: '0 seconds', isVisible: false };
+      priorFocus.focus();
+      appComponent.updateTimeoutModal('5 minutes', true);
+      staySignedIn.focus();
+      appComponent.updateTimeoutModal('4 minutes', true);
+      appComponent.staySignedInHandler();
+      expect(document.activeElement).toBe(priorFocus);
     });
   });
 
@@ -369,5 +480,52 @@ describe('AppComponent', () => {
       });
       expect(spy).toHaveBeenCalledWith('dummy');
     });
+  });
+});
+
+// Mirrors the common-lib xuilib-session-dialog structure: projected content inside a role="dialog" box.
+@Component({
+  selector: 'xuilib-session-dialog',
+  standalone: false,
+  template: '<dialog role="dialog" tabindex="0" style="display:block"><ng-content></ng-content></dialog>',
+})
+class SessionDialogStubComponent {
+  @Input() public positionTop: string;
+  @Output() public close = new EventEmitter<void>();
+}
+
+describe('AppComponent idle warning dialog template', () => {
+  it('focuses the Stay signed in button when the dialog renders', () => {
+    TestBed.configureTestingModule({
+      declarations: [AppComponent, SessionDialogStubComponent],
+      schemas: [NO_ERRORS_SCHEMA],
+      providers: [
+        { provide: Store, useValue: { pipe: () => EMPTY, dispatch: jasmine.createSpy('dispatch') } },
+        { provide: GoogleTagManagerService, useValue: {} },
+        { provide: TimeoutNotificationsService, useValue: jasmine.createSpyObj('TimeoutNotificationsService', ['reset']) },
+        { provide: Router, useValue: { events: EMPTY } },
+        { provide: Title, useValue: jasmine.createSpyObj('Title', ['setTitle']) },
+        { provide: FeatureToggleService, useValue: { isEnabled: () => of(false) } },
+        { provide: LoggerService, useValue: {} },
+        { provide: AuthService, useValue: {} },
+        { provide: CookieService, useValue: {} },
+        { provide: EnvironmentService, useValue: {} },
+        { provide: SessionStorageService, useValue: {} },
+        { provide: InitialisationSyncService, useValue: {} },
+      ],
+    });
+    const fixture = TestBed.createComponent(AppComponent);
+    const component = fixture.componentInstance;
+    document.body.appendChild(fixture.nativeElement);
+
+    component.updateTimeoutModal('5 minutes', true);
+    fixture.detectChanges();
+
+    const staySignedIn = fixture.nativeElement.querySelector('[role="dialog"] .stay-signed-in-button');
+    expect(staySignedIn).not.toBeNull();
+    expect(document.activeElement).toBe(staySignedIn);
+
+    fixture.destroy();
+    fixture.nativeElement.remove();
   });
 });

@@ -25,6 +25,10 @@ describe('PhaseBannerComponent', () => {
   let component: PhaseBannerComponent;
   let fixture: ComponentFixture<PhaseBannerComponent>;
 
+  afterEach(() => {
+    document.documentElement.lang = 'en';
+  });
+
   beforeEach(waitForAsync(() => {
     TestBed.configureTestingModule({
       declarations: [PhaseBannerComponent],
@@ -125,6 +129,11 @@ describe('PhaseBannerComponent additional tests', () => {
     }
   }
 
+  afterEach(() => {
+    // Language changes set <html lang>; reset it so later specs start from the page default.
+    document.documentElement.lang = 'en';
+  });
+
   beforeEach(() => {
     mockSessionStorage = {
       getItem: jasmine.createSpy('getItem').and.callFake((key: string) => {
@@ -183,6 +192,15 @@ describe('PhaseBannerComponent additional tests', () => {
     expect(component.bannerPresent).toBeFalse();
     langService.language = 'cy';
     expect(component.bannerPresent).toBeTrue();
+  });
+
+  it('should set the html lang attribute to match the selected language', () => {
+    const langService = TestBed.inject(RpxTranslationService);
+    component.ngOnInit();
+    langService.language = 'cy';
+    expect(document.documentElement.lang).toBe('cy');
+    langService.language = 'en';
+    expect(document.documentElement.lang).toBe('en');
   });
 
   it('should update client context on init', () => {

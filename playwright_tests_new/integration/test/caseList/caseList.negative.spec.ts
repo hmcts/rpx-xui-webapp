@@ -1,5 +1,5 @@
 import { expect, test } from '../../../E2E/fixtures';
-import { applySessionCookies } from '../../../common/sessionCapture';
+import { setupMigrationVisualRoutes } from '../../helpers/migrationVisualRoutes.helper';
 import { buildCaseListJurisdictionsMock, buildCaseListMock } from '../../mocks/caseList.mock';
 import { CASE_LIST_MALFORMED_JSON_BODY, CASE_LIST_ERROR_STATUS_CODES } from '../../testData';
 
@@ -8,7 +8,7 @@ const caseListJurisdictionsMock = buildCaseListJurisdictionsMock();
 const caseListMockResponse = buildCaseListMock(15);
 
 test.beforeEach(async ({ page }) => {
-  await applySessionCookies(page, userIdentifier);
+  await setupMigrationVisualRoutes(page, ['pui-case-manager', 'caseworker-divorce-solicitor']);
   await page.route('**/caseworkers/**/jurisdictions*', async (route) => {
     const body = JSON.stringify(caseListJurisdictionsMock);
     await route.fulfill({ status: 200, contentType: 'application/json', body });
@@ -64,7 +64,7 @@ test.describe(`Case list filter validation for ${userIdentifier}`, { tag: ['@int
       await test.step(`Check the minimum calendar month for ${field}`, async () => {
         const toggle = page.locator(`#${field}`).getByRole('button', { name: 'Open calendar' });
         await toggle.click();
-        await expect(page.getByRole('button', { name: 'Choose month and year' })).toContainText(/jan 1800/i);
+        await expect(page.getByRole('button', { name: 'Choose month and year' })).toContainText(/^january 1800$/i);
         await expect(page.getByRole('button', { name: 'Previous month' })).toBeDisabled();
         await expect(page.getByRole('button', { name: 'Next month' })).toBeEnabled();
         await page.keyboard.press('Escape');

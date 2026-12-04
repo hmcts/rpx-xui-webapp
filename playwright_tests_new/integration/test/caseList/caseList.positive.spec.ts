@@ -1,5 +1,7 @@
 import { expect, test } from '../../../E2E/fixtures';
-import { applySessionCookies } from '../../../common/sessionCapture';
+import { setupMigrationVisualRoutes } from '../../helpers/migrationVisualRoutes.helper';
+import { buildXuiAppShellUserDetailsMock } from '../../helpers/xuiAppShellMockRoutes.helper';
+import { MIGRATION_FEATURE_FLAGS } from '../../mocks/govukMigration.mock';
 import {
   clearPersistedCaseListState,
   defaultSearchCasesRequestParams,
@@ -31,7 +33,7 @@ const PAGE_SIZE = 25;
 const sortStateParam = (state?: string | null): string => (state ?? '').split(',').filter(Boolean).sort().join(',');
 
 test.beforeEach(async ({ page }) => {
-  await applySessionCookies(page, userIdentifier);
+  await setupMigrationVisualRoutes(page, ['pui-case-manager', 'caseworker-divorce-solicitor']);
 });
 
 test.describe(`Case List as ${userIdentifier}`, { tag: ['@integration', '@integration-case-list'] }, () => {
@@ -256,6 +258,17 @@ test.describe(`Case List as ${userIdentifier}`, { tag: ['@integration', '@integr
     tableUtils,
     page,
   }) => {
+    const roles = ['pui-case-manager', 'caseworker-divorce-solicitor'];
+    await page.route('**/api/user/details*', (route) =>
+      route.fulfill({ json: { ...buildXuiAppShellUserDetailsMock({ roles }), canShareCases: true } })
+    );
+    const headers = { date: new Date().toUTCString(), 'access-control-expose-headers': 'Date' };
+    await page.route('**/*launchdarkly.com/sdk/eval**', (route) =>
+      route.fulfill({
+        headers,
+        json: { ...MIGRATION_FEATURE_FLAGS, 'shareable-jurisdictions': { value: ['DIVORCE'], version: 1 } },
+      })
+    );
     const jurisdictions = buildCaseListJurisdictionsMock();
     const workbasketInputs = buildCaseListStateFilterInputsMock();
     const anyStateMock = buildCaseListMockForDefaultState('Any');

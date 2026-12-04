@@ -20,7 +20,6 @@
             <a *ngIf="showAction" class="govuk-link" href="#">Change</a>
           </dd>
         </div>
-        <br />
         <div class="govuk-summary-list__row">
           <dt class="govuk-summary-list__key">Email address</dt>
           <dd class="govuk-summary-list__value">{{ userDetails.email_id }}</dd>
@@ -28,20 +27,18 @@
             <a *ngIf="showAction" class="govuk-link" href="#">Change</a>
           </dd>
         </div>
-        <br />
         <div class="govuk-summary-list__row">
           <dt class="govuk-summary-list__key">Service</dt>
-          <div class="govuk-summary-list__value">
+          <dd class="govuk-summary-list__value">
             <span *ngFor="let service of userDetails.services; let isLast = last">
               {{ service.service }}
               <span *ngIf="!isLast"><br /></span>
             </span>
-          </div>
+          </dd>
           <dd class="govuk-summary-list__actions">
             <a *ngIf="showAction" class="govuk-link" href="#">Change</a>
           </dd>
         </div>
-        <br />
         <div class="govuk-summary-list__row">
           <dt class="govuk-summary-list__key">Region</dt>
           <dd class="govuk-summary-list__value">{{ userDetails.region }}</dd>
@@ -49,7 +46,6 @@
             <a *ngIf="showAction" class="govuk-link" href="#">Change</a>
           </dd>
         </div>
-        <br />
 
         <div class="govuk-summary-list__row">
           <dt class="govuk-summary-list__key">Primary location</dt>
@@ -64,7 +60,6 @@
         </div>
 
         <ng-container *ngIf="userDetails.additionalLocations.length">
-          <br />
           <div class="govuk-summary-list__row">
             <dt class="govuk-summary-list__key">Additional locations</dt>
             <dd class="govuk-summary-list__value">
@@ -78,13 +73,11 @@
           </div>
         </ng-container>
 
-        <br />
         <div class="govuk-summary-list__row">
           <dt class="govuk-summary-list__key">User type</dt>
           <dd class="govuk-summary-list__value">{{ userDetails.user_type }}</dd>
           <dd class="govuk-summary-list__actions"><a *ngIf="showAction" class="govuk-link" href="#">Change</a></dd>
         </div>
-        <br />
         <div class="govuk-summary-list__row">
           <dt class="govuk-summary-list__key">Role</dt>
           <dd class="govuk-summary-list__value">
@@ -94,18 +87,16 @@
           </dd>
           <dd class="govuk-summary-list__actions"><a *ngIf="showAction" class="govuk-link" href="#">Change</a></dd>
         </div>
-        <br />
         <div class="govuk-summary-list__row">
           <dt class="govuk-summary-list__key">Job title</dt>
-          <div class="govuk-summary-list__value">
+          <dd class="govuk-summary-list__value">
             <span *ngFor="let jobTitle of userDetails.roles; let isLast = last">
               {{ jobTitle.role }}
               <span *ngIf="!isLast"><br /></span>
             </span>
-          </div>
+          </dd>
           <dd class="govuk-summary-list__actions"><a *ngIf="showAction" class="govuk-link" href="#">Change</a></dd>
         </div>
-        <br />
         <div class="govuk-summary-list__row">
           <dt class="govuk-summary-list__key">Skills</dt>
           <dd class="govuk-summary-list__value">
@@ -117,7 +108,6 @@
           </dd>
           <dd class="govuk-summary-list__actions"><a *ngIf="showAction" class="govuk-link" href="#">Change</a></dd>
         </div>
-        <br />
         <div class="govuk-summary-list__row">
           <dt class="govuk-summary-list__key">Status</dt>
           <dd class="govuk-summary-list__value">

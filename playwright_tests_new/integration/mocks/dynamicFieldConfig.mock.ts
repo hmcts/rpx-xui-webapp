@@ -156,3 +156,59 @@ export function dynamicFieldConfigCaseData() {
     supplementary_data: null,
   };
 }
+
+export function unavailableDateEventData() {
+  const event = dynamicFieldConfigCaseData();
+  const dateType = textFieldType({ id: 'Date', type: 'Date' });
+  const dateFields = [
+    field({ id: 'unavailableDateType', label: 'Date type' }),
+    field({ id: 'fromDate', label: 'From date', fieldType: dateType, showCondition: 'unavailableDateType="DATE_RANGE"' }),
+    field({ id: 'toDate', label: 'To date', fieldType: dateType, showCondition: 'unavailableDateType="DATE_RANGE"' }),
+    field({ id: 'date', label: 'Single date', fieldType: dateType, showCondition: 'unavailableDateType="SINGLE_DATE"' }),
+  ];
+  const hearingDates = (id: string, label: string, unavailableDateType: string, month: string) => {
+    const collection = field({
+      id: 'smallClaimUnavailableDate',
+      label: 'Unavailable dates',
+      fieldType: textFieldType({
+        id: 'Collection',
+        type: 'Collection',
+        collection_field_type: textFieldType({ id: 'UnavailableDate', type: 'Complex', complex_fields: dateFields }),
+      }),
+    });
+    return field({
+      id,
+      label,
+      fieldType: textFieldType({ id: 'Complex', type: 'Complex', complex_fields: [collection] }),
+      value: {
+        smallClaimUnavailableDate: [
+          {
+            id: 'date-1',
+            value: { unavailableDateType, fromDate: `2026-${month}-03`, toDate: `2026-${month}-04`, date: `2026-${month}-07` },
+          },
+        ],
+      },
+    });
+  };
+  const case_fields = [
+    event.case_fields[0],
+    hearingDates('applicant1DQSmallClaimHearing', 'Applicant', 'SINGLE_DATE', '02'),
+    hearingDates('respondent1DQHearingSmallClaim', 'Respondent', 'DATE_RANGE', '03'),
+  ];
+
+  return {
+    ...event,
+    case_fields,
+    wizard_pages: [
+      {
+        ...event.wizard_pages[0],
+        wizard_page_fields: case_fields.map(({ id }, index) => ({
+          case_field_id: id,
+          order: index + 1,
+          page_column_no: null,
+          complex_field_overrides: [],
+        })),
+      },
+    ],
+  };
+}

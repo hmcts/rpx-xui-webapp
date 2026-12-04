@@ -40,10 +40,14 @@ for (const width of [1280, 768, 320]) {
         expect.soft(await measureControlFit(find), 'Find button should fit without clipping').toMatchObject({ fits: true });
         await tabToControl(page, input);
         await expect(input).toBeFocused();
+        await expect(input).toHaveCSS('outline-style', 'solid');
+        await expect(input).toHaveCSS('outline-width', '3px');
         await page.keyboard.type('1234567890123456');
         await expect(input).toHaveValue('1234567890123456');
         await page.keyboard.press('Tab');
         await expect(find).toBeFocused();
+        await page.keyboard.press('Shift+Tab');
+        await expect(input).toBeFocused();
       }
     );
 

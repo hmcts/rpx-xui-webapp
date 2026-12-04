@@ -16,5 +16,6 @@ export type JourneyAccessibilityState = {
   feature: string;
   title: string;
   persona: string;
+  checkErrorSummary?: boolean;
   setup: (fixtures: JourneyAccessibilityFixtures, testInfo: TestInfo) => Promise<{ ready: Locator[]; url: RegExp }>;
 };

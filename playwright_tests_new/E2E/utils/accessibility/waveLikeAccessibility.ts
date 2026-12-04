@@ -267,6 +267,20 @@ export async function collectWaveLikeAccessibilityViolations(page: Page): Promis
       .filter((element) => hasGenericLinkPurpose(accessibleName(element)))
       .forEach((element) => add(violations, 'link-purpose', 'Link text should describe its destination or purpose.', element));
 
+    const contextWarning = /\b(?:new\s+(?:tab|window)|(?:tab|ffenestr)\s+newydd)\b/i;
+    Array.from(document.querySelectorAll('a[href][target="_blank" i]'))
+      .filter(visible)
+      .forEach((link) => {
+        const description = (link.getAttribute('aria-describedby') || '')
+          .split(/\s+/)
+          .map((id) => text(document.getElementById(id)))
+          .join(' ');
+        const name = labelledByText(link) || link.getAttribute('aria-label') || text(link);
+        if (!contextWarning.test([name, description, link.getAttribute('aria-description')].filter(Boolean).join(' '))) {
+          add(violations, 'link-new-context-warning', 'Warn users when a link opens a new tab or window (ATCE-9).', link);
+        }
+      });
+
     Array.from(document.querySelectorAll('img'))
       .filter(visible)
       .filter((image) => {

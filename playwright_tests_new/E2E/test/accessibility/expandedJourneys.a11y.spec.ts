@@ -76,6 +76,7 @@ test.describe('Expanded accessibility journeys — mocked identities and backend
           throw error;
         }
         await auditAccessibilityPage(page, testInfo, {
+          checkErrorSummary: state.checkErrorSummary,
           defaultEngines: ['axe', 'wave-like', 'screen-reader'],
           feature: state.feature,
           pageState: state.title,

@@ -23,6 +23,7 @@ import {
 } from './screenReaderLikeAccessibility';
 import { attachWaveLikeAccessibilityEvidence, collectWaveLikeAccessibilityViolations } from './waveLikeAccessibility';
 import {
+  expectFirstErrorSummaryLinkTargetsInvalidControl,
   expectKeyboardTabReachableControl,
   expectNarrowViewportReflow,
   expectSkipLinkBypassesToMain,
@@ -36,6 +37,7 @@ export type AccessibilityCheckOutcome = { name: string; status: 'passed' | 'fail
 
 export interface AccessibilityAuditOptions {
   context?: AccessibilityContext;
+  checkErrorSummary?: boolean;
   checks?: Array<{ name: string; run: () => Promise<void> }>;
   defaultEngines: AccessibilityEngine[];
   requiredEngines?: AccessibilityEngine[];
@@ -147,6 +149,14 @@ export async function auditAccessibilityPage(page: Page, testInfo: TestInfo, opt
   }
   const checks: AccessibilityCheckOutcome[] = [];
   const requiredChecks = [
+    ...(options.checkErrorSummary
+      ? [
+          {
+            name: 'ATCE-3: keyboard error summary to invalid field',
+            run: () => expectFirstErrorSummaryLinkTargetsInvalidControl(page),
+          },
+        ]
+      : []),
     { name: 'keyboard Tab reaches a visible enabled control', run: () => expectKeyboardTabReachableControl(page) },
     { name: 'keyboard skip link reaches main content', run: () => expectSkipLinkBypassesToMain(page) },
     { name: '320px reflow preserves usable main content', run: () => expectNarrowViewportReflow(page) },

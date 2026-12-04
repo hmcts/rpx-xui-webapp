@@ -352,6 +352,7 @@ export const caseJourneyAccessibilityStates: JourneyAccessibilityState[] = [
   {
     feature: 'create case',
     title: 'urgent case required reason error',
+    checkErrorSummary: true,
     persona: 'solicitor',
     setup: async (fixtures) => {
       await openCreateForm(fixtures);

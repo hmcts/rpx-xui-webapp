@@ -216,12 +216,15 @@ export async function expectFirstErrorSummaryLinkTargetsInvalidControl(page: Pag
   const target = page.locator(`#${cssEscape(targetId)}`).first();
   await expect(target, `Expected error summary target "${targetLink.href}" to exist on the page.`).toBeVisible();
 
-  await firstErrorLink.click();
+  await expect(errorSummary, 'ATCE-3: invalid submission focuses the error summary').toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(firstErrorLink, 'ATCE-3: Tab reaches the summary link').toBeFocused();
+  await page.keyboard.press('Enter');
   const focusState = await getFocusState(page, targetId);
   if (!focusState.activeIsTarget && !focusState.targetContainsFocus) {
     problems.push(
       [
-        `Clicking the first error-summary link should move focus to target "#${targetId}" or a control inside it.`,
+        `Activating the first error-summary link with Enter should move focus to target "#${targetId}" or a control inside it.`,
         `Focus state: ${JSON.stringify(focusState)}`,
       ].join(' ')
     );

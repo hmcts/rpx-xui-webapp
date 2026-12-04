@@ -53,6 +53,26 @@ test.describe(
 );
 
 test.describe(`Case list filter validation for ${userIdentifier}`, { tag: ['@integration', '@integration-case-list'] }, () => {
+  test('Date From and Date To calendars cannot navigate before January 1800', async ({ caseListPage, page }) => {
+    await page.route('**/data/internal/searchCases*', (route) => route.fulfill({ json: caseListMockResponse }));
+    await caseListPage.navigateTo();
+    await expect(caseListPage.caseListResultsAmount).toBeVisible();
+
+    // Start the calendars at the boundary without relying on the two-digit year input.
+    await page.clock.setFixedTime(new Date('1800-01-15T12:00:00Z'));
+    for (const field of ['dateFrom', 'dateTo']) {
+      await test.step(`Check the minimum calendar month for ${field}`, async () => {
+        const toggle = page.locator(`#${field}`).getByRole('button', { name: 'Open calendar' });
+        await toggle.click();
+        await expect(page.getByRole('button', { name: 'Choose month and year' })).toContainText(/jan 1800/i);
+        await expect(page.getByRole('button', { name: 'Previous month' })).toBeDisabled();
+        await expect(page.getByRole('button', { name: 'Next month' })).toBeEnabled();
+        await page.keyboard.press('Escape');
+        await expect(page.getByRole('button', { name: 'Previous month' })).toBeHidden();
+      });
+    }
+  });
+
   test('prevents a search for an invalid date range and allows it after the range is corrected', async ({
     caseListPage,
     page,

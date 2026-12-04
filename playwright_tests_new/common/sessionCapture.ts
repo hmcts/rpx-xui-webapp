@@ -472,6 +472,10 @@ export function getSetupMarker(page: Page): string {
   return setupMarkerByPage.get(page) ?? DEFAULT_SETUP_MARKER;
 }
 
+function resolveSessionsDirectory(): string {
+  return process.env.PW_SESSION_DIR?.trim() || path.join(process.cwd(), '.sessions');
+}
+
 function resolveSessionMaxAgeMs(env: NodeJS.ProcessEnv = process.env): number {
   const configured = Number(env.PW_SESSION_MAX_AGE_MS);
   return Number.isFinite(configured) && configured > 0 ? configured : DEFAULT_SESSION_MAX_AGE_MS;
@@ -485,7 +489,7 @@ async function ensureSessionForIdentity(userIdentifier: SessionIdentityInput, ca
   const identity = resolveSessionIdentity(userIdentifier);
   const email = identity.email;
   const sessionStorageKey = resolveSessionStorageKey(identity);
-  const sessionPath = path.join(process.cwd(), '.sessions', `${sessionStorageKey}.storage.json`);
+  const sessionPath = path.join(resolveSessionsDirectory(), `${sessionStorageKey}.storage.json`);
   const targetUrl = process.env.TEST_URL?.trim() || config.urls.exuiDefaultUrl;
 
   const isFresh = isSessionFresh(sessionPath, resolveSessionMaxAgeMs(), {
@@ -563,7 +567,7 @@ function resolveSessionSelectionPath(
 
   const primaryStorageKey = resolveSessionStorageKey(resolveSessionIdentity(candidates[0]));
   const workerSuffix = Number.isInteger(parallelIndex) && Number(parallelIndex) >= 0 ? `.worker-${parallelIndex}` : '';
-  return path.join(process.cwd(), '.sessions', `${primaryStorageKey}${workerSuffix}.selection.json`);
+  return path.join(resolveSessionsDirectory(), `${primaryStorageKey}${workerSuffix}.selection.json`);
 }
 
 function persistSessionSelection(candidates: readonly SessionIdentityInput[], selectedIdentity: SessionIdentity): void {
@@ -657,7 +661,7 @@ export async function ensureSession(userIdentifier: SessionIdentityInput): Promi
 export function loadSessionCookies(userIdentifier: SessionIdentityInput): LoadedSession {
   const identity = resolveSessionIdentityForLoad(userIdentifier);
   const storageKey = resolveSessionStorageKey(identity);
-  const storageFile = path.join(process.cwd(), '.sessions', `${storageKey}.storage.json`);
+  const storageFile = path.join(resolveSessionsDirectory(), `${storageKey}.storage.json`);
   return loadStoredSession(identity, storageFile);
 }
 
@@ -1575,7 +1579,7 @@ async function sessionCaptureWith(identifiers: SessionIdentityInput[], deps: Ses
         })
       : bootstrapApiSession);
 
-  const sessionsDir = path.join(process.cwd(), '.sessions');
+  const sessionsDir = resolveSessionsDirectory();
   ensureDirectory(fsApi, sessionsDir);
 
   for (const id of identifiers) {

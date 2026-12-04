@@ -136,13 +136,11 @@ Detailed suite documentation and architecture:
   - Local app target with Playwright route mocks: `TEST_URL=http://localhost:3000 EXUI_BASE_URL=http://localhost:3000 PLAYWRIGHT_SKIP_INSTALL=true yarn test:playwright:integration`
 - **API functional tests (Playwright node-api project):**
   - `yarn test:api:pw`
-  - DEMO: `TEST_URL=https://manage-case.demo.platform.hmcts.net/ yarn test:api:pw`
+  - DEMO: `yarn test:playwright:env demo --project=node-api`
   - ITHC: `TEST_URL=https://manage-case.ithc.platform.hmcts.net/ yarn test:api:pw`
   - With coverage/report copy: `yarn test:api:pw:coverage`
 
-For AAT and DEMO, generate and source the local Playwright env first with `yarn env:populate:playwright:aat` or `yarn env:populate:playwright:demo`, then `set -a; source .env; set +a`. For ITHC, export the required credentials through an approved local secret mechanism and keep passwords out of command history.
-
-Note: If you run `set -a; source .env; set +a` and see `.env:{line}: command not found: {includedWord}` or similar please ensure double quotes surround the relevant line (e.g. VARIABLE="{secret}").
+Populate the environment-specific settings with `yarn env:populate:playwright:aat` or `yarn env:populate:playwright:demo`. Use `yarn test:playwright:env aat --project=node-api` or `yarn test:playwright:env demo --project=node-api` for the corresponding API run. For ITHC, export credentials using the approved local secret mechanism.
 
 ### How tests operate
 

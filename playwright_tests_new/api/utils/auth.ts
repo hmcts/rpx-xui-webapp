@@ -16,7 +16,9 @@ export type ApiUserRole = keyof UsersConfig;
 const baseUrl = stripTrailingSlash(config.baseUrl);
 // Unified storage location: share .sessions/ with E2E tests
 // API sessions use 'api-' prefix to distinguish from E2E browser sessions
-const storageRoot = path.resolve(process.cwd(), '.sessions');
+function resolveStorageRoot(): string {
+  return process.env.PW_SESSION_DIR?.trim() || path.resolve(process.cwd(), '.sessions');
+}
 // Note: storagePromises Map removed - replaced with filesystem-based locking
 // for proper cross-worker coordination (same approach as E2E sessionCapture.ts)
 
@@ -148,6 +150,7 @@ export async function ensureStorageState(role: ApiUserRole): Promise<string> {
 }
 
 async function ensureStorageStateWith(role: ApiUserRole, deps: StorageDeps = defaultStorageDeps): Promise<string> {
+  const storageRoot = resolveStorageRoot();
   const cacheKey = getCacheKey(role);
   const lockFilePath = path.join(storageRoot, `api-${cacheKey}.lock`);
   const lock = deps.lockfile ?? lockfile;
@@ -241,7 +244,7 @@ async function createStorageState(role: ApiUserRole): Promise<string> {
 }
 
 async function createStorageStateWith(role: ApiUserRole, deps: CreateStorageDeps = {}): Promise<string> {
-  const root = deps.storageRoot ?? storageRoot;
+  const root = deps.storageRoot ?? resolveStorageRoot();
   const mkdir = deps.mkdir ?? fs.mkdir;
   const credentials = (deps.getCredentials ?? getCredentials)(role);
   const shouldTokenBootstrap = (deps.isTokenBootstrapEnabled ?? isTokenBootstrapEnabled)();

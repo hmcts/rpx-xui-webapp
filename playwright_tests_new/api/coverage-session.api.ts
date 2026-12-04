@@ -1,4 +1,5 @@
-import { test, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from './utils/legacy-session-test.js';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { promises as fsp } from 'node:fs';

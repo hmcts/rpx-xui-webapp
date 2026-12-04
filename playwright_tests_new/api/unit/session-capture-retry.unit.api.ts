@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from '../utils/legacy-session-test.js';
 import type { BrowserContext, Page } from '@playwright/test';
 import type { IdamPage } from '@hmcts/playwright-common';
 import type { Cookie } from 'playwright-core';

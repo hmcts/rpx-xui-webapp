@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from '../utils/legacy-session-test.js';
 
 import { __test__ as sessionCaptureTest, loadSessionCookies } from '../../common/sessionCapture.js';
 import { resolveSessionIdentity, resolveSessionStorageKey } from '../../common/sessionIdentity.js';

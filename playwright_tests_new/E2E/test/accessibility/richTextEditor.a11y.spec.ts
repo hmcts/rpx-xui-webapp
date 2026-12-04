@@ -90,7 +90,7 @@ test.describe(
       await editor.pressSequentially('Formatted outcome note');
 
       await expect(boldButton).toHaveAttribute('aria-pressed', 'true');
-      await expect(editor.locator('strong')).toContainText('Formatted outcome note');
+      await expect(editor.locator('strong, b')).toContainText('Formatted outcome note');
     });
 
     test(

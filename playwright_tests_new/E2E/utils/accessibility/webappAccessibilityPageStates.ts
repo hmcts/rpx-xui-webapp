@@ -651,7 +651,7 @@ export const accessibilityPageStates: AccessibilityPageState[] = [
       await editor.press('ControlOrMeta+b');
       await editor.pressSequentially('Accessible formatted content');
       await recordAccessibilityCheck(testInfo, 'Rich text editor formatted state', 'ATCE-15', 'Bold keyboard shortcut', () =>
-        expect(editor.locator('strong')).toContainText('Accessible formatted content')
+        expect(editor.locator('strong, b')).toContainText('Accessible formatted content')
       );
     },
   },

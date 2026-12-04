@@ -1,6 +1,8 @@
+import { expect, type Locator, type Page } from '@playwright/test';
 import type { JourneyAccessibilityState } from './accessibilityJourneyTypes';
 import { setupAccessibilityMockSession } from '../accessibility/accessibilityMockSession';
 import { setupCaseworkerJurisdictionsRoute } from '../../../integration/helpers/caseworkerJurisdictionMockRoutes.helper';
+import { setupCcdProfileMockRoute } from '../../../integration/helpers/ccdProfileMockRoute.helper';
 import { setupCaseLinkingMockRoutes } from '../../../integration/helpers/caseLinkingMockRoutes.helper';
 import { setupEventBehaviourMockRoutes } from '../../../integration/helpers/eventBehaviourMockRoutes.helper';
 import { openDynamicFieldConfigJourney } from '../../../integration/helpers/dynamicFieldConfigMockRoutes.helper';
@@ -28,6 +30,7 @@ import {
 } from '../../../integration/mocks/eventBehaviour.mock';
 import { buildEmptyCaseFileViewCategoriesMock } from '../../../integration/mocks/caseFileView.mock';
 import { buildHearingsUserDetailsMock } from '../../../integration/mocks/hearings.mock';
+import { routeCaseCreationFlow } from '../../../integration/utils/caseCreationRoutes';
 
 type Fixtures = Parameters<JourneyAccessibilityState['setup']>[0];
 const linkingCasePath = `/cases/case-details/${CASE_LINKING_JURISDICTION}/${CASE_LINKING_CASE_TYPE}/${CASE_LINKING_CASE_REFERENCE}`;
@@ -69,7 +72,17 @@ async function openOutcomeForm(
 async function openCreateForm({ page }: Fixtures): Promise<void> {
   await setupAccessibilityMockSession(page);
   await setupCaseworkerJurisdictionsRoute(page, ['DIVORCE']);
+  const { userInfo } = buildHearingsUserDetailsMock(['caseworker-divorce', 'caseworker-divorce-solicitor']);
+  await setupCcdProfileMockRoute(page, userInfo);
   await openDynamicFieldConfigJourney(page, { skipSessionCookies: true });
+}
+
+async function tabToControl(page: Page, control: Locator, maxTabs = 50): Promise<void> {
+  for (let tab = 0; tab < maxTabs; tab += 1) {
+    if (await control.evaluate((element) => document.activeElement === element)) return;
+    await page.keyboard.press('Tab');
+  }
+  await expect(control, 'Keyboard Tab traversal should reach the expected create-case control.').toBeFocused();
 }
 
 async function openDocuments({ page, caseDetailsPage, caseFileViewPage }: Fixtures, empty = false): Promise<void> {
@@ -268,6 +281,61 @@ export const caseJourneyAccessibilityStates: JourneyAccessibilityState[] = [
       return {
         url: createCaseUrl,
         ready: [fixtures.page.getByLabel('Case title'), fixtures.page.getByLabel('Case type'), fixtures.page.locator('#Service')],
+      };
+    },
+  },
+  {
+    feature: 'create case',
+    title: 'keyboard form completion and case submission',
+    persona: 'solicitor',
+    setup: async (fixtures) => {
+      const { page, createCasePage, caseDetailsPage } = fixtures;
+      await openCreateForm(fixtures);
+      const caseTitle = page.getByLabel('Case title');
+      const caseType = page.getByLabel('Case type');
+      const urgentReason = page.getByLabel('Reason for urgent handling');
+      const caseReference = page.locator('#CaseReference');
+      const service = page.locator('#Service');
+
+      await tabToControl(page, caseTitle);
+      await page.keyboard.press('ControlOrMeta+a');
+      await page.keyboard.type('Keyboard accessibility case');
+      await page.keyboard.press('Tab');
+      await expect(caseType).toBeFocused();
+      await page.keyboard.press('u');
+      await expect(caseType.locator('option:checked')).toHaveText('Urgent');
+      await expect(urgentReason).toBeVisible();
+      await page.keyboard.press('Tab');
+      await expect(urgentReason).toBeFocused();
+      await page.keyboard.type('Keyboard supplied urgent reason');
+      await page.keyboard.press('Tab');
+      await expect(caseReference).toBeFocused();
+      await page.keyboard.type('321');
+      await page.keyboard.press('Tab');
+      await expect(service).toBeFocused();
+      await page.keyboard.press('f');
+      await expect(service.locator('option:checked')).toHaveText('Family');
+      await page.keyboard.press('Tab');
+      await expect(createCasePage.continueButton).toBeFocused();
+
+      const submission = routeCaseCreationFlow(page);
+      await page.keyboard.press('Enter');
+      await expect(createCasePage.checkYourAnswersHeading).toBeVisible();
+      await expect(createCasePage.testSubmitButton).toBeVisible();
+      await tabToControl(page, createCasePage.testSubmitButton);
+      await page.keyboard.press('Enter');
+      const request = (await submission) as { data?: Record<string, unknown> };
+      expect(request.data).toMatchObject({
+        CaseTitle: 'Keyboard accessibility case',
+        CaseType: 'urgent',
+        UrgentReason: 'Keyboard supplied urgent reason',
+        CaseReference: '321',
+        Service: { value: { code: 'family' } },
+      });
+      await expect(caseDetailsPage.container).toBeVisible();
+      return {
+        url: /\/cases\/case-details\//,
+        ready: [caseDetailsPage.container],
       };
     },
   },

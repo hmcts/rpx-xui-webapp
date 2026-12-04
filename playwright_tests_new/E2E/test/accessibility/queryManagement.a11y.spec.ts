@@ -5,8 +5,10 @@ import { attachAccessibilityReachabilityFailureEvidence } from '../../utils/acce
 import {
   auditAccessibilityPage,
   isAccessibilityStrictMode,
+  REQUIRED_PAGE_STATE_ENGINES,
   resolveAccessibilityEngines,
 } from '../../utils/accessibility/accessibilityAudit';
+import { assertAccessibilityStateCoverage } from '../../utils/accessibility/accessibilityStateCoverage';
 import { reachQueryAccessibilityState, type QueryAccessibilityState } from '../../utils/test-setup/accessibilityJourneyStates';
 
 const states: QueryAccessibilityState[] = [
@@ -17,6 +19,13 @@ const states: QueryAccessibilityState[] = [
   'review',
   'confirmation',
 ];
+assertAccessibilityStateCoverage(
+  states.map((state) => ({
+    title: `solicitor raise query ${state}`,
+    feature: 'query management',
+    setup: async () => undefined,
+  }))
+);
 
 test.describe('Query accessibility — solicitor real session, mocked backend @accessibility @a11y', () => {
   for (const state of states) {
@@ -30,7 +39,7 @@ test.describe('Query accessibility — solicitor real session, mocked backend @a
       },
       async ({ page, caseDetailsPage, queryManagementPage }, testInfo) => {
         test.skip(
-          resolveAccessibilityEngines(['axe', 'wave-like', 'screen-reader']).length === 0,
+          resolveAccessibilityEngines(['axe', 'wave-like', 'screen-reader'], REQUIRED_PAGE_STATE_ENGINES).length === 0,
           'No applicable accessibility engines selected.'
         );
         const context = {

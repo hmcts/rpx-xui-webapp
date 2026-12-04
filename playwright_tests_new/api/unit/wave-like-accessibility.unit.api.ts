@@ -9,6 +9,7 @@ import {
   attachWaveLikeAccessibilityEvidence,
   collectWaveLikeAccessibilityViolations,
   includesWaveLikeA11y,
+  isGenericLinkPurpose,
   WAVE_LIKE_A11Y_TAG,
 } from '../../E2E/utils/accessibility/waveLikeAccessibility';
 
@@ -27,6 +28,11 @@ type DomGlobals = typeof globalThis & {
 };
 
 test.describe('WAVE-like accessibility tag contract', { tag: '@svc-internal' }, () => {
+  test('flags common context-free link labels without treating named destinations as generic', () => {
+    expect(isGenericLinkPurpose('Click here')).toBe(true);
+    expect(isGenericLinkPurpose('Read more')).toBe(true);
+    expect(isGenericLinkPurpose('Search cases')).toBe(false);
+  });
   test('maps guidance to relevant criteria without turning conventions into conformance failures', () => {
     expect(guidanceForRule('document-language').criteria).toContain('3.1.1');
     expect(guidanceForRule('text-spacing-clipping').criteria).toContain('1.4.12');

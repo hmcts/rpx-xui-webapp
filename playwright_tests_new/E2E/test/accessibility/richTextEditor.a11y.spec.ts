@@ -1,6 +1,28 @@
 import { expect, test } from '../../fixtures';
 import { openEventBehaviourJourney } from '../../../integration/helpers/eventBehaviourMockRoutes.helper';
 import { buildRichTextAccessibilityTrigger } from '../../../integration/mocks/richTextAccessibility.mock';
+import { auditAccessibilityPage } from '../../utils/accessibility/accessibilityAudit';
+import {
+  assertAccessibilityStateCoverage,
+  REQUIRED_PAGE_STATE_ENGINES,
+} from '../../utils/accessibility/accessibilityStateCoverage';
+
+const richTextAccessibilityStates = [
+  {
+    title: 'Outcome note editor',
+    feature: 'rich text editor',
+    engines: REQUIRED_PAGE_STATE_ENGINES,
+    setup: async () => undefined,
+  },
+  {
+    title: 'Outcome note editor with required-field error',
+    feature: 'rich text editor',
+    engines: REQUIRED_PAGE_STATE_ENGINES,
+    setup: async () => undefined,
+  },
+];
+assertAccessibilityStateCoverage(richTextAccessibilityStates);
+const richTextAccessibilityState = richTextAccessibilityStates[0];
 
 test.describe(
   'rich text editor accessibility interactions @accessibility @a11y @wave-a11y',
@@ -11,12 +33,18 @@ test.describe(
     ],
   },
   () => {
-    test.beforeEach(async ({ page, caseDetailsPage }) => {
+    test.beforeEach(async ({ page, caseDetailsPage }, testInfo) => {
       await openEventBehaviourJourney(page, caseDetailsPage, {
         trigger: buildRichTextAccessibilityTrigger(),
       });
       await caseDetailsPage.selectCaseAction('Record outcome', {
         expectedLocator: page.getByRole('toolbar', { name: 'Outcome note formatting options' }),
+      });
+      await auditAccessibilityPage(page, testInfo, {
+        defaultEngines: REQUIRED_PAGE_STATE_ENGINES,
+        requiredEngines: REQUIRED_PAGE_STATE_ENGINES,
+        feature: richTextAccessibilityState.feature,
+        pageState: richTextAccessibilityState.title,
       });
     });
 
@@ -64,7 +92,7 @@ test.describe(
       await expect(editor.locator('strong')).toContainText('Formatted outcome note');
     });
 
-    test('reports the required-field error through the editor description', async ({ page }) => {
+    test('reports the required-field error through the editor description', async ({ page }, testInfo) => {
       const editor = page.getByRole('textbox', { name: 'Outcome note' });
 
       await editor.focus();
@@ -73,6 +101,12 @@ test.describe(
       await expect(editor).toHaveAttribute('aria-invalid', 'true');
       await expect(editor).toHaveAttribute('aria-describedby', /OutcomeNote_error/);
       await expect(page.getByText('Outcome note is required')).toBeVisible();
+      await auditAccessibilityPage(page, testInfo, {
+        defaultEngines: REQUIRED_PAGE_STATE_ENGINES,
+        requiredEngines: REQUIRED_PAGE_STATE_ENGINES,
+        feature: richTextAccessibilityState.feature,
+        pageState: richTextAccessibilityStates[1].title,
+      });
     });
 
     test('exposes italic and underline state through toolbar buttons', async ({ page }) => {

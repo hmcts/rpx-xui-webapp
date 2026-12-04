@@ -17,6 +17,109 @@ export async function expectReachableMainContent(page: Page, path: string): Prom
   });
 }
 
+export async function expectKeyboardTabReachableControl(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+  });
+  await page.keyboard.press('Tab');
+
+  const focusedControlIsReachable = await page.evaluate(() => {
+    const element = document.activeElement;
+    return (
+      element instanceof HTMLElement &&
+      element !== document.body &&
+      element !== document.documentElement &&
+      element.getClientRects().length > 0 &&
+      !element.matches(':disabled, [aria-disabled="true"]') &&
+      element.matches('a[href], button, input, select, textarea, summary, [tabindex], [role="button"], [role="link"]') &&
+      element.tabIndex >= 0
+    );
+  });
+
+  expect(focusedControlIsReachable, 'Pressing Tab should focus a visible, enabled control.').toBe(true);
+}
+
+export async function expectSkipLinkBypassesToMain(page: Page): Promise<void> {
+  const skipLink = page
+    .locator('a.govuk-skip-link, a[href]')
+    .filter({ hasText: /skip to main content/i })
+    .first();
+  await expect(skipLink, 'A keyboard-operable skip link should be available.').toBeAttached();
+  const href = await skipLink.getAttribute('href');
+  expect(href, 'The skip link should include a fragment target.').not.toBeNull();
+  const currentUrl = new URL(page.url());
+  const targetUrl = new URL(href!, currentUrl);
+  expect(targetUrl.origin, 'The skip link should stay on the current origin.').toBe(currentUrl.origin);
+  expect(`${targetUrl.pathname}${targetUrl.search}`, 'The skip link should target the current page.').toBe(
+    `${currentUrl.pathname}${currentUrl.search}`
+  );
+  expect(targetUrl.hash, 'The skip link should target a fragment on the current page.').toMatch(/^#[^#]+$/);
+  const targetId = decodeURIComponent(targetUrl.hash.slice(1));
+  const target = page.locator(`#${targetId}`).first();
+  await expect(target, 'The skip link target should exist.').toBeAttached();
+  const pointsToMain = await target.evaluate(
+    (element) => element.matches('main, [role="main"]') || Boolean(element.querySelector('main, [role="main"]'))
+  );
+  expect(pointsToMain, 'The skip link should bypass repeated content to the main landmark.').toBe(true);
+
+  await page.evaluate(() => {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  });
+  const focusableCount = await page
+    .locator(
+      'a[href]:visible, button:visible, input:not([type="hidden"]):visible, select:visible, textarea:visible, [tabindex]:not([tabindex="-1"]):visible'
+    )
+    .count();
+  let skipLinkReached = false;
+  for (let index = 0; index < focusableCount + 1; index += 1) {
+    await page.keyboard.press('Tab');
+    skipLinkReached = await skipLink.evaluate((element) => document.activeElement === element);
+    if (skipLinkReached) break;
+  }
+  expect(skipLinkReached, 'Keyboard Tab navigation should reach the skip link.').toBe(true);
+  await page.keyboard.press('Enter');
+  expect(new URL(page.url()).hash, 'Keyboard activation should follow the skip link to main content.').toBe(targetUrl.hash);
+}
+
+export async function expectNarrowViewportReflow(page: Page): Promise<void> {
+  const originalViewport = page.viewportSize();
+  expect(originalViewport, 'A fixed viewport is required for the narrow-layout check.').not.toBeNull();
+
+  await page.setViewportSize({ width: 320, height: originalViewport!.height });
+  let hasHorizontalOverflow = false;
+  let mainContentRemainsUsable = false;
+  try {
+    ({ hasHorizontalOverflow, mainContentRemainsUsable } = await page.evaluate(() => {
+      const main = document.querySelector('main');
+      if (!(main instanceof HTMLElement)) {
+        return { hasHorizontalOverflow: false, mainContentRemainsUsable: false };
+      }
+      const heading = main.querySelector('h1');
+      const primaryControl = Array.from(main.querySelectorAll('button, input, select, textarea, a[href]')).find(
+        (element) => element instanceof HTMLElement && element.getClientRects().length > 0
+      );
+      const headingBounds = heading?.getBoundingClientRect();
+      const controlBounds = primaryControl?.getBoundingClientRect();
+      return {
+        hasHorizontalOverflow: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+        mainContentRemainsUsable:
+          main.getBoundingClientRect().width > 0 &&
+          Boolean(
+            headingBounds && headingBounds.width > 0 && headingBounds.right > 0 && headingBounds.left < window.innerWidth
+          ) &&
+          Boolean(controlBounds && controlBounds.width > 0 && controlBounds.right > 0 && controlBounds.left < window.innerWidth),
+      };
+    }));
+  } finally {
+    await page.setViewportSize(originalViewport!);
+  }
+
+  expect(hasHorizontalOverflow, 'The page should reflow at a 320px viewport without horizontal page overflow.').toBe(false);
+  expect(mainContentRemainsUsable, 'Main content and visible controls should remain usable at a 320px viewport.').toBe(true);
+}
+
 export async function expectHeaderLinksHaveTextAlternative(page: Page): Promise<void> {
   const unnamedHeaderLinks = await page.locator('header a, .hmcts-header a, .hmcts-header__link').evaluateAll((links) =>
     links

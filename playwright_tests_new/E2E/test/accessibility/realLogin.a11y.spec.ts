@@ -6,6 +6,9 @@ import { runIsolatedRealLogin } from '../../utils/test-setup/realLoginAccessibil
 
 test.use({ trace: 'off', screenshot: 'off', video: 'off' });
 
+// This isolated IDAM journey publishes custom stage receipts from its separate browser process.
+// It is the one existing accessibility spec outside the shared page-state guard and does not run
+// the shared WAVE-like, screen-reader-like, Tab, skip-link, or reflow checks.
 test(
   'real IDAM login accessibility and authenticated handoff @accessibility @a11y',
   {

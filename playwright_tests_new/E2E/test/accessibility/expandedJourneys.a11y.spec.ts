@@ -2,14 +2,17 @@ import { expect, test } from '../../fixtures';
 import {
   auditAccessibilityPage,
   isAccessibilityStrictMode,
+  REQUIRED_PAGE_STATE_ENGINES,
   resolveAccessibilityEngines,
 } from '../../utils/accessibility/accessibilityAudit';
 import { attachAccessibilityReachabilityFailureEvidence } from '../../utils/accessibility/screenReaderLikeAccessibility';
+import { assertAccessibilityStateCoverage } from '../../utils/accessibility/accessibilityStateCoverage';
 import { accessTaskAccessibilityStates } from '../../utils/test-setup/accessibilityAccessTaskStates';
 import { caseJourneyAccessibilityStates } from '../../utils/test-setup/accessibilityCaseJourneyStates';
 import { hearingBookingAccessibilityStates } from '../../utils/test-setup/accessibilityHearingBookingStates';
 
 const states = [...accessTaskAccessibilityStates, ...caseJourneyAccessibilityStates, ...hearingBookingAccessibilityStates];
+assertAccessibilityStateCoverage(states);
 
 test.describe('Expanded accessibility journeys — mocked identities and backend @accessibility @a11y', () => {
   for (const state of states) {
@@ -35,7 +38,7 @@ test.describe('Expanded accessibility journeys — mocked identities and backend
         testInfo
       ) => {
         test.skip(
-          resolveAccessibilityEngines(['axe', 'wave-like', 'screen-reader']).length === 0,
+          resolveAccessibilityEngines(['axe', 'wave-like', 'screen-reader'], REQUIRED_PAGE_STATE_ENGINES).length === 0,
           'No applicable engines selected.'
         );
         const context = {

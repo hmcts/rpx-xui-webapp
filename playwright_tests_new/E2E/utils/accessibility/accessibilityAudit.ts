@@ -22,8 +22,15 @@ import {
   collectScreenReaderLikeAccessibilityViolations,
 } from './screenReaderLikeAccessibility';
 import { attachWaveLikeAccessibilityEvidence, collectWaveLikeAccessibilityViolations } from './waveLikeAccessibility';
+import {
+  expectKeyboardTabReachableControl,
+  expectNarrowViewportReflow,
+  expectSkipLinkBypassesToMain,
+} from './accessibilityAssertions';
 
 export type AccessibilityEngine = 'axe' | 'wave-like' | 'screen-reader' | 'lighthouse';
+
+export const REQUIRED_PAGE_STATE_ENGINES: AccessibilityEngine[] = ['axe', 'wave-like', 'screen-reader'];
 
 export type AccessibilityCheckOutcome = { name: string; status: 'passed' | 'failed'; message?: string };
 
@@ -31,6 +38,7 @@ export interface AccessibilityAuditOptions {
   context?: AccessibilityContext;
   checks?: Array<{ name: string; run: () => Promise<void> }>;
   defaultEngines: AccessibilityEngine[];
+  requiredEngines?: AccessibilityEngine[];
   feature: string;
   pageState: string;
   axeKnownViolations?: KnownAxeViolation[];
@@ -66,10 +74,13 @@ const engineAliases: Record<string, AccessibilityEngine> = {
   lighthouse: 'lighthouse',
 };
 
-export function resolveAccessibilityEngines(defaultEngines: AccessibilityEngine[]): AccessibilityEngine[] {
+export function resolveAccessibilityEngines(
+  defaultEngines: AccessibilityEngine[],
+  requiredEngines: AccessibilityEngine[] = []
+): AccessibilityEngine[] {
   const rawEngines = process.env.A11Y_ENGINES ?? process.env.PLAYWRIGHT_A11Y_ENGINES;
   if (!rawEngines?.trim()) {
-    return defaultEngines;
+    return Array.from(new Set([...defaultEngines, ...requiredEngines]));
   }
 
   const requested = rawEngines
@@ -78,7 +89,7 @@ export function resolveAccessibilityEngines(defaultEngines: AccessibilityEngine[
     .filter(Boolean);
 
   if (requested.includes('all')) {
-    return defaultEngines;
+    return Array.from(new Set([...defaultEngines, ...requiredEngines]));
   }
 
   const unknownEngines = requested.filter((engine) => !engineAliases[engine]);
@@ -91,11 +102,12 @@ export function resolveAccessibilityEngines(defaultEngines: AccessibilityEngine[
 
   const supportedEngines = new Set(defaultEngines);
   return Array.from(
-    new Set(
-      requested
+    new Set([
+      ...requested
         .map((engine) => engineAliases[engine])
-        .filter((engine): engine is AccessibilityEngine => Boolean(engine) && supportedEngines.has(engine))
-    )
+        .filter((engine): engine is AccessibilityEngine => Boolean(engine) && supportedEngines.has(engine)),
+      ...requiredEngines,
+    ])
   );
 }
 
@@ -104,7 +116,7 @@ export function isAccessibilityStrictMode(): boolean {
 }
 
 export async function auditAccessibilityPage(page: Page, testInfo: TestInfo, options: AccessibilityAuditOptions): Promise<void> {
-  const engines = resolveAccessibilityEngines(options.defaultEngines);
+  const engines = resolveAccessibilityEngines(options.defaultEngines, options.requiredEngines ?? REQUIRED_PAGE_STATE_ENGINES);
   if (engines.length === 0) testInfo.skip(true, 'No accessibility engines selected for this scenario.');
   const strict = options.strict ?? isAccessibilityStrictMode();
   const outcomes: EngineOutcome[] = [];
@@ -134,7 +146,12 @@ export async function auditAccessibilityPage(page: Page, testInfo: TestInfo, opt
     }
   }
   const checks: AccessibilityCheckOutcome[] = [];
-  for (const check of options.checks ?? []) {
+  const requiredChecks = [
+    { name: 'keyboard Tab reaches a visible enabled control', run: () => expectKeyboardTabReachableControl(page) },
+    { name: 'keyboard skip link reaches main content', run: () => expectSkipLinkBypassesToMain(page) },
+    { name: '320px reflow preserves usable main content', run: () => expectNarrowViewportReflow(page) },
+  ];
+  for (const check of [...requiredChecks, ...(options.checks ?? [])]) {
     try {
       await check.run();
       checks.push({ name: check.name, status: 'passed' });

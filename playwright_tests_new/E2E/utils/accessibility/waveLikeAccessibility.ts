@@ -6,6 +6,10 @@ import { escapeAttribute, escapeHtml, publishAccessibilityEvidence } from './acc
 export const WAVE_LIKE_A11Y_TAG = '@wave-a11y';
 export const waveLikeA11ySpecPattern = '**/*.wave-a11y.spec.ts';
 
+export function isGenericLinkPurpose(name: string): boolean {
+  return /^(here|click here|read more|more|learn more|more information|link)$/i.test(name.trim().replace(/\s+/g, ' '));
+}
+
 const splitTags = (raw: string | undefined): string[] =>
   (raw ?? '')
     .split(',')
@@ -65,6 +69,8 @@ export async function collectWaveLikeAccessibilityViolations(page: Page): Promis
     };
 
     const text = (element: Element | null): string => element?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+    const hasGenericLinkPurpose = (name: string): boolean =>
+      /^(?:here|click here|read more|more|learn more|more information|link)$/i.test(name.trim().replace(/\s+/g, ' '));
     const selectorFor = (element: Element): string => {
       const id = element.getAttribute('id');
       if (id) {
@@ -227,6 +233,11 @@ export async function collectWaveLikeAccessibilityViolations(page: Page): Promis
       .forEach((element) =>
         add(violations, 'accessible-name', 'Interactive controls and links should expose an accessible name.', element)
       );
+
+    Array.from(document.querySelectorAll('a[href]'))
+      .filter(visible)
+      .filter((element) => hasGenericLinkPurpose(accessibleName(element)))
+      .forEach((element) => add(violations, 'link-purpose', 'Link text should describe its destination or purpose.', element));
 
     Array.from(document.querySelectorAll('img'))
       .filter(visible)

@@ -13,7 +13,7 @@ import {
 const casePath = `/cases/case-details/SSCS/Benefit_Xui/${SOLICITOR_SUPPORT_CASE_REFERENCE}`;
 
 test(
-  'Welsh solicitor Support tab displays the translated reason for an inactive party flag',
+  'Welsh solicitor Support tab displays the translated comment and withholds internal reasons',
   { tag: ['@integration', '@integration-govuk-migration'] },
   async ({ page, migrationOrigin }) => {
     await setupMigrationVisualRoutes(page, ['caseworker-sscs-solicitor'], { 'welsh-language': { value: true, version: 1 } });

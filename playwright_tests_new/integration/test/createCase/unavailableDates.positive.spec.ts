@@ -29,11 +29,16 @@ test(
     await createCasePage.continueButton.click();
     const review = page.getByRole('table', { name: 'check your answers table', exact: true });
     await expect(review).toBeVisible();
-    for (const date of ['7 Feb 2026', '3 Mar 2026', '4 Mar 2026']) {
-      await expect(review.getByText(date, { exact: true })).toBeVisible();
+    const applicantReview = review.getByRole('row').filter({ has: page.getByText('Applicant', { exact: true }) });
+    const respondentReview = review.getByRole('row').filter({ has: page.getByText('Respondent', { exact: true }) });
+    await expect(applicantReview.getByText('7 Feb 2026', { exact: true })).toBeVisible();
+    await expect(respondentReview.getByText('3 Mar 2026', { exact: true })).toBeVisible();
+    await expect(respondentReview.getByText('4 Mar 2026', { exact: true })).toBeVisible();
+    for (const date of ['3 Feb 2026', '4 Feb 2026', '3 Mar 2026', '4 Mar 2026']) {
+      await expect(applicantReview.getByText(date, { exact: true })).toHaveCount(0);
     }
-    for (const date of ['3 Feb 2026', '4 Feb 2026', '7 Mar 2026']) {
-      await expect(review.getByText(date, { exact: true })).toBeHidden();
+    for (const date of ['7 Feb 2026', '7 Mar 2026']) {
+      await expect(respondentReview.getByText(date, { exact: true })).toHaveCount(0);
     }
   }
 );

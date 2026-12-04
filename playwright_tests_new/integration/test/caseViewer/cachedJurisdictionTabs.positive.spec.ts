@@ -48,7 +48,7 @@ test(
 test(
   'uses the configured Tasks position and removes the tab when switching to a non-WA case',
   { tag: ['@integration', '@integration-case-viewer-mock-session'] },
-  async ({ page }) => {
+  async ({ page, caseListPage }) => {
     await setupHearingsMockRoutes(page, { userRoles: hearingManagerRoles, hearings: [LISTED_HEARING_SCENARIO] });
     const configuredCase = buildHearingsCaseDetailsMock();
     const summary = configuredCase.tabs[0];
@@ -76,7 +76,10 @@ test(
       labels.findIndex((label) => label.trim() === 'Case summary') + 1
     );
 
-    await page.goto(caseDetailsUrl(nonWorkAllocation.jurisdictionId, nonWorkAllocation.caseTypeId, secondReference));
+    await page.evaluate(() => document.documentElement.setAttribute('data-srt-case-switch', 'same-document'));
+    expect(await caseListPage.quickSearchByCaseReference(secondReference)).toBe(true);
+    await expect(page).toHaveURL(new RegExp('/cases/case-details/(?:PROBATE/GrantOfRepresentation/)?' + secondReference));
+    await expect(page.locator('html')).toHaveAttribute('data-srt-case-switch', 'same-document');
     await expect(tabs.filter({ hasText: 'Case summary' })).toBeVisible();
     await expect(tabs.filter({ hasText: /^Tasks$/ })).toHaveCount(0);
   }

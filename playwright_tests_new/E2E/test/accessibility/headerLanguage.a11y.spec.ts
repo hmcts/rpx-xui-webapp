@@ -68,7 +68,7 @@ test.describe('Signed-in header accessibility — solicitor real session, mocked
             context,
             checks: [
               {
-                name: 'EXUI-5048 document language matches selected language',
+                name: 'ATCE-12: document language matches selected language',
                 run: async () => {
                   await expect(page.locator('html')).toHaveAttribute('lang', locale);
                 },

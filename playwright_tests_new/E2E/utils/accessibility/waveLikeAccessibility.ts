@@ -6,6 +6,10 @@ import { escapeAttribute, escapeHtml, publishAccessibilityEvidence } from './acc
 export const WAVE_LIKE_A11Y_TAG = '@wave-a11y';
 export const waveLikeA11ySpecPattern = '**/*.wave-a11y.spec.ts';
 
+export function isGenericLinkPurpose(name: string): boolean {
+  return /^(here|click here|read more|more|learn more|more information|link)$/i.test(name.trim().replace(/\s+/g, ' '));
+}
+
 const splitTags = (raw: string | undefined): string[] =>
   (raw ?? '')
     .split(',')
@@ -65,6 +69,17 @@ export async function collectWaveLikeAccessibilityViolations(page: Page): Promis
     };
 
     const text = (element: Element | null): string => element?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+    const hasGenericLinkPurpose = (name: string, element: Element): boolean => {
+      if (!/^(?:here|click here|read more|more|learn more|more information|link)$/i.test(name.trim().replace(/\s+/g, ' '))) {
+        return false;
+      }
+      const parent = element.parentElement;
+      if (!parent) return true;
+      const context = parent.cloneNode(true) as HTMLElement;
+      const linkIndex = Array.from(parent.querySelectorAll('a[href]')).indexOf(element as HTMLAnchorElement);
+      context.querySelectorAll('a[href]')[linkIndex]?.remove();
+      return !text(context);
+    };
     const selectorFor = (element: Element): string => {
       const id = element.getAttribute('id');
       if (id) {
@@ -197,10 +212,38 @@ export async function collectWaveLikeAccessibilityViolations(page: Page): Promis
       add(violations, 'main-landmark', `Expected exactly one visible main landmark, found ${mainLandmarks.length}.`);
     }
 
+    const navigationLandmarks = Array.from(document.querySelectorAll('nav, [role="navigation"]')).filter(
+      (element) => visible(element) && (!element.hasAttribute('role') || element.getAttribute('role') === 'navigation')
+    );
+    if (navigationLandmarks.length > 1) {
+      const names = navigationLandmarks.map((element) =>
+        (labelledByText(element) || element.getAttribute('aria-label') || '').trim().replace(/\s+/g, ' ').toLowerCase()
+      );
+      navigationLandmarks.forEach((element, index) => {
+        if (!names[index] || names.indexOf(names[index]) !== names.lastIndexOf(names[index])) {
+          add(violations, 'navigation-landmark-name', 'Give repeated navigation landmarks distinct labels (ATCE-7).', element);
+        }
+      });
+    }
+
     const headings = Array.from(document.querySelectorAll('h1, h2, h3, h4, h5, h6')).filter(visible);
     const h1s = headings.filter((heading) => heading.tagName.toLowerCase() === 'h1');
     if (h1s.length !== 1) {
       add(violations, 'h1-count', `Expected exactly one visible h1, found ${h1s.length}.`, h1s[0]);
+    }
+    const normaliseTitle = (value: string) => value.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase();
+    const headingText = normaliseTitle(text(h1s[0] ?? null));
+    const titleWithoutError = normaliseTitle(document.title).replace(/^error:\s*/, '');
+    if (h1s.length === 1 && headingText && titleWithoutError && !/^untitled$/i.test(titleWithoutError)) {
+      const suffix = titleWithoutError.slice(headingText.length);
+      if (!titleWithoutError.startsWith(headingText) || (suffix && /^[\p{L}\p{N}]/u.test(suffix))) {
+        add(
+          violations,
+          'document-title-h1',
+          'Start the browser title with the page heading, after an optional error prefix (ATCE-16).',
+          h1s[0]
+        );
+      }
     }
     headings.reduce((previousLevel, heading) => {
       const level = Number(heading.tagName.slice(1));
@@ -227,6 +270,25 @@ export async function collectWaveLikeAccessibilityViolations(page: Page): Promis
       .forEach((element) =>
         add(violations, 'accessible-name', 'Interactive controls and links should expose an accessible name.', element)
       );
+
+    Array.from(document.querySelectorAll('a[href]'))
+      .filter(visible)
+      .filter((element) => hasGenericLinkPurpose(accessibleName(element), element))
+      .forEach((element) => add(violations, 'link-purpose', 'Link text should describe its destination or purpose.', element));
+
+    const contextWarning = /\b(?:new\s+(?:tab|window)|(?:tab|ffenestr)\s+newydd)\b/i;
+    Array.from(document.querySelectorAll('a[href][target="_blank" i]'))
+      .filter(visible)
+      .forEach((link) => {
+        const description = (link.getAttribute('aria-describedby') || '')
+          .split(/\s+/)
+          .map((id) => text(document.getElementById(id)))
+          .join(' ');
+        const name = labelledByText(link) || link.getAttribute('aria-label') || text(link);
+        if (!contextWarning.test([name, description, link.getAttribute('aria-description')].filter(Boolean).join(' '))) {
+          add(violations, 'link-new-context-warning', 'Warn users when a link opens a new tab or window (ATCE-9).', link);
+        }
+      });
 
     Array.from(document.querySelectorAll('img'))
       .filter(visible)

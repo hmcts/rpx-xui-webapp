@@ -3,10 +3,20 @@ import { test } from '../../fixtures';
 import {
   auditAccessibilityPage,
   isAccessibilityStrictMode,
+  REQUIRED_PAGE_STATE_ENGINES,
   resolveAccessibilityEngines,
 } from '../../utils/accessibility/accessibilityAudit';
+import { assertAccessibilityStateCoverage } from '../../utils/accessibility/accessibilityStateCoverage';
 import { attachAccessibilityReachabilityFailureEvidence } from '../../utils/accessibility/screenReaderLikeAccessibility';
 import { setupSessionTimeoutAccessibility } from '../../utils/test-setup/sessionTimeoutAccessibility';
+
+assertAccessibilityStateCoverage([
+  {
+    title: 'Idle warning dialog',
+    feature: 'Session timeout',
+    setup: setupSessionTimeoutAccessibility,
+  },
+]);
 
 test(
   'Session timeout - focus entry, keyboard containment and restoration @accessibility @a11y',
@@ -18,7 +28,7 @@ test(
   },
   async ({ page }, testInfo) => {
     test.skip(
-      resolveAccessibilityEngines(['axe', 'wave-like', 'screen-reader']).length === 0,
+      resolveAccessibilityEngines(['axe', 'wave-like', 'screen-reader'], REQUIRED_PAGE_STATE_ENGINES).length === 0,
       'No applicable accessibility engines selected.'
     );
     const feature = 'Session timeout';
@@ -67,6 +77,9 @@ test(
       pageState,
       context,
       defaultEngines: ['axe', 'wave-like', 'screen-reader'],
+      requiredEngines: REQUIRED_PAGE_STATE_ENGINES,
+      checkSkipLink: false,
+      checkNarrowViewport: false,
       checks: [
         {
           name: 'Timeout automatically moves focus into the dialog',

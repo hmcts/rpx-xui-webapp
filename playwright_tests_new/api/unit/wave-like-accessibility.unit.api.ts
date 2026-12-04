@@ -9,6 +9,7 @@ import {
   attachWaveLikeAccessibilityEvidence,
   collectWaveLikeAccessibilityViolations,
   includesWaveLikeA11y,
+  isGenericLinkPurpose,
   WAVE_LIKE_A11Y_TAG,
 } from '../../E2E/utils/accessibility/waveLikeAccessibility';
 
@@ -27,6 +28,25 @@ type DomGlobals = typeof globalThis & {
 };
 
 test.describe('WAVE-like accessibility tag contract', { tag: '@svc-internal' }, () => {
+  test('flags common context-free link labels without treating named destinations as generic', () => {
+    expect(isGenericLinkPurpose('Click here')).toBe(true);
+    expect(isGenericLinkPurpose('Read more')).toBe(true);
+    expect(isGenericLinkPurpose('Search cases')).toBe(false);
+  });
+  test('applies link-purpose detection to collected DOM and respects sentence context', async () => {
+    const html = `
+      <!doctype html><html lang="en"><head><title>Links</title></head><body>
+        <main><h1>Links</h1>
+          <p><a href="/one">Click here</a></p>
+          <p>Please <a href="/login">Click here</a> to log in again.</p>
+          <p><a href="/cases">Search cases</a></p>
+        </main>
+      </body></html>`;
+    const violations = await collectFromHtml(html);
+    expect(violations.filter(({ rule }) => rule === 'link-purpose')).toEqual([
+      expect.objectContaining({ selector: 'a', rule: 'link-purpose' }),
+    ]);
+  });
   test('maps guidance to relevant criteria without turning conventions into conformance failures', () => {
     expect(guidanceForRule('document-language').criteria).toContain('3.1.1');
     expect(guidanceForRule('text-spacing-clipping').criteria).toContain('1.4.12');
@@ -232,3 +252,45 @@ test.describe('WAVE-like accessibility tag contract', { tag: '@svc-internal' }, 
     ]);
   });
 });
+
+async function collectFromHtml(html: string) {
+  const dom = new JSDOM(html);
+  const globalScope = globalThis as DomGlobals;
+  const previousGlobals: Partial<DomGlobals> = {
+    window: globalScope.window,
+    document: globalScope.document,
+    Element: globalScope.Element,
+    HTMLElement: globalScope.HTMLElement,
+    HTMLInputElement: globalScope.HTMLInputElement,
+    HTMLSelectElement: globalScope.HTMLSelectElement,
+    HTMLTextAreaElement: globalScope.HTMLTextAreaElement,
+    HTMLButtonElement: globalScope.HTMLButtonElement,
+    HTMLOutputElement: globalScope.HTMLOutputElement,
+    Node: globalScope.Node,
+    CSS: globalScope.CSS,
+  };
+  const page = {
+    evaluate: async <T>(callback: () => T) => {
+      Object.assign(globalScope, {
+        window: dom.window as unknown as Window & typeof globalThis,
+        document: dom.window.document,
+        Element: dom.window.Element,
+        HTMLElement: dom.window.HTMLElement,
+        HTMLInputElement: dom.window.HTMLInputElement,
+        HTMLSelectElement: dom.window.HTMLSelectElement,
+        HTMLTextAreaElement: dom.window.HTMLTextAreaElement,
+        HTMLButtonElement: dom.window.HTMLButtonElement,
+        HTMLOutputElement: dom.window.HTMLOutputElement,
+        Node: dom.window.Node,
+        CSS: dom.window.CSS,
+      });
+      dom.window.HTMLElement.prototype.getClientRects = () => [{ width: 100, height: 20 }] as unknown as DOMRectList;
+      try {
+        return callback();
+      } finally {
+        Object.assign(globalScope, previousGlobals);
+      }
+    },
+  } as unknown as Page;
+  return collectWaveLikeAccessibilityViolations(page);
+}

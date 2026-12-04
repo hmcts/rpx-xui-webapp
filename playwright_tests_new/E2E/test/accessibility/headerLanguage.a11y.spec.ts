@@ -3,9 +3,19 @@ import { attachAccessibilityReachabilityFailureEvidence } from '../../utils/acce
 import {
   auditAccessibilityPage,
   isAccessibilityStrictMode,
+  REQUIRED_PAGE_STATE_ENGINES,
   resolveAccessibilityEngines,
 } from '../../utils/accessibility/accessibilityAudit';
+import { assertAccessibilityStateCoverage } from '../../utils/accessibility/accessibilityStateCoverage';
 import { setupAccessibilityHeader } from '../../utils/test-setup/accessibilityJourneyStates';
+
+assertAccessibilityStateCoverage(
+  ['English', 'Cymraeg', 'English after Cymraeg'].map((language) => ({
+    title: `solicitor case list ${language}`,
+    feature: 'signed-in header',
+    setup: setupAccessibilityHeader,
+  }))
+);
 
 test.describe('Signed-in header accessibility — solicitor real session, mocked case data and Welsh translations @accessibility @a11y', () => {
   for (const language of ['English', 'Cymraeg', 'English after Cymraeg'] as const) {
@@ -19,7 +29,7 @@ test.describe('Signed-in header accessibility — solicitor real session, mocked
       },
       async ({ page, caseListPage }, testInfo) => {
         test.skip(
-          resolveAccessibilityEngines(['axe', 'wave-like', 'screen-reader']).length === 0,
+          resolveAccessibilityEngines(['axe', 'wave-like', 'screen-reader'], REQUIRED_PAGE_STATE_ENGINES).length === 0,
           'No applicable accessibility engines selected.'
         );
         let lease: Awaited<ReturnType<typeof setupAccessibilityHeader>> | undefined;
@@ -55,10 +65,13 @@ test.describe('Signed-in header accessibility — solicitor real session, mocked
             feature: 'signed-in header',
             pageState: `solicitor case list ${language}`,
             defaultEngines: ['axe', 'wave-like', 'screen-reader'],
+            requiredEngines: REQUIRED_PAGE_STATE_ENGINES,
+            checkSkipLink: true,
+            checkNarrowViewport: true,
             context,
             checks: [
               {
-                name: 'EXUI-5048 document language matches selected language',
+                name: 'ATCE-12: document language matches selected language',
                 run: async () => {
                   await expect(page.locator('html')).toHaveAttribute('lang', locale);
                 },

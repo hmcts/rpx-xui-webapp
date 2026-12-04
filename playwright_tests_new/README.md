@@ -317,7 +317,7 @@ Odhin dashboard notes:
 
 ## Secrets and Env Population (Key Vault)
 
-Use Key Vault tagged secrets to generate `.env.aat` and `.env.demo` for local Playwright runs. Both files are ignored by Git.
+Use Key Vault tagged secrets to generate `.env.aat` and `.env.demo` for local Playwright runs. Both files are ignored by Git. If a required setting is unavailable, refresh fails and preserves the existing file.
 
 - Template file: `playwright_tests_new/.env.example`
 - Script wrapper: `scripts/populate-playwright-env-from-keyvault.sh`

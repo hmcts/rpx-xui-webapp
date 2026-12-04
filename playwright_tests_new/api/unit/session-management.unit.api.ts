@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { expect, request, test } from '@playwright/test';
+import { expect, request } from '@playwright/test';
+import { test } from '../utils/legacy-session-test.js';
 
 import { __test__ as sessionStorageTest } from '../../E2E/utils/session-storage.utils.js';
 import { __test__ as sessionCaptureTest, loadSessionCookies, refreshRejectedSession } from '../../common/sessionCapture.js';
@@ -2500,7 +2501,10 @@ test.describe('Session management hardening unit tests', { tag: '@svc-internal' 
     }
   });
 
-  test('ensureAuthenticatedPage marks auth failures and clears the phase after recovery without retrying navigation', async ({}, testInfo) => {
+  test('ensureAuthenticatedPage marks auth failures and clears the phase after recovery without retrying navigation', async ({
+    request,
+  }, testInfo) => {
+    void request;
     const initialAnnotations = [...testInfo.annotations];
     const navigationPhases: Array<string | undefined> = [];
     const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'session-shell-unit-'));

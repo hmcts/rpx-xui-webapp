@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { expect, test, type FullConfig } from '@playwright/test';
+import { expect, type FullConfig } from '@playwright/test';
+import { test } from '../utils/legacy-session-test.js';
 
 import {
   INTEGRATION_SESSION_CONFIGURATION_COMPLETE_FILE_ENV,

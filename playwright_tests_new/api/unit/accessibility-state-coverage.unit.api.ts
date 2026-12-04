@@ -9,6 +9,15 @@ const completeState = {
 };
 
 test.describe('accessibility state coverage guard', { tag: '@svc-internal' }, () => {
+  test('rejects a state removed from the coverage inventory', () => {
+    expect(() => assertAccessibilityStateCoverage([completeState], ['create case / case form', 'create case / review'])).toThrow(
+      /missing.*create case \/ review/i
+    );
+  });
+
+  test('rejects duplicate registrations', () => {
+    expect(() => assertAccessibilityStateCoverage([completeState, completeState])).toThrow(/duplicate/i);
+  });
   test('accepts a state that runs all shared accessibility engines', () => {
     expect(() => assertAccessibilityStateCoverage([completeState])).not.toThrow();
   });

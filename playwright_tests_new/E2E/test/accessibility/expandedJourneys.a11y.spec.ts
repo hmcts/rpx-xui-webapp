@@ -7,12 +7,13 @@ import {
 } from '../../utils/accessibility/accessibilityAudit';
 import { attachAccessibilityReachabilityFailureEvidence } from '../../utils/accessibility/screenReaderLikeAccessibility';
 import { assertAccessibilityStateCoverage } from '../../utils/accessibility/accessibilityStateCoverage';
+import { expandedAccessibilityInventory } from '../../utils/accessibility/expandedAccessibilityInventory';
 import { accessTaskAccessibilityStates } from '../../utils/test-setup/accessibilityAccessTaskStates';
 import { caseJourneyAccessibilityStates } from '../../utils/test-setup/accessibilityCaseJourneyStates';
 import { hearingBookingAccessibilityStates } from '../../utils/test-setup/accessibilityHearingBookingStates';
 
 const states = [...accessTaskAccessibilityStates, ...caseJourneyAccessibilityStates, ...hearingBookingAccessibilityStates];
-assertAccessibilityStateCoverage(states);
+assertAccessibilityStateCoverage(states, expandedAccessibilityInventory);
 
 test.describe('Expanded accessibility journeys — mocked identities and backend @accessibility @a11y', () => {
   for (const state of states) {

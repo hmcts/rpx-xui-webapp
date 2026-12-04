@@ -1,3 +1,4 @@
+import { recordAccessibilityCheck } from '../accessibility/accessibilityCheckEvidence';
 import { expect, type Locator, type Page } from '@playwright/test';
 import type { JourneyAccessibilityState } from './accessibilityJourneyTypes';
 import { setupAccessibilityMockSession } from '../accessibility/accessibilityMockSession';
@@ -288,12 +289,12 @@ export const caseJourneyAccessibilityStates: JourneyAccessibilityState[] = [
     feature: 'create case',
     title: 'keyboard form completion and case submission',
     persona: 'solicitor',
-    setup: async (fixtures) => {
+    setup: async (fixtures, testInfo) => {
       const { page, createCasePage, caseDetailsPage } = fixtures;
       await openCreateForm(fixtures);
-      await expect
-        .soft(page, 'ATCE-16: the Create Case title starts with the form heading')
-        .toHaveTitle(/^Create a case(?:\s|$)/i, { timeout: 3000 });
+      await recordAccessibilityCheck(testInfo, 'Create Case form', 'ATCE-16', 'title starts with H1', () =>
+        expect.soft(page).toHaveTitle(/^Create a case(?:\s|$)/i, { timeout: 3000 })
+      );
       const formTitle = await page.title();
       const caseTitle = page.getByLabel('Case title');
       const caseType = page.getByLabel('Case type');
@@ -326,10 +327,12 @@ export const caseJourneyAccessibilityStates: JourneyAccessibilityState[] = [
       await page.keyboard.press('Enter');
       await expect(createCasePage.checkYourAnswersHeading).toBeVisible();
       await expect(createCasePage.testSubmitButton).toBeVisible();
-      await expect
-        .soft(page, 'ATCE-16: the review title starts with Check your answers')
-        .toHaveTitle(/^Check your answers(?:\s|$)/i, { timeout: 3000 });
-      expect.soft(await page.title(), 'ATCE-16: form and review titles differ').not.toBe(formTitle);
+      await recordAccessibilityCheck(testInfo, 'Create Case review', 'ATCE-16', 'review title prefix', () =>
+        expect.soft(page).toHaveTitle(/^Check your answers(?:\s|$)/i, { timeout: 3000 })
+      );
+      await recordAccessibilityCheck(testInfo, 'Create Case review', 'ATCE-16', 'distinct from form', async () => {
+        expect.soft(await page.title(), 'ATCE-16: form and review titles differ').not.toBe(formTitle);
+      });
       await tabToControl(page, createCasePage.testSubmitButton);
       await page.keyboard.press('Enter');
       const request = (await submission) as { data?: Record<string, unknown> };
@@ -341,9 +344,9 @@ export const caseJourneyAccessibilityStates: JourneyAccessibilityState[] = [
         Service: { value: { code: 'family' } },
       });
       await expect(caseDetailsPage.container).toBeVisible();
-      await expect
-        .soft(page, 'ATCE-16: the case details route has a title distinct from the create form')
-        .not.toHaveTitle(formTitle, { timeout: 3000 });
+      await recordAccessibilityCheck(testInfo, 'Case Details after submission', 'ATCE-16', 'distinct from create form', () =>
+        expect.soft(page).not.toHaveTitle(formTitle, { timeout: 3000 })
+      );
       return {
         url: /\/cases\/case-details\//,
         ready: [caseDetailsPage.container],
@@ -365,15 +368,15 @@ export const caseJourneyAccessibilityStates: JourneyAccessibilityState[] = [
     title: 'urgent case required reason error',
     checkErrorSummary: true,
     persona: 'solicitor',
-    setup: async (fixtures) => {
+    setup: async (fixtures, testInfo) => {
       await openCreateForm(fixtures);
       await fixtures.page.getByLabel('Case title').fill('Accessibility urgent case');
       await fixtures.page.getByLabel('Case type').selectOption({ label: 'Urgent' });
       await fixtures.page.locator('#CaseReference').fill('123');
       await fixtures.createCasePage.continueButton.click();
-      await expect
-        .soft(fixtures.page, 'ATCE-16: the validation title starts with Error: and identifies the form')
-        .toHaveTitle(/^Error:\s*Create a case(?:\s|$)/i, { timeout: 3000 });
+      await recordAccessibilityCheck(testInfo, 'Create Case validation', 'ATCE-16', 'error title prefix', () =>
+        expect.soft(fixtures.page).toHaveTitle(/^Error:\s*Create a case(?:\s|$)/i, { timeout: 3000 })
+      );
       return {
         url: createCaseUrl,
         ready: [

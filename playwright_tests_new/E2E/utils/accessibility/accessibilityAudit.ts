@@ -46,6 +46,7 @@ export interface AccessibilityAuditOptions {
   axeKnownViolations?: KnownAxeViolation[];
   runLighthouse?: () => Promise<LighthouseAuditEvidence | void>;
   strict?: boolean;
+  continueAfterFindings?: boolean;
 }
 
 type EngineOutcome = {
@@ -192,7 +193,9 @@ export async function auditAccessibilityPage(page: Page, testInfo: TestInfo, opt
   const unexpectedIssues = outcomes.filter(
     (outcome) => outcome.status !== 'passed' && (outcome.unexpectedIssueCount ?? outcome.issueCount) > 0
   );
-  expect(
+  const assertFindings =
+    options.continueAfterFindings && !outcomes.some(({ status }) => status === 'error') ? expect.soft : expect;
+  assertFindings(
     [...unexpectedIssues, ...checks.filter((check) => check.status === 'failed')],
     [
       `Accessibility issue(s) found for ${options.feature}: ${options.pageState}.`,

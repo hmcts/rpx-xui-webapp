@@ -8,6 +8,9 @@ import { uploadEmploymentDraftDocument } from '../../utils/test-setup/journeys/e
 import { buildCasePayloadFromTemplate } from '../../utils/test-setup/payloads/registry';
 import { setupCaseForJourney } from '../../utils/test-setup/caseSetup';
 import { RuntimeUserAlias } from '../../utils/runtimeUserCredentials';
+import { openFileChooserByKeyboard } from '../../utils/accessibility/openFileChooserByKeyboard';
+import { recordAccessibilityCheck } from '../../utils/accessibility/accessibilityCheckEvidence';
+import { auditAccessibilityPage } from '../../utils/accessibility/accessibilityAudit';
 import {
   assertDocumentUploadRuntimeAliasConfigured,
   createDocumentUploadUpdateEventTracker,
@@ -18,6 +21,12 @@ const logger = createLogger({ serviceName: 'document-upload-tests', format: 'pre
 const DOCUMENT_UPLOAD_SUBMIT_TIMEOUT_MS = 60_000;
 const CANCEL_UPLOAD_LABEL = 'Cancel upload';
 const DOCUMENT_UPLOAD_V2_SCENARIOS = [
+  {
+    title: 'ATCE-8 keyboard opens the file chooser and uploads without dragging',
+    language: 'English',
+    uploadMode: 'keyboard-chooser',
+    cancelUploadLabel: CANCEL_UPLOAD_LABEL,
+  },
   {
     title: 'file chooser upload works in English',
     language: 'English',
@@ -46,10 +55,34 @@ const DOCUMENT_UPLOAD_TEST_TIMEOUT_MS = Number.parseInt(process.env.PW_DOCUMENT_
 test.describe.configure({ timeout: DOCUMENT_UPLOAD_TEST_TIMEOUT_MS });
 
 test.describe('Document upload V2', { tag: ['@e2e', '@e2e-document-upload'] }, () => {
+  test.afterEach(async ({}, testInfo) => {
+    if (!testInfo.annotations.some(({ type, description }) => type === 'accessibility-criterion' && description === 'ATCE-8'))
+      return;
+    for (const [screen, check] of [
+      ['Document V2 upload', 'keyboard file chooser uploads'],
+      ['Case Details', 'uploaded document persists'],
+    ]) {
+      const name = `ATCE-8 ${screen} ${check}.json`;
+      if (testInfo.attachments.some((attachment) => attachment.name === name)) continue;
+      await testInfo.attach(name, {
+        contentType: 'application/json',
+        body: JSON.stringify({ criterion: 'ATCE-8', screen, check, outcome: 'blocked' }),
+      });
+    }
+  });
   for (const scenario of DOCUMENT_UPLOAD_V2_SCENARIOS) {
     test(
       `Check the documentV2 ${scenario.title}`,
-      { tag: scenario.uploadMode === 'file-input' ? '@nightly' : [] },
+      {
+        annotation:
+          scenario.uploadMode === 'keyboard-chooser' ? [{ type: 'accessibility-criterion', description: 'ATCE-8' }] : [],
+        tag:
+          scenario.uploadMode === 'keyboard-chooser'
+            ? ['@accessibility', '@a11y']
+            : scenario.uploadMode === 'file-input'
+              ? '@nightly'
+              : [],
+      },
       async ({ page, createCasePage, caseDetailsPage, identityLease }, testInfo) => {
         assertDocumentUploadRuntimeAliasConfigured(RuntimeUserAlias.DIVORCE_SOLICITOR);
         const lease = await identityLease.acquire({ pool: 'DIVORCE_SOLICITOR' });
@@ -106,6 +139,14 @@ test.describe('Document upload V2', { tag: ['@e2e', '@e2e-document-upload'] }, (
               : scenario.cancelUploadLabel;
             await expect(createCasePage.fileUploadCancelButton).toContainText(cancelUploadLabel);
             await expect(createCasePage.fileUploadComponent).not.toContainText(TEST_DATA.V2.FILE_NAME);
+            if (scenario.uploadMode === 'keyboard-chooser') {
+              await auditAccessibilityPage(page, testInfo, {
+                feature: 'Document V2',
+                pageState: 'Document upload form',
+                defaultEngines: ['axe', 'wave-like', 'screen-reader'],
+                continueAfterFindings: true,
+              });
+            }
             const uploadFormUrl = caseDetailsPage.page.url();
             if (scenario.uploadMode === 'drag-drop') {
               await createCasePage.dragAndDropFile(
@@ -119,6 +160,31 @@ test.describe('Document upload V2', { tag: ['@e2e', '@e2e-document-upload'] }, (
                 caseDetailsPage.page,
                 'Document drag-and-drop should not navigate away or open the file in the browser'
               ).toHaveURL(uploadFormUrl);
+            } else if (scenario.uploadMode === 'keyboard-chooser') {
+              await recordAccessibilityCheck(
+                testInfo,
+                'Document V2 upload',
+                'ATCE-8',
+                'keyboard file chooser uploads',
+                async () => {
+                  const chooser = await openFileChooserByKeyboard(page, createCasePage.fileUploadInput);
+                  const [response] = await Promise.all([
+                    page.waitForResponse(
+                      (candidate) =>
+                        /\/documents?(?:\/|$)/.test(new URL(candidate.url()).pathname) && candidate.request().method() === 'POST',
+                      { timeout: 30_000 }
+                    ),
+                    chooser.setFiles({
+                      name: TEST_DATA.V2.FILE_NAME,
+                      mimeType: TEST_DATA.V2.FILE_TYPE,
+                      buffer: Buffer.from(TEST_DATA.V2.FILE_CONTENT),
+                    }),
+                  ]);
+                  expect(response.status(), 'Keyboard chooser upload response').toBe(200);
+                  await expect(createCasePage.fileUploadComponent).toContainText(TEST_DATA.V2.FILE_NAME);
+                  await expect(page).toHaveURL(uploadFormUrl);
+                }
+              );
             } else {
               await createCasePage.uploadFile(
                 TEST_DATA.V2.FILE_NAME,
@@ -185,7 +251,13 @@ test.describe('Document upload V2', { tag: ['@e2e', '@e2e-document-upload'] }, (
           await expect(textFieldRow).toContainText(testValue);
 
           const documentRow = caseDetailsPage.caseTab1Table.getByRole('row', { name: TEST_DATA.V2.DOCUMENT_FIELD_LABEL });
-          await expect(documentRow).toContainText(TEST_DATA.V2.FILE_NAME);
+          if (scenario.uploadMode === 'keyboard-chooser') {
+            await recordAccessibilityCheck(testInfo, 'Case Details', 'ATCE-8', 'uploaded document persists', () =>
+              expect(documentRow).toContainText(TEST_DATA.V2.FILE_NAME)
+            );
+          } else {
+            await expect(documentRow).toContainText(TEST_DATA.V2.FILE_NAME);
+          }
         });
       }
     );

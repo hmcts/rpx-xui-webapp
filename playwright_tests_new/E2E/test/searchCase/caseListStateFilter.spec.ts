@@ -32,6 +32,7 @@ test(
     await expect(caseListPage.caseResultsTable.getByRole('cell', { name: 'Closed', exact: true }).first()).toBeVisible();
 
     await caseListPage.selectAllCaseStates();
+    await caseListPage.openWorkBasketStatePanel();
     await caseListPage.stateCheckbox('Closed').uncheck();
     const selectedStates = await caseListPage.getSelectedStateIds();
     expect(selectedStates.length).toBeGreaterThan(0);

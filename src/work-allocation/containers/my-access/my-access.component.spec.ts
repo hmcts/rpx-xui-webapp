@@ -5,7 +5,14 @@ import { Component, ViewChild } from '@angular/core';
 import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { RouterTestingModule } from '@angular/router/testing';
-import { AlertService, CaseNotifier, CasesService, LoadingService, PaginationModule, RoleAssignmentResponse } from '@hmcts/ccd-case-ui-toolkit';
+import {
+  AlertService,
+  CaseNotifier,
+  CasesService,
+  LoadingService,
+  PaginationModule,
+  RoleAssignmentResponse,
+} from '@hmcts/ccd-case-ui-toolkit';
 import { ExuiCommonLibModule, FeatureToggleService, FilterService } from '@hmcts/rpx-xui-common-lib';
 import { StoreModule } from '@ngrx/store';
 import { of } from 'rxjs';

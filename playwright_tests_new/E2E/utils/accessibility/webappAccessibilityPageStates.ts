@@ -401,15 +401,15 @@ export const accessibilityPageStates: AccessibilityPageState[] = [
   {
     title: 'global search no-results state',
     feature: 'global search',
-    setup: async ({ page }, testInfo) => {
-      testInfo.annotations.push({ type: 'session-user', description: solicitorUser.userId });
-      await setupSolicitorAccessibilitySession(page);
+    setup: async ({ page, globalSearchPage }, testInfo) => {
+      testInfo.annotations.push({ type: 'session-user', description: globalSearchUser.userId });
+      await setupAccessibilityMockSession(page, { userDetails: globalSearchUser });
       await setupGlobalSearchMockRoutes(page, {
         jurisdictions: buildGlobalSearchJurisdictionsMock(),
         services: buildGlobalSearchMenuServicesMock(),
         searchResultsHandler: globalSearchMenuResultsHandler,
       });
-      await page.goto(`/search/noresults?caseReference=${GLOBAL_SEARCH_NON_EXISTENT_CASE_REFERENCE}&service=PUBLICLAW`);
+      await submitGlobalSearchFromMenu(GLOBAL_SEARCH_NON_EXISTENT_CASE_REFERENCE, globalSearchPage, page);
       await expect(page).toHaveURL(/\/search\/noresults/);
       await expect(page.getByRole('heading', { level: 1, name: 'No results found' })).toBeVisible();
     },

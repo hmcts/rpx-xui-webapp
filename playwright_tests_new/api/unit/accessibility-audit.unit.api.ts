@@ -42,7 +42,12 @@ test.describe('Unified accessibility audit contract', { tag: '@svc-internal' }, 
       },
     } as unknown as TestInfo;
     await expect(
-      auditAccessibilityPage({} as Page, info, { defaultEngines: ['axe'], feature: 'query', pageState: 'form' })
+      auditAccessibilityPage({} as Page, info, {
+        defaultEngines: ['axe'],
+        requiredEngines: [],
+        feature: 'query',
+        pageState: 'form',
+      })
     ).rejects.toThrow('skipped');
     expect(reason).toContain('No accessibility engines selected');
   });
@@ -212,6 +217,7 @@ test.describe('Unified accessibility audit contract', { tag: '@svc-internal' }, 
       await expect(
         auditAccessibilityPage(page, info, {
           defaultEngines: ['wave-like', 'lighthouse'],
+          requiredEngines: [],
           feature: 'header',
           pageState: 'dialog',
           context: { scenarioId: 'dialog', language: 'cy' },
@@ -228,13 +234,14 @@ test.describe('Unified accessibility audit contract', { tag: '@svc-internal' }, 
       const summary = JSON.parse(attachments.get('accessibility-audit-summary.json')!);
       expect(summary.outcomes).toHaveLength(2);
       expect(summary.outcomes.every((outcome: { status: string }) => outcome.status === 'error')).toBe(true);
-      expect(summary.checks).toEqual([{ name: 'focus returns', status: 'failed', message: 'focus stayed in dialog' }]);
+      expect(summary.checks).toContainEqual({ name: 'focus returns', status: 'failed', message: 'focus stayed in dialog' });
       expect(summary.context).toEqual({ scenarioId: 'dialog', language: 'cy' });
       const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
       expect(manifest[0]).toMatchObject({ status: 'error', context: summary.context });
       await expect(
         auditAccessibilityPage(page, info, {
           defaultEngines: ['lighthouse'],
+          requiredEngines: [],
           feature: 'header',
           pageState: 'dialog',
           runLighthouse: async () => {

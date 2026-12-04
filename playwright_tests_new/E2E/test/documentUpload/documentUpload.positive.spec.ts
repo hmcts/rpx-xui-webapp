@@ -2,6 +2,7 @@ import { Response } from '@playwright/test';
 import { expect, test } from '../../fixtures';
 import { applySessionCookies } from '../../../common/sessionCapture';
 import { TEST_DATA } from './constants';
+import { EXUI_TIMEOUTS } from '../../page-objects/pages/exui/exui-timeouts';
 import { expectCaseBanner } from '../../utils';
 import { createLogger } from '@hmcts/playwright-common';
 import { uploadEmploymentDraftDocument } from '../../utils/test-setup/journeys/employmentJourneys';
@@ -55,11 +56,13 @@ const DOCUMENT_UPLOAD_TEST_TIMEOUT_MS = Number.parseInt(process.env.PW_DOCUMENT_
 test.describe.configure({ timeout: DOCUMENT_UPLOAD_TEST_TIMEOUT_MS });
 
 test.describe('Document upload V2', { tag: ['@e2e', '@e2e-document-upload'] }, () => {
-  test.afterEach(async ({}, testInfo) => {
+  test.afterEach(async () => {
+    const testInfo = test.info();
     if (!testInfo.annotations.some(({ type, description }) => type === 'accessibility-criterion' && description === 'ATCE-8'))
       return;
     for (const [screen, check] of [
       ['Document V2 upload', 'keyboard file chooser uploads'],
+      ['Document V2 upload', 'upload confirmation shows the filename'],
       ['Case Details', 'uploaded document persists'],
     ]) {
       const name = `ATCE-8 ${screen} ${check}.json`;
@@ -171,7 +174,7 @@ test.describe('Document upload V2', { tag: ['@e2e', '@e2e-document-upload'] }, (
                   const [response] = await Promise.all([
                     page.waitForResponse(
                       (candidate) =>
-                        /\/documents?(?:\/|$)/.test(new URL(candidate.url()).pathname) && candidate.request().method() === 'POST',
+                        /^\/documentsv2\/?$/.test(new URL(candidate.url()).pathname) && candidate.request().method() === 'POST',
                       { timeout: 30_000 }
                     ),
                     chooser.setFiles({
@@ -181,9 +184,18 @@ test.describe('Document upload V2', { tag: ['@e2e', '@e2e-document-upload'] }, (
                     }),
                   ]);
                   expect(response.status(), 'Keyboard chooser upload response').toBe(200);
-                  await expect(createCasePage.fileUploadComponent).toContainText(TEST_DATA.V2.FILE_NAME);
                   await expect(page).toHaveURL(uploadFormUrl);
                 }
+              );
+              await recordAccessibilityCheck(
+                testInfo,
+                'Document V2 upload',
+                'ATCE-8',
+                'upload confirmation shows the filename',
+                () =>
+                  expect(createCasePage.fileUploadComponent).toContainText(TEST_DATA.V2.FILE_NAME, {
+                    timeout: EXUI_TIMEOUTS.UPLOAD_STATUS_SETTLE,
+                  })
               );
             } else {
               await createCasePage.uploadFile(

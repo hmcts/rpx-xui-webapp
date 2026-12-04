@@ -126,8 +126,7 @@ async function listLighthouseReports(): Promise<string[]> {
 
 async function findGeneratedLighthouseReport(beforeReports: Set<string>): Promise<string | undefined> {
   const reports = await listLighthouseReports();
-  const newReports = reports.filter((report) => !beforeReports.has(report));
-  const candidates = newReports.length > 0 ? newReports : reports;
+  const candidates = reports.filter((report) => !beforeReports.has(report));
   const stats = await Promise.all(
     candidates.map(async (report) => ({
       report,

@@ -12,26 +12,33 @@ test.describe('Lighthouse accessibility evidence', { tag: '@svc-internal' }, () 
     restoreEnv('PW_A11Y_EVIDENCE_DIR', previousEvidenceDir);
   });
 
-  test('fails with report evidence when Lighthouse does not generate native HTML', async () => {
+  test('reports a missing Lighthouse report even when a stale report exists', async () => {
     const evidenceDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lighthouse-evidence-'));
     process.env.PW_A11Y_EVIDENCE_DIR = evidenceDir;
 
-    await expect(
-      runLighthouseAuditWithEvidence(fakeTestInfo('Authenticated case list lighthouse'), async () => undefined, {
-        feature: 'case list',
-        pageState: 'authenticated',
-        url: 'https://manage-case.example.test/cases',
-      })
-    ).rejects.toThrow('no generated Lighthouse HTML report');
+    const reportDirectory = path.resolve('test-results');
+    fs.mkdirSync(reportDirectory, { recursive: true });
+    const staleReport = path.join(reportDirectory, `lighthouse-report-${Date.now()}.html`);
+    fs.writeFileSync(staleReport, 'Report from an earlier audit', { flag: 'wx' });
+    try {
+      await expect(
+        runLighthouseAuditWithEvidence(fakeTestInfo('Authenticated case list lighthouse'), async () => undefined, {
+          feature: 'case list',
+          pageState: 'authenticated',
+          url: 'https://manage-case.example.test/cases',
+        })
+      ).rejects.toThrow('no generated Lighthouse HTML report');
 
-    const manifest = JSON.parse(fs.readFileSync(path.join(evidenceDir, 'manifest.json'), 'utf8'));
-    expect(manifest[0]).toMatchObject({
-      engine: 'lighthouse',
-      violationCount: 1,
-      rules: ['lighthouse-report-missing'],
-    });
-
-    fs.rmSync(evidenceDir, { recursive: true, force: true });
+      const manifest = JSON.parse(fs.readFileSync(path.join(evidenceDir, 'manifest.json'), 'utf8'));
+      expect(manifest[0]).toMatchObject({
+        engine: 'lighthouse',
+        violationCount: 1,
+        rules: ['lighthouse-report-missing'],
+      });
+    } finally {
+      fs.rmSync(staleReport, { force: true });
+      fs.rmSync(evidenceDir, { recursive: true, force: true });
+    }
   });
 });
 

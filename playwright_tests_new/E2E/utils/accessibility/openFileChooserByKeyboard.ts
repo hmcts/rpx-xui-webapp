@@ -7,6 +7,9 @@ export async function openFileChooserByKeyboard(page: Page, input: Locator): Pro
     await page.keyboard.press('Tab');
   }
   await expect(input, 'ATCE-8: Tab reaches the file upload control').toBeFocused({ timeout: 1000 });
-  const [chooser] = await Promise.all([page.waitForEvent('filechooser', { timeout: 5000 }), page.keyboard.press('Enter')]);
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser', { timeout: 5000 }),
+    page.bringToFront().then(() => page.keyboard.press('Enter')),
+  ]);
   return chooser;
 }

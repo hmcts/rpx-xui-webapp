@@ -174,6 +174,7 @@ export async function auditAccessibilityPage(page: Page, testInfo: TestInfo, opt
 
   const mappedChecks = new Map([
     ['ATCE-3: keyboard error summary to invalid field', 3],
+    ['ATCE-12: document language matches selected language', 12],
     ['keyboard Tab reaches a visible enabled control', 15],
     ['keyboard skip link reaches main content', 7],
     ['320px reflow preserves usable main content', 13],

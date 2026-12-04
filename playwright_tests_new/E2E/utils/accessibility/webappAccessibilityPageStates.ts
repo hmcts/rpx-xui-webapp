@@ -1,3 +1,4 @@
+import { recordAccessibilityCheck } from './accessibilityCheckEvidence';
 import { expect, type Page, type TestInfo } from '@playwright/test';
 import type { CustomFixtures } from '../../fixtures';
 import {
@@ -638,7 +639,7 @@ export const accessibilityPageStates: AccessibilityPageState[] = [
   {
     title: 'rich text editor formatted state',
     feature: 'rich text editor',
-    setup: async ({ page, caseDetailsPage }) => {
+    setup: async ({ page, caseDetailsPage }, testInfo) => {
       await openEventBehaviourJourney(page, caseDetailsPage, {
         trigger: buildRichTextAccessibilityTrigger(),
       });
@@ -649,7 +650,9 @@ export const accessibilityPageStates: AccessibilityPageState[] = [
       await editor.focus();
       await editor.press('ControlOrMeta+b');
       await editor.pressSequentially('Accessible formatted content');
-      await expect(editor.locator('strong')).toContainText('Accessible formatted content');
+      await recordAccessibilityCheck(testInfo, 'Rich text editor formatted state', 'ATCE-15', 'Bold keyboard shortcut', () =>
+        expect(editor.locator('strong')).toContainText('Accessible formatted content')
+      );
     },
   },
   {

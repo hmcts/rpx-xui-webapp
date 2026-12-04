@@ -1,3 +1,4 @@
+import { isLocalAccessibilityRun, setupAccessibilityMockSession } from '../../utils/accessibility/accessibilityMockSession';
 import { expect, test } from '../../fixtures';
 import { openSolicitorRaiseQueryFromNextStep } from '../../../integration/helpers';
 import { QUERY_MANAGEMENT_CASE_REFERENCE } from '../../../integration/mocks/queryManagement.mock';
@@ -37,20 +38,24 @@ test.describe('Query accessibility — solicitor real session, mocked backend @a
           { type: 'page-state', description: `solicitor raise query ${state}` },
         ],
       },
-      async ({ page, caseDetailsPage, queryManagementPage }, testInfo) => {
+      async ({ page, caseDetailsPage, queryManagementPage, baseURL }, testInfo) => {
         test.skip(
           resolveAccessibilityEngines(['axe', 'wave-like', 'screen-reader'], REQUIRED_PAGE_STATE_ENGINES).length === 0,
           'No applicable accessibility engines selected.'
         );
+        const mockSession = isLocalAccessibilityRun(baseURL);
         const context = {
           scenarioId: `query-raise-${state.replaceAll(' ', '-')}`,
           persona: 'solicitor',
           language: 'en',
-          authentication: 'real-session',
+          authentication: mockSession ? 'mocked-session' : 'real-session',
           dataMode: 'mocked-backend',
         };
         try {
-          await openSolicitorRaiseQueryFromNextStep(page, caseDetailsPage, queryManagementPage);
+          if (mockSession) await setupAccessibilityMockSession(page);
+          await openSolicitorRaiseQueryFromNextStep(page, caseDetailsPage, queryManagementPage, {
+            skipSessionCookies: mockSession,
+          });
           await reachQueryAccessibilityState(queryManagementPage, state);
 
           await expect(page).toHaveURL(new RegExp(`/query-management/query/${QUERY_MANAGEMENT_CASE_REFERENCE}(?:$|[/?#])`));

@@ -38,6 +38,17 @@ test.describe('Task list navigation deadline', { tag: '@svc-internal' }, () => {
     }
   });
 
+  test('reports a failed document response before waiting for the task list shell', async () => {
+    const url = 'https://xui.local/work/my-work/list';
+    const taskList = Object.assign(Object.create(TaskListPage.prototype), {
+      page: {
+        goto: async () => ({ status: () => 500, url: () => url }),
+      },
+    }) as TaskListPage;
+
+    await expect(taskList.goto()).rejects.toThrow(`Task list document GET ${url} returned HTTP 500`);
+  });
+
   test('does not retry a generic navigation timeout', async () => {
     let attempts = 0;
     const timeout = new Error('page.goto: Timeout 15000ms exceeded.');

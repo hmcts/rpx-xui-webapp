@@ -92,7 +92,6 @@ test.describe('webapp unified accessibility audit @accessibility @a11y @wave-a11
           feature: pageState.feature,
           pageState: pageState.title,
           axeKnownViolations: pageState.axeKnownViolations,
-          requiredEngines: REQUIRED_PAGE_STATE_ENGINES,
           checks: pageState.checks?.map((check) => ({ name: check.name, run: () => check.run(accessibilityFixtures.page) })),
         });
       }

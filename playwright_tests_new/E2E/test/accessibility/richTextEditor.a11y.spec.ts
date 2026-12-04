@@ -29,7 +29,7 @@ const richTextAccessibilityStates = [
     title: 'Outcome note editor with required-field error',
     feature: 'rich text editor',
     engines: REQUIRED_PAGE_STATE_ENGINES,
-    setup: async ({ page }: { page: Page }) => {
+    setup: async ({ page, caseDetailsPage }: { page: Page; caseDetailsPage: CaseDetailsPage }) => {
       const editor = page.getByRole('textbox', { name: 'Outcome note' });
       await editor.focus();
       await editor.blur();
@@ -111,10 +111,10 @@ test.describe(
       {
         annotation: { type: 'accessibility-expected-scans', description: '1' },
       },
-      async ({ page }, testInfo) => {
+      async ({ page, caseDetailsPage }, testInfo) => {
         const editor = page.getByRole('textbox', { name: 'Outcome note' });
 
-        await richTextAccessibilityStates[1].setup({ page });
+        await richTextAccessibilityStates[1].setup({ page, caseDetailsPage });
 
         await expect(editor).toHaveAttribute('aria-invalid', 'true');
         await expect(editor).toHaveAttribute('aria-describedby', /OutcomeNote_error/);

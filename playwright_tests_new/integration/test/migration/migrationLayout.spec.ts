@@ -40,10 +40,14 @@ for (const width of [1280, 768, 320]) {
         expect.soft(await measureControlFit(find), 'Find button should fit without clipping').toMatchObject({ fits: true });
         await tabToControl(page, input);
         await expect(input).toBeFocused();
+        await expect(input).toHaveCSS('outline-style', 'solid');
+        await expect(input).toHaveCSS('outline-width', '3px');
         await page.keyboard.type('1234567890123456');
         await expect(input).toHaveValue('1234567890123456');
         await page.keyboard.press('Tab');
         await expect(find).toBeFocused();
+        await page.keyboard.press('Shift+Tab');
+        await expect(input).toBeFocused();
       }
     );
 
@@ -86,3 +90,25 @@ for (const width of [1280, 768, 320]) {
     );
   });
 }
+
+test(
+  'case reference keyboard focus stays visible with forced colours',
+  { tag: ['@integration', '@integration-govuk-migration'] },
+  async ({ page }) => {
+    await page.emulateMedia({ forcedColors: 'active' });
+    await setupMigrationVisualRoutes(page, ['caseworker-cmc']);
+    await page.goto('/cases');
+
+    const input = page.locator('#exuiCaseReferenceSearch');
+    await tabToControl(page, input);
+    await expect(input).toBeFocused();
+    await expect(input).toHaveCSS('outline-style', 'solid');
+    await expect(input).toHaveCSS('outline-width', '3px');
+    const focusColours = await input.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return { outline: style.outlineColor, background: style.backgroundColor };
+    });
+    expect(focusColours.outline).not.toBe('rgba(0, 0, 0, 0)');
+    expect(focusColours.outline).not.toBe(focusColours.background);
+  }
+);

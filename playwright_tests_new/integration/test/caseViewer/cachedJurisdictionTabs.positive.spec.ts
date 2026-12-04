@@ -11,9 +11,79 @@ import {
   buildGlobalSearchServicesMock,
   buildSearchCaseJurisdictionsMock,
 } from '../../mocks/search.mock';
-import { HEARINGS_WA_SUPPORTED_JURISDICTIONS, LISTED_HEARING_SCENARIO } from '../../mocks/hearings.mock';
+import {
+  buildHearingsCaseDetailsMock,
+  HEARINGS_CASE_REFERENCE,
+  HEARINGS_WA_SUPPORTED_JURISDICTIONS,
+  LISTED_HEARING_SCENARIO,
+} from '../../mocks/hearings.mock';
 
 const jurisdictionStorageKey = 'waSupportedJurisdictions_cache';
+
+test(
+  'loads WA jurisdictions on a fresh case and reuses them after refresh',
+  { tag: ['@integration', '@integration-case-viewer-mock-session'] },
+  async ({ page }) => {
+    await setupHearingsMockRoutes(page, { userRoles: hearingManagerRoles, hearings: [LISTED_HEARING_SCENARIO] });
+    let jurisdictionRequests = 0;
+    await page.route('**/api/wa-supported-jurisdiction/get*', async (route) => {
+      jurisdictionRequests += 1;
+      await route.fulfill({ json: HEARINGS_WA_SUPPORTED_JURISDICTIONS });
+    });
+
+    await page.goto(caseDetailsUrl());
+    await expect(page.getByRole('tab', { name: /^Tasks(?:,|$)/ })).toBeVisible();
+    await expect
+      .poll(() => page.evaluate((key) => JSON.parse(sessionStorage.getItem(key) ?? 'null'), jurisdictionStorageKey))
+      .toEqual(HEARINGS_WA_SUPPORTED_JURISDICTIONS);
+    expect(jurisdictionRequests).toBeGreaterThan(0);
+    const coldRequestCount = jurisdictionRequests;
+
+    await page.reload();
+    await expect(page.getByRole('tab', { name: /^Tasks(?:,|$)/ })).toBeVisible();
+    expect(jurisdictionRequests).toBe(coldRequestCount);
+  }
+);
+
+test(
+  'uses the configured Tasks position and removes the tab when switching to a non-WA case',
+  { tag: ['@integration', '@integration-case-viewer-mock-session'] },
+  async ({ page, caseListPage }) => {
+    await setupHearingsMockRoutes(page, { userRoles: hearingManagerRoles, hearings: [LISTED_HEARING_SCENARIO] });
+    const configuredCase = buildHearingsCaseDetailsMock();
+    const summary = configuredCase.tabs[0];
+    configuredCase.tabs.push({
+      ...summary,
+      id: 'configuredTasks',
+      label: 'Tasks',
+      order: 2,
+      fields: [{ ...summary.fields[0], id: 'TaskLauncher' }],
+    });
+    await page.route(`**/data/internal/cases/${HEARINGS_CASE_REFERENCE}`, (route) => route.fulfill({ json: configuredCase }));
+
+    const secondReference = '1234567812345680';
+    const nonWorkAllocation = { jurisdictionId: 'PROBATE', caseTypeId: 'GrantOfRepresentation', caseReference: secondReference };
+    const nonWorkAllocationCase = buildHearingsCaseDetailsMock(nonWorkAllocation);
+    nonWorkAllocationCase.tabs.push(configuredCase.tabs[1]);
+    await page.route(`**/data/internal/cases/${secondReference}`, (route) => route.fulfill({ json: nonWorkAllocationCase }));
+
+    await page.goto(caseDetailsUrl());
+    const tabs = page.getByRole('tablist').getByRole('tab');
+    await expect(tabs.filter({ hasText: /^Tasks$/ })).toHaveCount(1);
+    const labels = await tabs.allTextContents();
+    expect(labels.map((label) => label.trim())).toEqual(expect.arrayContaining(['Case summary', 'Tasks']));
+    expect(labels.findIndex((label) => label.trim() === 'Tasks')).toBe(
+      labels.findIndex((label) => label.trim() === 'Case summary') + 1
+    );
+
+    await page.evaluate(() => document.documentElement.setAttribute('data-srt-case-switch', 'same-document'));
+    expect(await caseListPage.quickSearchByCaseReference(secondReference)).toBe(true);
+    await expect(page).toHaveURL(new RegExp('/cases/case-details/(?:PROBATE/GrantOfRepresentation/)?' + secondReference));
+    await expect(page.locator('html')).toHaveAttribute('data-srt-case-switch', 'same-document');
+    await expect(tabs.filter({ hasText: 'Case summary' })).toBeVisible();
+    await expect(tabs.filter({ hasText: /^Tasks$/ })).toHaveCount(0);
+  }
+);
 
 test.describe(
   'Case tab selection with cached WA jurisdictions',

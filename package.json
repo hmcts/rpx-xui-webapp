@@ -27,6 +27,7 @@
     "lint:test": "node ./node_modules/eslint/bin/eslint.js test",
     "lint:src": "node ./node_modules/eslint/bin/eslint.js src",
     "lint:src:fix": "node ./node_modules/eslint/bin/eslint.js --fix src",
+    "lint:templates:a11y": "node ./node_modules/eslint/bin/eslint.js --no-config-lookup --config eslint.templates-a11y.config.mjs \"src/**/*.html\" \"src/**/*.component.ts\"",
     "lint:api": "node ./node_modules/eslint/bin/eslint.js api",
     "lint:api:fix": "node ./node_modules/eslint/bin/eslint.js --fix api",
     "lint:prettier": "node ./node_modules/prettier/bin/prettier.cjs -c .",
@@ -185,6 +186,8 @@
   "devDependencies": {
     "@angular-devkit/build-angular": "^20.3.42",
     "@angular-eslint/builder": "20.4.0",
+    "@angular-eslint/eslint-plugin-template": "21.4.0",
+    "@angular-eslint/template-parser": "21.4.0",
     "@angular/cli": "^20.3.42",
     "@angular/compiler": "^20.3.35",
     "@angular/compiler-cli": "^20.3.35",

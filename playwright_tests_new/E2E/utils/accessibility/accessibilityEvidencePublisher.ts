@@ -3,6 +3,16 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import { createHash } from 'node:crypto';
 import type { AccessibilityEngine } from './accessibilityAudit';
+import {
+  buildBaseline,
+  collectFingerprints,
+  compareWithBaseline,
+  readBaseline,
+  resolveBaselinePath,
+  toFindingsCsv,
+  type BaselineComparison,
+} from './accessibilityFindingsBaseline';
+import type { ManualCheck } from './accessibilityReviewHandover';
 
 export type AccessibilityContext = {
   scenarioId?: string;
@@ -55,6 +65,17 @@ export type PublishedAccessibilityEvidenceEntry = {
   url?: string;
   /** Document title of the scanned state (summary entries only). */
   pageTitle?: string;
+  /** Engines that completed without an execution error (summary entries only); the baseline compares only these. */
+  engines?: string[];
+  /** Judgement-only checks left for the expert (summary entries only). */
+  manualChecks?: ManualCheck[];
+  /** Main landmark's ARIA snapshot, numbers and UUIDs masked (summary entries only). */
+  accessibilityTree?: string;
+  /** When the audit behind this summary started (summary entries only); older engine entries for the test are stale. */
+  auditStartedAt?: string;
+  /** Set on every entry when published. */
+  testId?: string;
+  publishedAt?: string;
 };
 
 /**
@@ -199,6 +220,10 @@ export function groupFindingsByComponent(entries: PublishedAccessibilityEvidence
 }
 
 const EVIDENCE_MANIFEST_FILE = 'manifest.json';
+/** This run's findings in baseline form: copy it to the baseline path to accept every current finding as known. */
+export const FINDINGS_FINGERPRINTS_FILE = 'findings-fingerprints.json';
+export const FINDINGS_COMPARISON_FILE = 'findings-compared-with-baseline.json';
+export const FINDINGS_CSV_FILE = 'findings.csv';
 const EVIDENCE_ENTRY_PREFIX = 'manifest-entry-';
 
 export async function publishAccessibilityEvidence(
@@ -236,6 +261,8 @@ export async function publishAccessibilityEvidence(
     htmlFileName,
     jsonFileName,
     screenshotFileName,
+    testId: testInfo.testId,
+    publishedAt: new Date().toISOString(),
   };
 
   await fs.mkdir(evidenceDir, { recursive: true });
@@ -269,7 +296,7 @@ async function writeEvidenceEntry(
   baseName: string,
   entry: PublishedAccessibilityEvidenceEntry
 ): Promise<void> {
-  await fs.writeFile(path.join(evidenceDir, `${EVIDENCE_ENTRY_PREFIX}${baseName}.json`), JSON.stringify(entry, null, 2));
+  await writeFileAtomically(path.join(evidenceDir, `${EVIDENCE_ENTRY_PREFIX}${baseName}.json`), JSON.stringify(entry, null, 2));
 }
 
 async function writeEvidenceManifest(evidenceDir: string, entry: PublishedAccessibilityEvidenceEntry): Promise<void> {
@@ -277,7 +304,7 @@ async function writeEvidenceManifest(evidenceDir: string, entry: PublishedAccess
   const existingEntries = await readEvidenceManifest(evidenceDir);
   const retainedEntries = existingEntries.filter((existingEntry) => evidenceEntryKey(existingEntry) !== evidenceEntryKey(entry));
 
-  await fs.writeFile(manifestPath, JSON.stringify([...retainedEntries, entry], null, 2));
+  await writeFileAtomically(manifestPath, JSON.stringify([...retainedEntries, entry], null, 2));
 }
 
 async function readEvidenceManifest(evidenceDir: string): Promise<PublishedAccessibilityEvidenceEntry[]> {
@@ -339,8 +366,172 @@ function isPublishedEvidenceEntry(value: unknown): value is PublishedAccessibili
   );
 }
 
+/**
+ * Groups the expert checklist across page states: each check with the screens it applies to, most widespread first.
+ */
+export function groupManualChecks(
+  entries: PublishedAccessibilityEvidenceEntry[]
+): Array<{ criterion: string; title: string; prompt: string; screens: Array<{ testTitle: string; htmlFileName: string }> }> {
+  const groups = new Map<
+    string,
+    { criterion: string; title: string; prompt: string; screens: Array<{ testTitle: string; htmlFileName: string }> }
+  >();
+  for (const entry of entries) {
+    if (entry.engine !== 'summary') continue;
+    for (const check of entry.manualChecks ?? []) {
+      const key = `${check.criterion}|${check.title}`;
+      const group = groups.get(key) ?? { criterion: check.criterion, title: check.title, prompt: check.prompt, screens: [] };
+      group.screens.push({ testTitle: entry.testTitle, htmlFileName: entry.htmlFileName });
+      groups.set(key, group);
+    }
+  }
+  return Array.from(groups.values()).sort(
+    (a, b) => b.screens.length - a.screens.length || a.criterion.localeCompare(b.criterion, undefined, { numeric: true })
+  );
+}
+
+const baselineCache = new Map<string, ReturnType<typeof readBaseline>>();
+
+async function writeBaselineFiles(
+  evidenceDir: string,
+  entries: PublishedAccessibilityEvidenceEntry[]
+): Promise<BaselineComparison> {
+  const baselinePath = resolveBaselinePath();
+  // Reporting only: a problem here is shown in the index and must never fail the audit that is publishing.
+  try {
+    if (!baselineCache.has(baselinePath)) baselineCache.set(baselinePath, readBaseline(baselinePath));
+    const baseline = await baselineCache.get(baselinePath);
+    const comparison: BaselineComparison = baseline
+      ? compareWithBaseline(entries, baseline, baselinePath)
+      : { baselineFound: false, baselinePath };
+    const newKeys = comparison.baselineFound ? new Set(comparison.newFindings.map((finding) => finding.key)) : undefined;
+    await writeFileAtomically(
+      path.join(evidenceDir, FINDINGS_FINGERPRINTS_FILE),
+      JSON.stringify(buildBaseline(entries), null, 2)
+    );
+    await writeFileAtomically(path.join(evidenceDir, FINDINGS_COMPARISON_FILE), JSON.stringify(comparison, null, 2));
+    await writeFileAtomically(path.join(evidenceDir, FINDINGS_CSV_FILE), toFindingsCsv(collectFingerprints(entries), newKeys));
+    return comparison;
+  } catch (error) {
+    return { baselineFound: false, baselinePath, error: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+/** Writes through a temporary file and a rename, so a reader or a parallel writer never sees a half-written file. */
+async function writeFileAtomically(filePath: string, body: string): Promise<void> {
+  const temporary = `${filePath}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2)}.tmp`;
+  try {
+    await fs.writeFile(temporary, body);
+    await fs.rename(temporary, filePath);
+  } catch (error) {
+    await fs.rm(temporary, { force: true });
+    throw error;
+  }
+}
+
+const evidenceLink = (htmlFileName: string | undefined, anchor: string | undefined, label: string) =>
+  htmlFileName
+    ? `<a href="./${escapeAttribute(htmlFileName)}${anchor ? `#${escapeAttribute(anchor)}` : ''}">${escapeHtml(label)}</a>`
+    : escapeHtml(label);
+
+/** The "compared with baseline" section of the evidence index. */
+export function buildBaselineSectionHtml(comparison: BaselineComparison): string {
+  const adopt = `To accept the current findings as known, copy <a href="./${FINDINGS_FINGERPRINTS_FILE}">${FINDINGS_FINGERPRINTS_FILE}</a> from a complete run to <code>${escapeHtml(comparison.baselinePath)}</code> (or point <code>PW_A11Y_BASELINE_FILE</code> at it). The comparison never changes a test result.`;
+  if (!comparison.baselineFound) {
+    return comparison.error
+      ? `<p>The baseline comparison could not be produced (${escapeHtml(comparison.error)}). Test results are unaffected. ${adopt}</p>`
+      : `<p>No baseline found, so every finding below is unreviewed. ${adopt}</p>`;
+  }
+  const list = <T>(items: T[], render: (item: T) => string, empty: string) =>
+    items.length > 0
+      ? `<ul>${items
+          .slice(0, 200)
+          .map((item) => `<li>${render(item)}</li>`)
+          .join('')}</ul>${items.length > 200 ? `<p>and ${items.length - 200} more in the JSON.</p>` : ''}`
+      : `<p>${empty}</p>`;
+  return `
+    <p>Baseline taken ${escapeHtml(comparison.generatedAt)}. ${adopt} Full detail: <a href="./${FINDINGS_COMPARISON_FILE}">${FINDINGS_COMPARISON_FILE}</a>.</p>
+    <h3>New since baseline (${comparison.newFindings.length})</h3>
+    ${list(
+      comparison.newFindings,
+      (finding) =>
+        `${evidenceLink(finding.htmlFileName, finding.anchor, `${finding.engine}: ${finding.rule}`)}${finding.review ? ' (review)' : ''} on <strong>${escapeHtml(finding.scope)}</strong> at <code>${escapeHtml(finding.where)}</code>${finding.component ? ` in <code>${escapeHtml(finding.component)}</code>` : ''}`,
+      'Nothing new on the page states and engines the baseline covers.'
+    )}
+    <h3>Accessibility tree changed (${comparison.treeChanges.length})</h3>
+    ${list(
+      comparison.treeChanges,
+      (change) =>
+        change.hashedOnly
+          ? `${evidenceLink(change.htmlFileName, undefined, change.scope)}: changed (the baseline keeps only a hash for page states not on synthetic data; compare with the page summary)`
+          : `${evidenceLink(change.htmlFileName, undefined, change.scope)}<details><summary>${change.added.length} line(s) added, ${change.removed.length} removed</summary><pre>${escapeHtml(
+              [...change.removed.map((line) => `- ${line}`), ...change.added.map((line) => `+ ${line}`)].join('\n')
+            )}</pre></details>`,
+      'No change in roles, names or structure of the main content.'
+    )}
+    <h3>Gone since baseline (${comparison.resolvedFindings.length})</h3>
+    ${list(
+      comparison.resolvedFindings,
+      (finding) =>
+        `${escapeHtml(`${finding.engine}: ${finding.rule}`)} on <strong>${escapeHtml(finding.scope)}</strong> at <code>${escapeHtml(finding.where)}</code>`,
+      'No baseline finding has gone on the page states this run covered.'
+    )}
+    <h3>Not covered by the baseline (${comparison.notInBaseline.length})</h3>
+    ${list(
+      comparison.notInBaseline,
+      (item) => `<strong>${escapeHtml(item.scope)}</strong>: ${escapeHtml(item.engines.join(', '))}`,
+      'Every page state and engine in this run is in the baseline.'
+    )}
+  `;
+}
+
+/**
+ * Rebuilds the index and the baseline files from every entry file. Parallel workers each do this after publishing;
+ * a worker that finds entry files written after it read them builds again, so whichever worker writes last has
+ * included every entry that existed when it finished.
+ */
 async function writeEvidenceIndex(evidenceDir: string): Promise<void> {
-  const entries = await readEvidenceManifest(evidenceDir);
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const before = await listEntryFiles(evidenceDir);
+    await renderEvidenceIndex(evidenceDir, await readEvidenceManifest(evidenceDir));
+    const after = await listEntryFiles(evidenceDir);
+    // A new entry, or one rewritten in place (a retry keeps its file name), means this pass may have missed it.
+    if (Array.from(after).every(([fileName, modified]) => before.get(fileName) === modified)) return;
+  }
+}
+
+/** Entry file names with their modification times. Entry files are renamed into place, so each is complete. */
+async function listEntryFiles(evidenceDir: string): Promise<Map<string, number>> {
+  const files = new Map<string, number>();
+  try {
+    for (const fileName of await fs.readdir(evidenceDir)) {
+      if (!fileName.startsWith(EVIDENCE_ENTRY_PREFIX) || !fileName.endsWith('.json')) continue;
+      const stat = await fs.stat(path.join(evidenceDir, fileName)).catch(() => undefined);
+      if (stat) files.set(fileName, stat.mtimeMs);
+    }
+  } catch {
+    // An unreadable directory has nothing to rebuild from.
+  }
+  return files;
+}
+
+async function renderEvidenceIndex(evidenceDir: string, entries: PublishedAccessibilityEvidenceEntry[]): Promise<void> {
+  const comparison = await writeBaselineFiles(evidenceDir, entries);
+  const manualRows = groupManualChecks(entries)
+    .map(
+      (group) => `
+        <tr>
+          <td>${escapeHtml(group.criterion)} ${escapeHtml(group.title)}</td>
+          <td>${escapeHtml(group.prompt)}</td>
+          <td>${group.screens.length}</td>
+          <td>${group.screens
+            .slice(0, 10)
+            .map((screen) => evidenceLink(screen.htmlFileName, undefined, screen.testTitle))
+            .join('<br />')}${group.screens.length > 10 ? `<br />and ${group.screens.length - 10} more` : ''}</td>
+        </tr>
+      `
+    )
+    .join('');
   const sharedTitles = findSharedPageTitles(entries)
     .map(
       (shared) => `
@@ -389,7 +580,7 @@ async function writeEvidenceIndex(evidenceDir: string): Promise<void> {
     )
     .join('');
 
-  await fs.writeFile(
+  await writeFileAtomically(
     path.join(evidenceDir, 'index.html'),
     `
       <html>
@@ -410,6 +601,16 @@ async function writeEvidenceIndex(evidenceDir: string): Promise<void> {
             <h1>ACCESSIBILITY EVIDENCE</h1>
             <p>Open each item for engine-specific findings, screenshots, JSON, and native reports where available.</p>
           </div>
+          <h2>Compared with the baseline</h2>
+          ${buildBaselineSectionHtml(comparison)}
+          <p>Every finding as one row per page state and component: <a href="./${FINDINGS_CSV_FILE}">${FINDINGS_CSV_FILE}</a> (for a tracker import).</p>
+          <h2>Still needs a person</h2>
+          <p>Checks no engine can decide, with the page states they apply to. Each page summary repeats its own list and shows its accessibility tree.</p>
+          ${
+            manualRows
+              ? `<table><thead><tr><th>WCAG check</th><th>What to judge</th><th>Page states</th><th>Where</th></tr></thead><tbody>${manualRows}</tbody></table>`
+              : '<p>No page summary recorded a checklist.</p>'
+          }
           <h2>Page titles shared by different screens (WCAG 2.4.2)</h2>
           ${sharedTitles ? `<ul>${sharedTitles}</ul>` : '<p>No title is shared by screens with different paths.</p>'}
           <h2>Findings grouped by component</h2>

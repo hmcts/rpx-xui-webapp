@@ -23,6 +23,7 @@ import {
   collectScreenReaderLikeAccessibilityViolations,
 } from './screenReaderLikeAccessibility';
 import { attachInteractionEvidence } from './interactionEvidence';
+import { collectReviewHandover } from './accessibilityReviewHandover';
 import { collectKeyboardAccessibilityFindings, KEYBOARD_REVIEW_RULES } from './keyboardAccessibility';
 import { collectReflowAccessibilityFindings } from './reflowAccessibility';
 import { collectVisualStateFindings, VISUAL_STATE_REVIEW_RULES } from './visualStatesAccessibility';
@@ -151,6 +152,10 @@ export async function auditAccessibilityPage(page: Page, testInfo: TestInfo, opt
 
   setAccessibilityEvidenceContext(testInfo, options.context);
   setAccessibilityEvidencePage(testInfo, page);
+  // Engine entries published before this moment belong to an earlier attempt or run.
+  const auditStartedAt = new Date().toISOString();
+  // Read before engines and checks interact with the page, so the tree is the state that was scanned.
+  const handover = await collectReviewHandover(page);
   const runners: Record<AccessibilityEngine, () => Promise<EngineOutcome>> = {
     axe: () => runAxeEngine(page, testInfo, options),
     'wave-like': () => runWaveLikeEngine(page, testInfo, options),
@@ -204,6 +209,8 @@ export async function auditAccessibilityPage(page: Page, testInfo: TestInfo, opt
     outcomes,
     context: options.context,
     checks,
+    handover,
+    auditStartedAt,
   });
 
   const unexpectedIssues = outcomes.filter(

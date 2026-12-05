@@ -6,6 +6,30 @@ import { escapeAttribute, escapeHtml, publishAccessibilityEvidence } from './acc
 
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22a', 'wcag22aa'];
 
+/**
+ * axe tags heading, landmark and bypass rules as best-practice, so the WCAG tag filter alone never runs them.
+ * These rules give structural signal for 1.3.1 and 2.4.1. `region` is left out because content outside
+ * landmarks (for example the cookie banner) makes it fire on every page without pointing to a defect.
+ */
+export const AXE_STRUCTURAL_BEST_PRACTICE_RULES = [
+  'heading-order',
+  'page-has-heading-one',
+  'empty-heading',
+  'empty-table-header',
+  'landmark-one-main',
+  'landmark-unique',
+  'landmark-no-duplicate-banner',
+  'landmark-no-duplicate-contentinfo',
+  'landmark-no-duplicate-main',
+  'landmark-banner-is-top-level',
+  'landmark-contentinfo-is-top-level',
+  'landmark-main-is-top-level',
+  'skip-link',
+  'tabindex',
+  'label-title-only',
+  'aria-dialog-name',
+];
+
 interface AuditOptions {
   exclude?: string | string[];
   include?: string | string[];
@@ -96,7 +120,7 @@ export class AxeUtils {
 export async function runAxeAudit(page: Page, options?: AuditOptions): Promise<AxeResults> {
   const builder = new AxeBuilder({
     page: page as unknown as import('playwright-core').Page,
-  }).withTags(WCAG_TAGS);
+  }).options(buildAxeRunOptions(normaliseArray(options?.disableRules)));
 
   for (const selector of normaliseArray(options?.exclude)) {
     builder.exclude(selector);
@@ -106,12 +130,25 @@ export async function runAxeAudit(page: Page, options?: AuditOptions): Promise<A
     builder.include(selector);
   }
 
-  const disabledRules = normaliseArray(options?.disableRules);
-  if (disabledRules.length > 0) {
-    builder.disableRules(disabledRules);
-  }
-
   return builder.analyze();
+}
+
+/**
+ * AxeBuilder.withTags and disableRules each overwrite part of the run options, so the tag filter,
+ * the extra best-practice rules and any disabled rules are built as one options object.
+ */
+export function buildAxeRunOptions(disabledRules: string[] = []): {
+  runOnly: { type: 'tag'; values: string[] };
+  rules: Record<string, { enabled: boolean }>;
+} {
+  const rules: Record<string, { enabled: boolean }> = {};
+  for (const rule of AXE_STRUCTURAL_BEST_PRACTICE_RULES) {
+    rules[rule] = { enabled: true };
+  }
+  for (const rule of disabledRules) {
+    rules[rule] = { enabled: false };
+  }
+  return { runOnly: { type: 'tag', values: [...WCAG_TAGS] }, rules };
 }
 
 export async function attachAccessibilityEvidence(

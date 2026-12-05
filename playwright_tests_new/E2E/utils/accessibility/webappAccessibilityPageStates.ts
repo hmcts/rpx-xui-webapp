@@ -56,6 +56,7 @@ import {
 import { TEST_USERS } from '../../../integration/testData';
 import { buildRichTextAccessibilityTrigger, RICH_TEXT_READ_VALUE } from '../../../integration/mocks/richTextAccessibility.mock';
 import { buildMyTaskListMock } from '../../../integration/mocks/taskList.mock';
+import { errorFlowChecks, type AccessibilityBehaviourCheck } from './accessibilityAssertions';
 import type { AccessibilityEngine } from './accessibilityAudit';
 import { setupAccessibilityMockSession } from './accessibilityMockSession';
 import type { KnownAxeViolation } from './axeKnownViolations';
@@ -70,12 +71,19 @@ export type AccessibilityPageState = {
   engines?: AccessibilityEngine[];
   axeKnownViolations?: KnownAxeViolation[];
   setup: (fixtures: AccessibilityFixtures, testInfo: TestInfo) => Promise<void>;
+  /** Behavioural checks that run after the engines have scanned the reached state. */
+  checks?: (fixtures: AccessibilityFixtures) => AccessibilityBehaviourCheck[];
 };
+
+// Known findings are reviewed by this date; after it they fail again until fixed or re-justified.
+const KNOWN_FINDING_REVIEW_BY = '2027-03-31';
 
 const knownFormLabelViolation: KnownAxeViolation = {
   id: 'label',
   description: 'Ensure every form element has a label',
   maxNodes: 1,
+  reason: 'Existing unlabelled form control in the product; tolerated so new label regressions stay visible.',
+  reviewBy: KNOWN_FINDING_REVIEW_BY,
 };
 
 const allWorkKnownViolations: KnownAxeViolation[] = [
@@ -84,6 +92,8 @@ const allWorkKnownViolations: KnownAxeViolation[] = [
     id: 'select-name',
     description: 'Ensure select element has an accessible name',
     maxNodes: 1,
+    reason: 'Existing unnamed All work filter select in the product.',
+    reviewBy: KNOWN_FINDING_REVIEW_BY,
   },
 ];
 
@@ -170,9 +180,18 @@ const restrictedAccessSearchResultsHandler = createGlobalSearchResultsRouteHandl
   noResultsResponse: buildGlobalSearchNoResultsMock(),
 });
 
-async function expectMainContent(page: Page): Promise<void> {
+/**
+ * A visible main region alone can be a spinner, skeleton or wrong route. The intended route and a rendered
+ * heading inside main show the page state is usable before it is scanned.
+ */
+async function expectMainContent(page: Page, url: RegExp): Promise<void> {
+  await expect(page).toHaveURL(url);
   await expect(mainContent(page)).toBeVisible();
+  await expect(mainContent(page).getByRole('heading').first()).toBeVisible();
 }
+
+const escapeRegExp = (value: string): string => value.replaceAll(/[.*+?^$()|[\]\\{}]/g, String.raw`\$&`);
+const routeUrl = (path: string): RegExp => new RegExp(escapeRegExp(path) + String.raw`(?:[?#].*)?$`);
 
 async function setupStaffAccessibilitySession(page: Page): Promise<void> {
   await setupAccessibilityMockSession(page, { userDetails: staffUser });
@@ -216,7 +235,7 @@ export const accessibilityPageStates: AccessibilityPageState[] = [
         unique_cases: 4,
       });
       await taskListPage.gotoAllWorkCases();
-      await expectMainContent(page);
+      await expectMainContent(page, routeUrl('/work/all-work/cases'));
     },
   },
   {
@@ -228,7 +247,7 @@ export const accessibilityPageStates: AccessibilityPageState[] = [
         buildMyCaseMock({ id: 'a11y-my-case-2', case_id: '1800000000001002', case_name: 'A11y my case 2' }),
       ]);
       await taskListPage.gotoMyCases();
-      await expectMainContent(page);
+      await expectMainContent(page, routeUrl('/work/my-work/my-cases'));
     },
   },
   {
@@ -244,7 +263,7 @@ export const accessibilityPageStates: AccessibilityPageState[] = [
         }))
       );
       await taskListPage.gotoMyAccess();
-      await expectMainContent(page);
+      await expectMainContent(page, routeUrl('/work/my-work/my-access'));
     },
   },
   {
@@ -281,6 +300,8 @@ export const accessibilityPageStates: AccessibilityPageState[] = [
         id: 'aria-valid-attr-value',
         description: 'Ensure all ARIA attributes have valid values',
         maxNodes: 1,
+        reason: 'Existing invalid ARIA attribute value in the case search filter in the product.',
+        reviewBy: KNOWN_FINDING_REVIEW_BY,
       },
     ],
     setup: async ({ page, caseListPage }) => {
@@ -365,6 +386,7 @@ export const accessibilityPageStates: AccessibilityPageState[] = [
   {
     title: 'case share validation state',
     feature: 'case sharing',
+    checks: ({ page }) => errorFlowChecks(page, { submit: page.locator('#share-case-nav button').first() }),
     setup: async ({ page }) => {
       await setupStaffAccessibilitySession(page);
       await setupCaseShareMockRoutes(page);
@@ -377,6 +399,11 @@ export const accessibilityPageStates: AccessibilityPageState[] = [
     title: 'specific access request validation state',
     feature: 'access requests',
     axeKnownViolations: [knownFormLabelViolation],
+    checks: ({ page, accessRequestPage }) =>
+      errorFlowChecks(page, {
+        submit: accessRequestPage.submitButton,
+        correct: () => accessRequestPage.specificAccessReasonInput.fill('Urgent linked hearing preparation required.'),
+      }),
     setup: async ({ page, accessRequestPage }) => {
       await setupStaffAccessibilitySession(page);
       await setupSpecificAccessRequestMockRoutes(page);
@@ -404,6 +431,7 @@ export const accessibilityPageStates: AccessibilityPageState[] = [
   {
     title: 'challenged access request validation state',
     feature: 'access requests',
+    checks: ({ page, accessRequestPage }) => errorFlowChecks(page, { submit: accessRequestPage.submitButton }),
     setup: async ({ page, accessRequestPage }) => {
       await setupStaffAccessibilitySession(page);
       await setupChallengedAccessMockRoutes(page);
@@ -415,6 +443,7 @@ export const accessibilityPageStates: AccessibilityPageState[] = [
   {
     title: 'challenged access linked-case validation state',
     feature: 'access requests',
+    checks: ({ page, accessRequestPage }) => errorFlowChecks(page, { submit: accessRequestPage.submitButton }),
     setup: async ({ page, accessRequestPage }) => {
       await setupStaffAccessibilitySession(page);
       await setupChallengedAccessMockRoutes(page);
@@ -428,6 +457,7 @@ export const accessibilityPageStates: AccessibilityPageState[] = [
     title: 'review specific access validation state',
     feature: 'access requests',
     axeKnownViolations: [knownFormLabelViolation],
+    checks: ({ page, accessRequestPage }) => errorFlowChecks(page, { submit: accessRequestPage.continueButton }),
     setup: async ({ page, accessRequestPage }) => {
       await setupStaffAccessibilitySession(page);
       await setupReviewSpecificAccessMockRoutes(page);
@@ -443,8 +473,7 @@ export const accessibilityPageStates: AccessibilityPageState[] = [
       await setupStaffAccessibilitySession(page);
       await setupReviewSpecificAccessMockRoutes(page, { taskStatus: 500, taskBody: { message: 'task load failed' } });
       await accessRequestPage.gotoReviewSpecificRequestServiceDown(ACCESS_REQUEST_REVIEW_PATH);
-      await expect(page).toHaveURL(/\/service-down$/);
-      await expectMainContent(page);
+      await expectMainContent(page, /\/service-down$/);
     },
   },
   {
@@ -594,7 +623,7 @@ export const accessibilityPageStates: AccessibilityPageState[] = [
       await setupStaffAccessibilitySession(page);
       await setupRolesAndAccessMockRoutes(page, { caseId, jurisdiction: 'IA', isCaseAllocator: true });
       await page.goto(`/role-access/delete-exclusion?caseId=${caseId}&exclusionId=123`);
-      await expectMainContent(page);
+      await expectMainContent(page, /\/role-access\/delete-exclusion\?/);
     },
   },
   {
@@ -607,7 +636,7 @@ export const accessibilityPageStates: AccessibilityPageState[] = [
       await page.goto(
         `/role-access/allocate-role/allocate?caseId=${caseId}&roleCategory=JUDICIAL&assignmentId=cc311b32-5aea-4cd1-8b72-911fb47c8a2e&actorId=38eb0c5e-29c7-453e-b92d-f2029aaed6c3&userName=Judge%20Beech&typeOfRole=Lead%20judge`
       );
-      await expectMainContent(page);
+      await expectMainContent(page, /\/role-access\/allocate-role\/allocate\?/);
     },
   },
   ...staticAndErrorPages.map<AccessibilityPageState>((staticPage) => ({
@@ -616,7 +645,7 @@ export const accessibilityPageStates: AccessibilityPageState[] = [
     setup: async ({ page }) => {
       await setupStaffAccessibilitySession(page);
       await page.goto(staticPage.path);
-      await expectMainContent(page);
+      await expectMainContent(page, routeUrl(staticPage.path));
     },
   })),
 ];
@@ -639,7 +668,7 @@ export const lighthouseAccessibilityPageStates: AccessibilityPageState[] = [
     setup: async ({ page }) => {
       await setupManageTasksBaseRoutes(page, { taskListResponse: buildMyTaskListMock('a11y-staff-admin', 3) });
       await page.goto('/work/my-work/list');
-      await expectMainContent(page);
+      await expectMainContent(page, routeUrl('/work/my-work/list'));
       await expect(page.locator('table, exui-task-list').first()).toBeVisible();
     },
   },
@@ -651,7 +680,7 @@ export const lighthouseAccessibilityPageStates: AccessibilityPageState[] = [
       await setupCaseShareMockRoutes(page);
       await page.goto('/cases/case-share?init=true');
       await page.locator('#share-case-nav button').first().click();
-      await expectMainContent(page);
+      await expectMainContent(page, /\/cases\/case-share/);
       await expect(page.locator('.govuk-error-summary')).toBeVisible();
     },
   },

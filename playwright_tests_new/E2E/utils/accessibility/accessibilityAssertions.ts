@@ -1,241 +1,138 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
-export async function expectReachableMainContent(page: Page, path: string): Promise<void> {
-  await page.goto(path, { waitUntil: 'domcontentloaded' });
+export type AccessibilityBehaviourCheck = { name: string; run: () => Promise<void> };
 
-  expect(
-    page.url(),
-    `Expected accessibility assessment to reach "${path}". Current URL "${page.url()}" means this is a reachability/setup problem, not an axe issue.`
-  ).not.toMatch(/chrome-error:\/\/chromewebdata/i);
+const ERROR_SUMMARY_SELECTOR = '.govuk-error-summary';
 
-  const main = page.locator('main').first();
-  await expect(
-    main,
-    `Expected "${path}" to expose visible main content before running any accessibility assertions.`
-  ).toBeVisible({
-    timeout: 3000,
-  });
-}
-
-export async function expectHeaderLinksHaveTextAlternative(page: Page): Promise<void> {
-  const unnamedHeaderLinks = await page.locator('header a, .hmcts-header a, .hmcts-header__link').evaluateAll((links) =>
-    links
-      .filter((link) => {
-        const element = link as HTMLElement;
-        const style = window.getComputedStyle(element);
-        return style.visibility !== 'hidden' && style.display !== 'none' && element.getClientRects().length > 0;
-      })
-      .map((link, index) => {
-        const element = link as HTMLAnchorElement;
-        const imageText = Array.from(element.querySelectorAll('img'))
-          .map((image) => image.getAttribute('alt')?.trim() ?? '')
-          .filter(Boolean)
-          .join(' ');
-        return {
-          index,
-          href: element.getAttribute('href') ?? '',
-          html: element.outerHTML,
-          textAlternative: [
-            element.textContent?.trim() ?? '',
-            element.getAttribute('aria-label')?.trim() ?? '',
-            element.getAttribute('title')?.trim() ?? '',
-            imageText,
-          ]
-            .filter(Boolean)
-            .join(' '),
-        };
-      })
-      .filter((link) => link.textAlternative.length === 0)
-  );
-
-  expect(
-    unnamedHeaderLinks,
-    [
-      'Header links must expose visible text, aria-label, title, or image alt text.',
-      'When this fails, keyboard and screen-reader users cannot identify the destination.',
-      `Current URL: ${page.url()}`,
-      `Unnamed links: ${JSON.stringify(unnamedHeaderLinks, null, 2)}`,
-    ].join('\n')
-  ).toEqual([]);
-}
-
-export async function expectFirstErrorSummaryLinkTargetsInvalidControl(page: Page): Promise<void> {
-  const problems: string[] = [];
-  const errorSummary = page.locator('.govuk-error-summary').first();
-  await expect(
-    errorSummary,
-    'Expected a GOV.UK error summary after submitting an invalid form so users get a single error entry point.'
-  ).toBeVisible({ timeout: 3000 });
-
-  const title = await page.title();
-  if (!title.startsWith('Error:')) {
-    problems.push(`Document title should start with "Error:" after invalid form submission. Current title: "${title}".`);
+/**
+ * Behavioural checks for a page state that shows validation errors. They run after the engines have scanned
+ * the error state. `submit` re-sends the invalid form; `correct` (optional) fixes the input so the last check
+ * can confirm the errors clear on resubmission.
+ */
+export function errorFlowChecks(
+  page: Page,
+  options: { submit: Locator; correct?: () => Promise<void>; summarySelector?: string }
+): AccessibilityBehaviourCheck[] {
+  const summarySelector = options.summarySelector ?? ERROR_SUMMARY_SELECTOR;
+  const checks: AccessibilityBehaviourCheck[] = [
+    {
+      name: 'Submitting the invalid form moves focus to the error summary (3.3.1, GOV.UK error summary)',
+      run: () => expectSubmitMovesFocusToErrorSummary(page, options.submit, summarySelector),
+    },
+    {
+      name: 'The first error-summary link moves focus to its invalid field, which references the error text (2.4.3, 3.3.1)',
+      run: () => expectFirstErrorSummaryLinkTargetsInvalidControl(page, summarySelector),
+    },
+  ];
+  if (options.correct) {
+    const correct = options.correct;
+    checks.push({
+      name: 'Correcting the input and resubmitting clears the errors (3.3.3)',
+      run: async () => {
+        await correct();
+        await options.submit.click();
+        await expect(page.locator(summarySelector), 'The error summary should disappear once the input is valid.').toBeHidden();
+        await expect(page, 'The "Error:" title prefix should be removed once the input is valid.').not.toHaveTitle(/^Error:/);
+      },
+    });
   }
+  return checks;
+}
+
+export async function expectSubmitMovesFocusToErrorSummary(
+  page: Page,
+  submit: Locator,
+  summarySelector = ERROR_SUMMARY_SELECTOR
+): Promise<void> {
+  await submit.click();
+  const summary = page.locator(summarySelector).first();
+  await expect(summary, 'Submitting the invalid form should show an error summary.').toBeVisible();
+  await expect
+    .poll(() => summary.evaluate((element) => element === document.activeElement || element.contains(document.activeElement)), {
+      message: 'Focus should move to the error summary so screen-reader users hear the errors straight away.',
+    })
+    .toBe(true);
+}
+
+export async function expectFirstErrorSummaryLinkTargetsInvalidControl(
+  page: Page,
+  summarySelector = ERROR_SUMMARY_SELECTOR
+): Promise<void> {
+  const errorSummary = page.locator(summarySelector).first();
+  await expect(errorSummary, 'Expected an error summary for the invalid form.').toBeVisible();
 
   const firstErrorLink = errorSummary.locator('a').first();
-  const hasVisibleTargetLink = (await firstErrorLink.count()) > 0 && (await firstErrorLink.isVisible());
-  if (!hasVisibleTargetLink) {
-    const summaryHtml = await errorSummary.evaluate((element) => element.outerHTML);
-    problems.push(
-      [
-        'Error summary should include a visible link targeting the invalid control or field group.',
-        `Error summary HTML: ${summaryHtml}`,
-      ].join(' ')
-    );
-    expect(
-      problems,
-      [
-        'GOV.UK invalid-form accessibility contract failed.',
-        'These checks are user-impacting accessibility assertions, not page readiness checks.',
-        `Current URL: ${page.url()}`,
-        ...problems.map((problem) => `- ${problem}`),
-      ].join('\n')
-    ).toEqual([]);
-    return;
-  }
+  await expect(firstErrorLink, 'The error summary should include a link to the invalid field.').toBeVisible();
 
+  // GOV.UK links use a fragment href; CCD event forms use script-driven links without one. Either way the
+  // contract is the same: Enter on the link puts focus on the invalid field, which describes its error.
   const href = await firstErrorLink.getAttribute('href');
-  const targetLink = resolveSamePageFragmentTarget(href, page.url());
-  if (!targetLink.targetId) {
-    problems.push(targetLink.error);
-    expect(
-      problems,
-      [
-        'GOV.UK invalid-form accessibility contract failed.',
-        `Current URL: ${page.url()}`,
-        ...problems.map((problem) => `- ${problem}`),
-      ].join('\n')
-    ).toEqual([]);
-    return;
+  // `href="#"` is a script-driven link too: it names no target, so only the focus behaviour is judged.
+  const fragmentTarget = href && href.trim() !== '#' ? resolveSamePageFragmentTarget(href, page.url()) : undefined;
+  if (fragmentTarget) {
+    expect(fragmentTarget.error, 'Error summary link target is not a field on this page').toBe('');
+    await expect(
+      page.locator(`#${cssEscape(fragmentTarget.targetId)}`).first(),
+      `Expected error summary target "${fragmentTarget.href}" to exist on the page.`
+    ).toBeVisible();
   }
 
-  const targetId = targetLink.targetId;
-  const target = page.locator(`#${cssEscape(targetId)}`).first();
-  await expect(target, `Expected error summary target "${targetLink.href}" to exist on the page.`).toBeVisible();
-
-  await firstErrorLink.click();
-  const focusState = await getFocusState(page, targetId);
-  if (!focusState.activeIsTarget && !focusState.targetContainsFocus) {
+  await firstErrorLink.focus();
+  await page.keyboard.press('Enter');
+  const focusState = await getFocusState(page, summarySelector, fragmentTarget?.targetId);
+  const problems: string[] = [];
+  if (!focusState.focusLeftSummary || !focusState.focusOnFormField) {
     problems.push(
-      [
-        `Clicking the first error-summary link should move focus to target "#${targetId}" or a control inside it.`,
-        `Focus state: ${JSON.stringify(focusState)}`,
-      ].join(' ')
+      `Activating the first error-summary link with Enter should move focus to the invalid field. Focus state: ${JSON.stringify(focusState)}`
     );
   }
-
-  const descriptionState = await getTargetDescriptionState(target);
-  if (!descriptionState.hasVisibleErrorDescription) {
+  if (fragmentTarget && !focusState.focusOnTarget) {
     problems.push(
-      [
-        `Invalid control "#${targetId}" should reference a visible error message via aria-describedby.`,
-        `Description state: ${JSON.stringify(descriptionState)}`,
-      ].join(' ')
+      `Focus should land on "#${fragmentTarget.targetId}" or a control inside it. Focus state: ${JSON.stringify(focusState)}`
     );
   }
+  if (focusState.focusOnFormField) {
+    const descriptionState = await getTargetDescriptionState(page.locator(':focus'));
+    if (!descriptionState.hasVisibleErrorDescription) {
+      problems.push(
+        `The focused invalid field should reference its visible error message via aria-describedby. Description state: ${JSON.stringify(descriptionState)}`
+      );
+    }
+  }
 
-  expect(
-    problems,
-    [
-      'GOV.UK invalid-form accessibility contract failed.',
-      'These checks are user-impacting accessibility assertions, not page readiness checks.',
-      `Current URL: ${page.url()}`,
-      ...problems.map((problem) => `- ${problem}`),
-    ].join('\n')
-  ).toEqual([]);
-}
-
-export async function expectFilterControlsHaveAccessibleNames(filterPanel: Locator): Promise<void> {
-  const unnamedControls = await filterPanel.locator('input, select, textarea, button').evaluateAll((controls) =>
-    controls
-      .filter((control) => {
-        const element = control as HTMLElement;
-        const style = window.getComputedStyle(element);
-        return style.visibility !== 'hidden' && style.display !== 'none' && element.getClientRects().length > 0;
-      })
-      .map((control, index) => {
-        const element = control as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement | HTMLButtonElement;
-        const id = element.id;
-        const labels = id
-          ? Array.from(document.querySelectorAll(`label[for="${id.replace(/"/g, '\\"')}"]`))
-              .map((label) => label.textContent?.trim() ?? '')
-              .filter(Boolean)
-          : [];
-        return {
-          index,
-          id,
-          name: element.getAttribute('name') ?? '',
-          type: element.getAttribute('type') ?? element.tagName.toLowerCase(),
-          html: element.outerHTML,
-          textAlternative: [
-            element.textContent?.trim() ?? '',
-            element.getAttribute('aria-label')?.trim() ?? '',
-            element.getAttribute('aria-labelledby')?.trim() ?? '',
-            element.getAttribute('title')?.trim() ?? '',
-            element.getAttribute('placeholder')?.trim() ?? '',
-            ...labels,
-          ]
-            .filter(Boolean)
-            .join(' '),
-        };
-      })
-      .filter((control) => control.textAlternative.length === 0)
-  );
-
-  expect(
-    unnamedControls,
-    [
-      'Filter controls must have accessible names via label, aria-label, aria-labelledby, title, placeholder, or visible button text.',
-      'Unnamed filters make task/case lists unusable for screen-reader users.',
-      `Unnamed controls: ${JSON.stringify(unnamedControls, null, 2)}`,
-    ].join('\n')
-  ).toEqual([]);
-}
-
-export async function expectTableHeadersAreNamed(table: Locator): Promise<void> {
-  const unnamedHeaders = await table.locator('th').evaluateAll((headers) =>
-    headers
-      .map((header, index) => ({
-        index,
-        html: (header as HTMLElement).outerHTML,
-        text: (header.textContent ?? '').trim(),
-        ariaLabel: (header as HTMLElement).getAttribute('aria-label')?.trim() ?? '',
-      }))
-      .filter((header) => !header.text && !header.ariaLabel)
-  );
-
-  expect(
-    unnamedHeaders,
-    [
-      'Data tables must expose named column headers so users understand each cell value.',
-      `Unnamed headers: ${JSON.stringify(unnamedHeaders, null, 2)}`,
-    ].join('\n')
-  ).toEqual([]);
+  expect(problems, ['Invalid-form contract failed.', `Current URL: ${page.url()}`, ...problems].join('\n')).toEqual([]);
 }
 
 async function getFocusState(
   page: Page,
-  targetId: string
+  summarySelector: string,
+  targetId?: string
 ): Promise<{
-  targetId: string;
   activeId: string;
   activeTag: string;
-  activeHtml: string;
-  targetContainsFocus: boolean;
-  activeIsTarget: boolean;
+  focusLeftSummary: boolean;
+  focusOnFormField: boolean;
+  focusOnTarget: boolean;
 }> {
-  return page.evaluate((id) => {
-    const targetElement = document.getElementById(id);
-    const activeElement = document.activeElement;
-    return {
-      targetId: id,
-      activeId: activeElement?.id ?? '',
-      activeTag: activeElement?.tagName ?? '',
-      activeHtml: activeElement instanceof HTMLElement ? activeElement.outerHTML : '',
-      targetContainsFocus: Boolean(targetElement && activeElement && targetElement.contains(activeElement)),
-      activeIsTarget: Boolean(targetElement && activeElement === targetElement),
-    };
-  }, targetId);
+  return page.evaluate(
+    ({ selector, id }) => {
+      const activeElement = document.activeElement;
+      const summary = document.querySelector(selector);
+      const targetElement = id ? document.getElementById(id) : null;
+      return {
+        activeId: activeElement?.id ?? '',
+        activeTag: activeElement?.tagName ?? '',
+        focusLeftSummary: Boolean(activeElement && summary && !summary.contains(activeElement)),
+        focusOnFormField: Boolean(
+          activeElement?.matches(
+            'input, select, textarea, fieldset, [contenteditable="true"], [role="textbox"], [role="radiogroup"], [role="group"]'
+          )
+        ),
+        focusOnTarget: Boolean(targetElement && activeElement && targetElement.contains(activeElement)),
+      };
+    },
+    { selector: summarySelector, id: targetId }
+  );
 }
 
 async function getTargetDescriptionState(target: Locator): Promise<{
@@ -244,7 +141,11 @@ async function getTargetDescriptionState(target: Locator): Promise<{
   hasVisibleErrorDescription: boolean;
 }> {
   return target.evaluate((element) => {
-    const describedBy = (element.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean);
+    // The link may target a fieldset or wrapper; the description can sit on it or on a control inside it.
+    const candidates = [element, ...Array.from(element.querySelectorAll('input, select, textarea, fieldset'))];
+    const describedBy = Array.from(
+      new Set(candidates.flatMap((candidate) => (candidate.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean)))
+    );
     const visibleDescriptions = describedBy
       .map((id) => document.getElementById(id))
       .filter((description): description is HTMLElement => Boolean(description))
@@ -272,7 +173,7 @@ function cssEscape(value: string): string {
   return value.replaceAll(/([ !"#$%&'()*+,./:;<=>?@[\\\]^`{|}~])/g, String.raw`\$1`);
 }
 
-function resolveSamePageFragmentTarget(
+export function resolveSamePageFragmentTarget(
   href: string | null,
   currentUrl: string
 ): { href: string; targetId: string; error: string } {

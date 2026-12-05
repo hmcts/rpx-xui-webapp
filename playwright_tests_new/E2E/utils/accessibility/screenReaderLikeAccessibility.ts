@@ -34,6 +34,9 @@ export type ScreenReaderLikeEvidence = {
 
 type EvidenceMetadata = {
   context?: AccessibilityContext;
+  /** Document title and URL of the scanned state; summary entries use them for the duplicate-title report. */
+  pageTitle?: string;
+  url?: string;
   engine: AccessibilityEngine | 'summary';
   feature: string;
   pageState: string;
@@ -506,6 +509,8 @@ export async function attachAccessibilityPageSummaryEvidence(
       feature: summary.feature,
       pageState: summary.pageState,
       context: summary.context,
+      pageTitle: snapshot.title,
+      url: summary.url,
       status: summary.outcomes.some((outcome) => outcome.status === 'error')
         ? 'error'
         : unexpectedCount > 0 || failedChecks.length > 0
@@ -1003,6 +1008,8 @@ async function writePublishedEvidence(
       summary: evidence.metadata.summary,
       rules: evidence.rules,
       targets: evidence.targets,
+      ...(evidence.metadata.pageTitle !== undefined ? { pageTitle: evidence.metadata.pageTitle } : {}),
+      ...(evidence.metadata.url ? { url: evidence.metadata.url } : {}),
     },
     html: evidence.html,
     json: evidence.json,

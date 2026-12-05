@@ -21,9 +21,27 @@ import {
   attachScreenReaderLikeAccessibilityEvidence,
   collectScreenReaderLikeAccessibilityViolations,
 } from './screenReaderLikeAccessibility';
+import { attachInteractionEvidence } from './interactionEvidence';
+import { collectKeyboardAccessibilityFindings, KEYBOARD_COVERAGE_RULES } from './keyboardAccessibility';
+import { collectReflowAccessibilityFindings } from './reflowAccessibility';
 import { attachWaveLikeAccessibilityEvidence, collectWaveLikeAccessibilityViolations } from './waveLikeAccessibility';
 
-export type AccessibilityEngine = 'axe' | 'wave-like' | 'screen-reader' | 'lighthouse';
+export type AccessibilityEngine = 'axe' | 'wave-like' | 'screen-reader' | 'lighthouse' | 'keyboard' | 'reflow';
+
+/** The static engines plus the interaction engines; used by suites whose page states stay put while scanned. */
+export const INTERACTIVE_ACCESSIBILITY_ENGINES: AccessibilityEngine[] = [
+  'axe',
+  'wave-like',
+  'screen-reader',
+  'reflow',
+  'keyboard',
+];
+
+/**
+ * Static engines read the page as it was reached. Reflow resizes the viewport and keyboard moves focus and may
+ * follow the skip link, so they run after every static engine whatever order a suite lists them in.
+ */
+const ENGINE_RUN_ORDER: AccessibilityEngine[] = ['axe', 'wave-like', 'screen-reader', 'lighthouse', 'reflow', 'keyboard'];
 
 export type AccessibilityCheckOutcome = { name: string; status: 'passed' | 'failed'; message?: string };
 
@@ -64,6 +82,10 @@ const engineAliases: Record<string, AccessibilityEngine> = {
   jaws: 'screen-reader',
   nvda: 'screen-reader',
   lighthouse: 'lighthouse',
+  keyboard: 'keyboard',
+  kbd: 'keyboard',
+  reflow: 'reflow',
+  zoom: 'reflow',
 };
 
 export function resolveAccessibilityEngines(defaultEngines: AccessibilityEngine[]): AccessibilityEngine[] {
@@ -104,7 +126,9 @@ export function isAccessibilityStrictMode(): boolean {
 }
 
 export async function auditAccessibilityPage(page: Page, testInfo: TestInfo, options: AccessibilityAuditOptions): Promise<void> {
-  const engines = resolveAccessibilityEngines(options.defaultEngines);
+  const engines = resolveAccessibilityEngines(options.defaultEngines).sort(
+    (left, right) => ENGINE_RUN_ORDER.indexOf(left) - ENGINE_RUN_ORDER.indexOf(right)
+  );
   if (engines.length === 0) testInfo.skip(true, 'No accessibility engines selected for this scenario.');
   const strict = options.strict ?? isAccessibilityStrictMode();
   const outcomes: EngineOutcome[] = [];
@@ -118,6 +142,8 @@ export async function auditAccessibilityPage(page: Page, testInfo: TestInfo, opt
       if (!options.runLighthouse) throw new Error('Lighthouse was requested without an audit runner.');
       return runLighthouseEngine(options.runLighthouse);
     },
+    reflow: () => runReflowEngine(page, testInfo, options),
+    keyboard: () => runKeyboardEngine(page, testInfo, options),
   };
   for (const engine of engines) {
     try {
@@ -190,8 +216,17 @@ async function runAxeEngine(page: Page, testInfo: TestInfo, options: Accessibili
   return outcome;
 }
 
+/**
+ * Violations tagged only `best-practice` (the structural rules added to the run) are not WCAG failures on their
+ * own, and several overlap the WAVE-like structure rules, so they are counted for review rather than as issues.
+ */
+const isBestPracticeOnly = (violation: { tags?: string[] }): boolean =>
+  Boolean(violation.tags?.includes('best-practice')) && !violation.tags?.some((tag) => /^wcag/.test(tag));
+
 export function summarizeAxeOutcome(results: AxeResults, knownViolations: KnownAxeViolation[] = []): EngineOutcome {
-  const summary = summarizeAxeViolations(results.violations);
+  const bestPractice = results.violations.filter(isBestPracticeOnly);
+  const review = [...(results.incomplete ?? []), ...bestPractice];
+  const summary = summarizeAxeViolations(results.violations.filter((violation) => !isBestPracticeOnly(violation)));
   const unexpected = findUnexpectedAxeViolations(summary, knownViolations);
   const knownIssueCount = countKnownAxeIssues(summary, unexpected);
 
@@ -202,11 +237,11 @@ export function summarizeAxeOutcome(results: AxeResults, knownViolations: KnownA
         ? 'issues-found'
         : knownIssueCount > 0
           ? 'known-findings'
-          : (results.incomplete ?? []).length > 0
+          : review.length > 0
             ? 'needs-review'
             : 'passed',
-    reviewCount: (results.incomplete ?? []).reduce((count, result) => count + result.nodes.length, 0),
-    reviewRules: (results.incomplete ?? []).map((result) => result.id),
+    reviewCount: review.reduce((count, result) => count + result.nodes.length, 0),
+    reviewRules: review.map((result) => result.id),
     issueCount: summary.reduce((count, violation) => count + violation.nodeCount, 0),
     knownIssueCount,
     unexpectedIssueCount: unexpected.reduce((count, violation) => count + violation.nodeCount, 0),
@@ -222,12 +257,68 @@ async function runWaveLikeEngine(page: Page, testInfo: TestInfo, options: Access
     pageState: options.pageState,
   });
 
+  return summarizeWaveLikeOutcome(violations);
+}
+
+/** Alerts are heuristics for a person to judge, so they are counted for review and do not fail the engine. */
+export function summarizeWaveLikeOutcome(violations: Array<{ rule: string; level?: 'error' | 'alert' }>): EngineOutcome {
+  const errors = violations.filter((violation) => violation.level !== 'alert');
+  const alerts = violations.filter((violation) => violation.level === 'alert');
   return {
     engine: 'wave-like',
-    status: violations.length > 0 ? 'issues-found' : 'passed',
-    issueCount: violations.length,
-    unexpectedIssueCount: violations.length,
-    rules: Array.from(new Set(violations.map((violation) => violation.rule))),
+    status: errors.length > 0 ? 'issues-found' : alerts.length > 0 ? 'needs-review' : 'passed',
+    issueCount: errors.length,
+    unexpectedIssueCount: errors.length,
+    reviewCount: alerts.length,
+    reviewRules: Array.from(new Set(alerts.map((alert) => alert.rule))),
+    rules: Array.from(new Set(errors.map((violation) => violation.rule))),
+  };
+}
+
+async function runReflowEngine(page: Page, testInfo: TestInfo, options: AccessibilityAuditOptions): Promise<EngineOutcome> {
+  const evidence = await collectReflowAccessibilityFindings(page);
+  await attachInteractionEvidence(testInfo, {
+    engine: 'reflow',
+    attachmentPrefix: `${evidencePrefix(options)}-reflow`,
+    feature: options.feature,
+    pageState: options.pageState,
+    url: evidence.url,
+    findings: evidence.findings,
+    details: { originalViewport: evidence.originalViewport, measurements: evidence.measurements },
+  });
+  return findingsOutcome('reflow', evidence.findings);
+}
+
+async function runKeyboardEngine(page: Page, testInfo: TestInfo, options: AccessibilityAuditOptions): Promise<EngineOutcome> {
+  const evidence = await collectKeyboardAccessibilityFindings(page);
+  await attachInteractionEvidence(testInfo, {
+    engine: 'keyboard',
+    attachmentPrefix: `${evidencePrefix(options)}-keyboard`,
+    feature: options.feature,
+    pageState: options.pageState,
+    url: evidence.url,
+    findings: evidence.findings,
+    details: { completedCycle: evidence.completedCycle, tabStops: evidence.tabStops },
+  });
+  return findingsOutcome('keyboard', evidence.findings, KEYBOARD_COVERAGE_RULES);
+}
+
+/** `reviewRules` record a gap in what was checked, not a defect, so they are counted for review only. */
+export function findingsOutcome(
+  engine: AccessibilityEngine,
+  findings: Array<{ rule: string }>,
+  reviewRules: ReadonlySet<string> = new Set()
+): EngineOutcome {
+  const issues = findings.filter((finding) => !reviewRules.has(finding.rule));
+  const reviews = findings.filter((finding) => reviewRules.has(finding.rule));
+  return {
+    engine,
+    status: issues.length > 0 ? 'issues-found' : reviews.length > 0 ? 'needs-review' : 'passed',
+    issueCount: issues.length,
+    unexpectedIssueCount: issues.length,
+    reviewCount: reviews.length,
+    reviewRules: Array.from(new Set(reviews.map((finding) => finding.rule))),
+    rules: Array.from(new Set(issues.map((finding) => finding.rule))),
   };
 }
 

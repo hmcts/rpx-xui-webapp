@@ -1,10 +1,10 @@
 import type { Page, TestInfo } from '@playwright/test';
+import { collectPurposeAndOperationFindings, type WaveLikeFindingLevel } from './purposeAndOperationRules';
 import { collectTextSpacingClipping } from './textSpacingAccessibility';
 import { guidanceForRule } from './waveLikeGuidance';
 import { escapeAttribute, escapeHtml, publishAccessibilityEvidence } from './accessibilityEvidencePublisher';
 
 export const WAVE_LIKE_A11Y_TAG = '@wave-a11y';
-export const waveLikeA11ySpecPattern = '**/*.wave-a11y.spec.ts';
 
 const splitTags = (raw: string | undefined): string[] =>
   (raw ?? '')
@@ -16,8 +16,10 @@ export const includesWaveLikeA11y = (env: NodeJS.ProcessEnv): boolean =>
   env.PLAYWRIGHT_INCLUDE_WAVE_A11Y === 'true' ||
   [...splitTags(env.E2E_PW_INCLUDE_TAGS), ...splitTags(env.PLAYWRIGHT_TAGS)].includes(WAVE_LIKE_A11Y_TAG);
 
-type WaveLikeViolation = {
+export type WaveLikeViolation = {
   rule: string;
+  /** Missing means `error`. */
+  level?: WaveLikeFindingLevel;
   message: string;
   advice?: string;
   selector?: string;
@@ -260,7 +262,7 @@ export async function collectWaveLikeAccessibilityViolations(page: Page): Promis
 
     return violations;
   });
-  return [...violations, ...(await collectTextSpacingClipping(page))];
+  return [...violations, ...(await collectTextSpacingClipping(page)), ...(await collectPurposeAndOperationFindings(page))];
 }
 
 export async function attachWaveLikeAccessibilityEvidence(
@@ -417,7 +419,10 @@ function buildIssueSummaryHtml(
   const odhinReportHref = `../${escapeAttribute(odhinIndexFileName)}`;
   const rules = new Set(violations.map((violation) => violation.rule));
   const ruleRows = violations
-    .map((violation, index) => `<li><a href="#issue-${index + 1}">${index + 1}. ${escapeHtml(violation.rule)}</a></li>`)
+    .map(
+      (violation, index) =>
+        `<li><a href="#issue-${index + 1}">${index + 1}. ${escapeHtml(violation.rule)}${violation.level === 'alert' ? ' (review)' : ''}</a></li>`
+    )
     .join('');
   const orderRows = pageSnapshot.order
     .map(
@@ -444,7 +449,7 @@ function buildIssueSummaryHtml(
     .map(
       (violation, index) => `
         <section class="issue" id="issue-${index + 1}" tabindex="-1">
-          <h2>${index + 1}. ${escapeHtml(violation.rule)}</h2>
+          <h2>${index + 1}. ${escapeHtml(violation.rule)}${violation.level === 'alert' ? ' (review item, not a failure)' : ''}</h2>
           <p><strong>${escapeHtml(violation.message)}</strong></p>
           <p><strong>Selector:</strong> <code>${escapeHtml(violation.selector ?? 'page')}</code></p>
           ${buildDeveloperAdviceHtml(url, violation)}
@@ -735,15 +740,20 @@ async function writePublishedEvidence(
   attachmentPrefix: string,
   metadata?: PublishedEvidenceMetadata
 ): Promise<void> {
+  const errors = violations.filter((violation) => violation.level !== 'alert');
+  const alerts = violations.filter((violation) => violation.level === 'alert');
   await publishAccessibilityEvidence(testInfo, {
     attachmentPrefix,
     entry: {
       engine: 'wave-like',
       feature: metadata?.feature,
       pageState: metadata?.pageState,
-      violationCount: violations.length,
-      rules: violations.map((violation) => violation.rule),
-      targets: violations.map((violation) => violation.selector ?? url),
+      status: errors.length > 0 ? 'issues-found' : alerts.length > 0 ? 'needs-review' : 'passed',
+      violationCount: errors.length,
+      reviewCount: alerts.length,
+      reviewRules: Array.from(new Set(alerts.map((alert) => alert.rule))),
+      rules: errors.map((violation) => violation.rule),
+      targets: errors.map((violation) => violation.selector ?? url),
     },
     html: buildIssueSummaryHtml(url, violations, pageSnapshot, screenshot),
     json: { url, violationCount: violations.length, pageSnapshot, violations },

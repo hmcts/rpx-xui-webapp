@@ -214,3 +214,101 @@ export function resolveSamePageFragmentTarget(
 
   return { href, targetId, error: '' };
 }
+
+export type RouteChangeObservation = {
+  /** The navigation reloaded the document, so the browser reset focus and nothing app-specific is judged. */
+  fullReload: boolean;
+  titleBefore: string;
+  titleAfter: string;
+  /** Where focus is once the new view is ready. */
+  focus: 'main' | 'trigger' | 'body' | 'other';
+  focusDescription: string;
+};
+
+/**
+ * Behavioural checks for in-app (single-page) navigation. `navigate` performs the user action, such as clicking a
+ * menu link; `ready` proves the destination view is usable. Without a page load, screen reader users only learn
+ * the page changed if focus moves to the new content and the title updates.
+ */
+export function routeChangeChecks(
+  page: Page,
+  options: { navigate: () => Promise<void>; ready: () => Promise<void> }
+): AccessibilityBehaviourCheck[] {
+  let observation: Promise<RouteChangeObservation> | undefined;
+  const observe = () => (observation ??= observeRouteChange(page, options.navigate, options.ready));
+  return [
+    {
+      name: 'After in-app navigation, focus moves to the new page content (2.4.3, 4.1.3)',
+      run: async () => {
+        const result = await observe();
+        expect(
+          result.fullReload || result.focus === 'main',
+          `Focus after navigation is on ${result.focusDescription}. Move focus to the main heading or main content (tabindex="-1") when the route changes.`
+        ).toBe(true);
+      },
+    },
+    {
+      name: 'After in-app navigation, the page title describes the new page (2.4.2)',
+      run: async () => {
+        const result = await observe();
+        expect(result.titleAfter.trim(), 'The new page should have a title.').not.toBe('');
+        expect(result.titleAfter, `The title stayed "${result.titleBefore}" after navigating to a different page.`).not.toBe(
+          result.titleBefore
+        );
+      },
+    },
+  ];
+}
+
+export async function observeRouteChange(
+  page: Page,
+  navigate: () => Promise<void>,
+  ready: () => Promise<void>
+): Promise<RouteChangeObservation> {
+  const titleBefore = await page.evaluate(() => {
+    const marked = window as unknown as { __a11yRouteMarker?: boolean; __a11yRouteTrigger?: Element | null };
+    marked.__a11yRouteMarker = true;
+    marked.__a11yRouteTrigger = null;
+    document.addEventListener(
+      'click',
+      (event) => {
+        marked.__a11yRouteTrigger = event.target instanceof Element ? (event.target.closest('a, button') ?? event.target) : null;
+      },
+      { capture: true, once: true }
+    );
+    return document.title;
+  });
+  await navigate();
+  await ready();
+  return page.evaluate((before) => {
+    const marked = window as unknown as { __a11yRouteMarker?: boolean; __a11yRouteTrigger?: Element | null };
+    const fullReload = !marked.__a11yRouteMarker;
+    let active: Element | null = document.activeElement;
+    while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+    const main = document.querySelector('main, [role="main"]');
+    const describe = (element: Element | null): string => {
+      if (!element) return 'nothing';
+      const name = (element.getAttribute('aria-label') || element.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+      return `<${element.tagName.toLowerCase()}>${name ? ` "${name}"` : ''}`;
+    };
+    let focus: 'main' | 'trigger' | 'body' | 'other' = 'other';
+    if (!active || active === document.body || active === document.documentElement) focus = 'body';
+    else if (main && (main === active || main.contains(active))) focus = 'main';
+    else if (marked.__a11yRouteTrigger && (active === marked.__a11yRouteTrigger || marked.__a11yRouteTrigger.contains(active)))
+      focus = 'trigger';
+    delete marked.__a11yRouteMarker;
+    delete marked.__a11yRouteTrigger;
+    return {
+      fullReload,
+      titleBefore: before,
+      titleAfter: document.title,
+      focus,
+      focusDescription:
+        focus === 'body'
+          ? 'the document body (focus was dropped)'
+          : focus === 'trigger'
+            ? `the link or button that was activated, ${describe(active)}`
+            : describe(active),
+    };
+  }, titleBefore);
+}

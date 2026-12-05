@@ -112,6 +112,21 @@ export function guidanceForRule(rule: string): {
       'A title that does not reflect the main heading may not identify the page in tabs, history or screen-reader announcements.',
       'Set the route title from the page heading, keeping the service name as a suffix and the "Error:" prefix for validation states.',
     ],
+    'paste-blocked': [
+      'Paste heuristic — confirm the credential field accepts pasting',
+      'Users who rely on password managers or copy a one-time code cannot sign in without retyping it.',
+      'Paste into the field by keyboard and from a password manager; remove any paste or copy blocking script or onpaste attribute.',
+    ],
+    'dialog-focus-outside': [
+      'Modal dialog without focus — move focus into the dialog',
+      'Keyboard and screen reader users stay on the page behind the dialog and may not know it opened.',
+      'Open the dialog by keyboard; confirm focus moves into it, Tab stays inside it, and closing it returns focus to the control that opened it.',
+    ],
+    'status-message-not-announced': [
+      'Status-message heuristic — confirm the confirmation is announced',
+      'A confirmation that is not in a live region and does not receive focus is silent for screen reader users.',
+      'Complete the action with a screen reader running and confirm the message is read out; if not, give the banner role="status" (or role="alert") or move focus to it.',
+    ],
   };
   const [classification, impact, verify] = guidance[rule] ?? [
     'Automated finding — verify before changing code',
@@ -159,6 +174,10 @@ export function guidanceForRule(rule: string): {
     'link-ambiguous': 'Related: 2.4.4 (A) and 2.4.9 (AAA).',
     'drag-without-alternative': 'Related: 2.5.7 (AA, added in WCAG 2.2).',
     'title-h1-mismatch': 'Related: 2.4.2 (A). A mismatch alone does not establish a failure.',
+    'paste-blocked': 'Related: 3.3.8 (AA, added in WCAG 2.2) accessible authentication.',
+    'dialog-focus-outside': 'Related: 2.4.3 (A) focus order; ARIA Authoring Practices modal dialog pattern.',
+    'status-message-not-announced':
+      'Related: 4.1.3 (AA, added in WCAG 2.1). A banner shown on page load is not a status message.',
   };
   const criteria =
     criteriaByRule[rule] ?? 'No verified criterion mapping; consult the linked guidance and inspect the condition.';

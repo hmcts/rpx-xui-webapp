@@ -6,6 +6,7 @@ import {
   sanitiseFileName,
   formatAccessibilityContext,
   type AccessibilityContext,
+  type PublishedFinding,
 } from './accessibilityEvidencePublisher';
 import type { AccessibilityEngine, AccessibilityCheckOutcome } from './accessibilityAudit';
 
@@ -441,6 +442,9 @@ export async function attachScreenReaderLikeAccessibilityEvidence(
     violationCount: evidence.violations.length,
     rules: evidence.violations.map((violation) => violation.rule),
     targets: evidence.violations.map((violation) => violation.selector ?? evidence.url),
+    findings: evidence.violations.flatMap((violation) =>
+      violation.selector ? [{ rule: violation.rule, targets: [violation.selector] }] : []
+    ),
   });
 }
 
@@ -992,6 +996,7 @@ async function writePublishedEvidence(
     reviewRules?: string[];
     rules: string[];
     targets: string[];
+    findings?: PublishedFinding[];
   }
 ): Promise<void> {
   await publishAccessibilityEvidence(testInfo, {
@@ -1008,6 +1013,7 @@ async function writePublishedEvidence(
       summary: evidence.metadata.summary,
       rules: evidence.rules,
       targets: evidence.targets,
+      ...(evidence.findings ? { findings: evidence.findings } : {}),
       ...(evidence.metadata.pageTitle !== undefined ? { pageTitle: evidence.metadata.pageTitle } : {}),
       ...(evidence.metadata.url ? { url: evidence.metadata.url } : {}),
     },

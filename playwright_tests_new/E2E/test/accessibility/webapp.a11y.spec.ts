@@ -52,6 +52,7 @@ test.describe('webapp unified accessibility audit @accessibility @a11y @wave-a11
           bookingUiPage,
           globalSearchPage,
           searchCasePage,
+          findCasePage,
         },
         testInfo
       ) => {
@@ -66,6 +67,7 @@ test.describe('webapp unified accessibility audit @accessibility @a11y @wave-a11
           bookingUiPage,
           globalSearchPage,
           searchCasePage,
+          findCasePage,
         } as AccessibilityFixtures;
 
         const pageStateReached = await setupPageStateOrReport(pageState, accessibilityFixtures, testInfo);

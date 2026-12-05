@@ -8,6 +8,8 @@ const ENGINE_DESCRIPTIONS = {
     'Focus was moved with real Tab and Enter key presses. Each stop is checked for visible focus and whether other content covers it; the controls Tab never reached are listed, and the skip link is activated.',
   reflow:
     'The viewport was resized to 640 CSS px (200% zoom of a 1280 px screen) and 320 CSS px (400% zoom). Elements that make the page scroll sideways are listed; data tables, media and preformatted text are exempt.',
+  'visual-states':
+    'Focus was moved with Tab while forced colours (Windows High Contrast) were emulated, and the pointer was moved over links and buttons. Focus that disappears with forced colours and text contrast that drops while hovered are listed.',
 } as const;
 
 export async function attachInteractionEvidence(
@@ -19,9 +21,14 @@ export async function attachInteractionEvidence(
     pageState: string;
     url: string;
     findings: InteractionFinding[];
+    /** Rules that are review items rather than failures. */
+    reviewRules?: ReadonlySet<string>;
     details: unknown;
   }
 ): Promise<void> {
+  const reviewRules = options.reviewRules ?? new Set<string>();
+  const issues = options.findings.filter((finding) => !reviewRules.has(finding.rule));
+  const reviews = options.findings.filter((finding) => reviewRules.has(finding.rule));
   const json = { url: options.url, findingCount: options.findings.length, findings: options.findings, details: options.details };
   const html = buildInteractionEvidenceHtml(options.engine, options.url, options.findings, options.details);
 
@@ -36,10 +43,25 @@ export async function attachInteractionEvidence(
       engine: options.engine,
       feature: options.feature,
       pageState: options.pageState,
-      status: options.findings.length > 0 ? 'issues-found' : 'passed',
-      violationCount: options.findings.length,
-      rules: Array.from(new Set(options.findings.map((finding) => finding.rule))),
-      targets: options.findings.map((finding) => finding.selector ?? options.url),
+      status: issues.length > 0 ? 'issues-found' : reviews.length > 0 ? 'needs-review' : 'passed',
+      violationCount: issues.length,
+      reviewCount: reviews.length,
+      reviewRules: Array.from(new Set(reviews.map((finding) => finding.rule))),
+      rules: Array.from(new Set(issues.map((finding) => finding.rule))),
+      targets: issues.map((finding) => finding.selector ?? options.url),
+      findings: options.findings.flatMap((finding, index) =>
+        finding.selector
+          ? [
+              {
+                rule: finding.rule,
+                targets: [finding.selector],
+                summary: finding.message,
+                anchor: `finding-${index + 1}`,
+                ...(reviewRules.has(finding.rule) ? { review: true } : {}),
+              },
+            ]
+          : []
+      ),
       url: options.url,
     },
     html,
@@ -56,7 +78,7 @@ function buildInteractionEvidenceHtml(
   const cards = findings
     .map(
       (finding, index) => `
-        <section class="issue">
+        <section class="issue" id="finding-${index + 1}">
           <h2>${index + 1}. ${escapeHtml(finding.rule)}</h2>
           <p>${escapeHtml(finding.message)}</p>
           <p><strong>Selector:</strong> <code>${escapeHtml(finding.selector ?? 'page')}</code></p>

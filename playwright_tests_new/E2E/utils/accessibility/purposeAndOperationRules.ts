@@ -18,7 +18,8 @@ export type PurposeAndOperationFinding = {
 /**
  * Link purpose, form purpose, dragging and title rules that the base WAVE-like rules do not cover:
  * 2.4.4 / 3.2.5 link purpose and new-window warnings, 3.3.2 / 1.3.1 labels and hints, 1.3.5 input purpose,
- * 2.5.7 dragging alternatives and 2.4.2 title relevance.
+ * 2.5.7 dragging alternatives, 2.4.2 title relevance, 3.3.8 paste into credential fields, 2.4.3 focus inside an
+ * open modal dialog and 4.1.3 announcement of confirmation banners.
  */
 export async function collectPurposeAndOperationFindings(page: Page): Promise<PurposeAndOperationFinding[]> {
   return page.evaluate(() => {
@@ -273,6 +274,68 @@ export async function collectPurposeAndOperationFindings(page: Page): Promise<Pu
         `Review: the page title "${document.title.trim()}" does not include the main heading "${text(h1s[0])}".`,
         h1s[0]
       );
+    }
+
+    // 3.3.8: password and one-time-code fields must accept pasting from a password manager.
+    const credentialFields = Array.from(
+      document.querySelectorAll(
+        'input[type="password"], input[autocomplete~="one-time-code"], input[autocomplete~="current-password"], input[autocomplete~="new-password"]'
+      )
+    ).filter(visible);
+    for (const field of credentialFields) {
+      const paste = new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: new DataTransfer() });
+      // Some fields cancel paste only to insert cleaned text themselves, so this is a review item.
+      if (!field.dispatchEvent(paste)) {
+        add(
+          'paste-blocked',
+          'alert',
+          'Review: the field cancels the paste event, so a password manager or copied one-time code may not work. Paste into it to confirm.',
+          field,
+          labelledName(field)
+        );
+      }
+    }
+
+    let active: Element | null = document.activeElement;
+    while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+    const modalDialogs = Array.from(
+      document.querySelectorAll('dialog[open], [role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"]')
+    )
+      .filter(visible)
+      .filter(
+        (dialog) =>
+          !(dialog instanceof HTMLDialogElement) || dialog.matches(':modal') || dialog.getAttribute('aria-modal') === 'true'
+      );
+    for (const dialog of modalDialogs) {
+      if (!active || !dialog.contains(active)) {
+        add(
+          'dialog-focus-outside',
+          'error',
+          'A modal dialog is open but keyboard focus is outside it, so keyboard and screen reader users stay on the page behind.',
+          dialog,
+          labelledName(dialog)
+        );
+      }
+    }
+
+    // 4.1.3: a confirmation shown after an action must be announced without moving focus, or receive focus.
+    const statusMessages = Array.from(
+      document.querySelectorAll('.hmcts-banner--success, .govuk-notification-banner--success, [class*="alert--success"]')
+    ).filter(visible);
+    for (const message of statusMessages) {
+      const announced = Boolean(
+        message.closest('[role="alert"], [role="status"], [role="log"], [aria-live="polite"], [aria-live="assertive"]') ||
+        message.querySelector('[role="alert"], [role="status"], [role="log"], [aria-live="polite"], [aria-live="assertive"]') ||
+        (active && message.contains(active))
+      );
+      if (!announced) {
+        add(
+          'status-message-not-announced',
+          'alert',
+          'Review: this confirmation is not in a live region and does not receive focus, so screen reader users may not hear it.',
+          message
+        );
+      }
     }
 
     return findings;

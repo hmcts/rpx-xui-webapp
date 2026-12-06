@@ -7,7 +7,7 @@ const ENGINE_DESCRIPTIONS = {
   keyboard:
     'Focus was moved with real Tab and Enter key presses. Each stop is checked for visible focus and whether other content covers it; the controls Tab never reached are listed, and the skip link is activated.',
   reflow:
-    'The viewport was resized to 640 CSS px (200% zoom of a 1280 px screen) and 320 CSS px (400% zoom). Elements that make the page scroll sideways are listed; data tables, media and preformatted text are exempt.',
+    'The viewport was resized to 640 CSS px (200% zoom of a 1280 px screen) and 320 CSS px (400% zoom). At 640 px, text sizes and controls are compared with the default layout (1.4.4 resize text); a control shown only after one menu toggle is a review item. Elements that make the page scroll sideways are listed (partial 1.4.10 reflow coverage at 320 px); data tables, media and preformatted text are exempt.',
 } as const;
 
 export async function attachInteractionEvidence(
@@ -20,8 +20,13 @@ export async function attachInteractionEvidence(
     url: string;
     findings: InteractionFinding[];
     details: unknown;
+    /** Findings with these rules are review items: published as needs-review, not as issues. */
+    reviewRules?: ReadonlySet<string>;
   }
 ): Promise<void> {
+  const reviewRules = options.reviewRules ?? new Set<string>();
+  const issues = options.findings.filter((finding) => !reviewRules.has(finding.rule));
+  const reviews = options.findings.filter((finding) => reviewRules.has(finding.rule));
   const json = { url: options.url, findingCount: options.findings.length, findings: options.findings, details: options.details };
   const html = buildInteractionEvidenceHtml(options.engine, options.url, options.findings, options.details);
 
@@ -36,10 +41,12 @@ export async function attachInteractionEvidence(
       engine: options.engine,
       feature: options.feature,
       pageState: options.pageState,
-      status: options.findings.length > 0 ? 'issues-found' : 'passed',
-      violationCount: options.findings.length,
-      rules: Array.from(new Set(options.findings.map((finding) => finding.rule))),
-      targets: options.findings.map((finding) => finding.selector ?? options.url),
+      status: issues.length > 0 ? 'issues-found' : reviews.length > 0 ? 'needs-review' : 'passed',
+      violationCount: issues.length,
+      reviewCount: reviews.length,
+      reviewRules: Array.from(new Set(reviews.map((finding) => finding.rule))),
+      rules: Array.from(new Set(issues.map((finding) => finding.rule))),
+      targets: issues.map((finding) => finding.selector ?? options.url),
       url: options.url,
     },
     html,

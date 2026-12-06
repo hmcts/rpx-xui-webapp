@@ -444,6 +444,26 @@ export async function attachScreenReaderLikeAccessibilityEvidence(
   });
 }
 
+export type AccessibilityPageSummaryState = { snapshot: ScreenReaderLikeSnapshot; screenshot: Buffer };
+
+/**
+ * Captures the page snapshot and screenshot the page summary describes. The audit calls it before the behavioural
+ * checks, which can move focus, submit the form or navigate away.
+ */
+export async function captureAccessibilityPageSummaryState(
+  page: Page,
+  summary: { feature: string; pageState: string; outcomes: EngineOutcomeSummary[] }
+): Promise<AccessibilityPageSummaryState> {
+  const snapshot = await collectOptionalPageSnapshot(page, summary);
+  const pageLevelFindings = summary.outcomes
+    .filter((outcome) => (outcome.unexpectedIssueCount ?? outcome.issueCount) > 0)
+    .map(
+      (outcome) =>
+        `${outcome.engine}: ${outcome.unexpectedIssueCount ?? outcome.issueCount} unexpected (${outcome.rules.join(', ')})`
+    );
+  return { snapshot, screenshot: await captureOptionalScreenshot(page, pageLevelFindings) };
+}
+
 export async function attachAccessibilityPageSummaryEvidence(
   page: Page,
   testInfo: TestInfo | undefined,
@@ -455,33 +475,28 @@ export async function attachAccessibilityPageSummaryEvidence(
     outcomes: EngineOutcomeSummary[];
     context?: AccessibilityContext;
     checks?: AccessibilityCheckOutcome[];
-  }
+  },
+  capturedState?: AccessibilityPageSummaryState
 ): Promise<void> {
   if (!testInfo) {
     return;
   }
 
-  const snapshot = await collectOptionalPageSnapshot(page, summary);
-  const failedChecks = (summary.checks ?? []).filter((check) => check.status === 'failed');
-  const reviewCount = summary.outcomes.reduce((count, outcome) => count + (outcome.reviewCount ?? 0), 0);
-  const reviewRules = summary.outcomes.flatMap((outcome) => outcome.reviewRules ?? []);
-  const knownCount = summary.outcomes.reduce((count, outcome) => count + (outcome.knownIssueCount ?? 0), 0);
+  const { snapshot, screenshot } = capturedState ?? (await captureAccessibilityPageSummaryState(page, summary));
+  const checks = summary.checks ?? [];
+  const failedChecks = checks.filter((check) => check.status === 'failed');
+  const knownChecks = checks.filter((check) => check.status === 'known');
+  const reviewChecks = checks.filter((check) => check.status === 'needs-review');
+  const reviewCount = summary.outcomes.reduce((count, outcome) => count + (outcome.reviewCount ?? 0), reviewChecks.length);
+  const reviewRules = [
+    ...summary.outcomes.flatMap((outcome) => outcome.reviewRules ?? []),
+    ...reviewChecks.map((check) => `behavior:${check.name}`),
+  ];
+  const knownCount = summary.outcomes.reduce((count, outcome) => count + (outcome.knownIssueCount ?? 0), knownChecks.length);
   const unexpectedCount = summary.outcomes.reduce(
     (count, outcome) => count + (outcome.unexpectedIssueCount ?? outcome.issueCount),
     failedChecks.length
   );
-  const screenshot =
-    unexpectedCount > 0
-      ? await captureOptionalScreenshot(
-          page,
-          summary.outcomes
-            .filter((outcome) => (outcome.unexpectedIssueCount ?? outcome.issueCount) > 0)
-            .map(
-              (outcome) =>
-                `${outcome.engine}: ${outcome.unexpectedIssueCount ?? outcome.issueCount} unexpected (${outcome.rules.join(', ')})`
-            )
-        )
-      : await captureOptionalScreenshot(page);
   const summaryEvidence = {
     ...summary,
     snapshot,
@@ -734,9 +749,9 @@ function buildPageSummaryHtml(
     body: `
       <section class="summary-card">
         <p>${escapeHtml(formatAccessibilityContext(summary.context))}</p>
-        <p>Page summary snapshot captured after behavioral checks; engine evidence records the scanned state.</p>
+        <p>Page summary snapshot captured before behavioral checks, so it shows the audited state.</p>
         <h2>Behavioral checks</h2>
-        <ul>${(summary.checks ?? []).map((check) => `<li>${escapeHtml(check.name)}: ${escapeHtml(check.status)} ${escapeHtml(check.message ?? '')}</li>`).join('') || '<li>No behavioral checks requested.</li>'}</ul>
+        <ul>${(summary.checks ?? []).map((check) => `<li><strong>${escapeHtml(check.status)}</strong>: ${escapeHtml(check.name)} ${escapeHtml(check.message ?? '')}</li>`).join('') || '<li>No behavioral checks requested.</li>'}</ul>
         <h2>Engine summary</h2>
         <p><strong>URL:</strong> <code>${escapeHtml(summary.url)}</code></p>
         <p><strong>Strict mode:</strong> ${summary.strict ? 'on' : 'off'}</p>

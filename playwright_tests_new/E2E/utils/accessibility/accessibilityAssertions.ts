@@ -1,6 +1,15 @@
 import { expect, type Locator, type Page } from '@playwright/test';
+import {
+  AccessibilityCheckProblemsError,
+  expectPrecondition,
+  type AccessibilityBehaviourCheck,
+  type AccessibilityCheckProblem,
+} from './accessibilityChecks';
 
-export type AccessibilityBehaviourCheck = { name: string; run: () => Promise<void> };
+export type { AccessibilityBehaviourCheck } from './accessibilityChecks';
+
+/** `timeout` overrides the configured expect timeout for the waiting assertions; leave it unset in journeys. */
+type AssertionOptions = { timeout?: number };
 
 const ERROR_SUMMARY_SELECTOR = '.govuk-error-summary';
 
@@ -11,17 +20,18 @@ const ERROR_SUMMARY_SELECTOR = '.govuk-error-summary';
  */
 export function errorFlowChecks(
   page: Page,
-  options: { submit: Locator; correct?: () => Promise<void>; summarySelector?: string }
+  options: { submit: Locator; correct?: () => Promise<void>; summarySelector?: string } & AssertionOptions
 ): AccessibilityBehaviourCheck[] {
   const summarySelector = options.summarySelector ?? ERROR_SUMMARY_SELECTOR;
+  const { timeout } = options;
   const checks: AccessibilityBehaviourCheck[] = [
     {
       name: 'Submitting the invalid form moves focus to the error summary (3.3.1, GOV.UK error summary)',
-      run: () => expectSubmitMovesFocusToErrorSummary(page, options.submit, summarySelector),
+      run: () => expectSubmitMovesFocusToErrorSummary(page, options.submit, summarySelector, { timeout }),
     },
     {
       name: 'The first error-summary link moves focus to its invalid field, which references the error text (2.4.3, 3.3.1)',
-      run: () => expectFirstErrorSummaryLinkTargetsInvalidControl(page, summarySelector),
+      run: () => expectFirstErrorSummaryLinkTargetsInvalidControl(page, summarySelector, { timeout }),
     },
   ];
   if (options.correct) {
@@ -31,8 +41,12 @@ export function errorFlowChecks(
       run: async () => {
         await correct();
         await options.submit.click();
-        await expect(page.locator(summarySelector), 'The error summary should disappear once the input is valid.').toBeHidden();
-        await expect(page, 'The "Error:" title prefix should be removed once the input is valid.').not.toHaveTitle(/^Error:/);
+        await expect(page.locator(summarySelector), 'The error summary should disappear once the input is valid.').toBeHidden({
+          timeout,
+        });
+        await expect(page, 'The "Error:" title prefix should be removed once the input is valid.').not.toHaveTitle(/^Error:/, {
+          timeout,
+        });
       },
     });
   }
@@ -42,27 +56,30 @@ export function errorFlowChecks(
 export async function expectSubmitMovesFocusToErrorSummary(
   page: Page,
   submit: Locator,
-  summarySelector = ERROR_SUMMARY_SELECTOR
+  summarySelector = ERROR_SUMMARY_SELECTOR,
+  { timeout }: AssertionOptions = {}
 ): Promise<void> {
   await submit.click();
   const summary = page.locator(summarySelector).first();
-  await expect(summary, 'Submitting the invalid form should show an error summary.').toBeVisible();
+  await expectPrecondition(expect(summary, 'Submitting the invalid form should show an error summary.').toBeVisible({ timeout }));
   await expect
     .poll(() => summary.evaluate((element) => element === document.activeElement || element.contains(document.activeElement)), {
       message: 'Focus should move to the error summary so screen-reader users hear the errors straight away.',
+      timeout,
     })
     .toBe(true);
 }
 
 export async function expectFirstErrorSummaryLinkTargetsInvalidControl(
   page: Page,
-  summarySelector = ERROR_SUMMARY_SELECTOR
+  summarySelector = ERROR_SUMMARY_SELECTOR,
+  { timeout }: AssertionOptions = {}
 ): Promise<void> {
   const errorSummary = page.locator(summarySelector).first();
-  await expect(errorSummary, 'Expected an error summary for the invalid form.').toBeVisible();
+  await expectPrecondition(expect(errorSummary, 'Expected an error summary for the invalid form.').toBeVisible({ timeout }));
 
   const firstErrorLink = errorSummary.locator('a').first();
-  await expect(firstErrorLink, 'The error summary should include a link to the invalid field.').toBeVisible();
+  await expect(firstErrorLink, 'The error summary should include a link to the invalid field.').toBeVisible({ timeout });
 
   // GOV.UK links use a fragment href; CCD event forms use script-driven links without one. Either way the
   // contract is the same: Enter on the link puts focus on the invalid field, which describes its error.
@@ -74,33 +91,40 @@ export async function expectFirstErrorSummaryLinkTargetsInvalidControl(
     await expect(
       page.locator(`#${cssEscape(fragmentTarget.targetId)}`).first(),
       `Expected error summary target "${fragmentTarget.href}" to exist on the page.`
-    ).toBeVisible();
+    ).toBeVisible({ timeout });
   }
 
   await firstErrorLink.focus();
   await page.keyboard.press('Enter');
   const focusState = await getFocusState(page, summarySelector, fragmentTarget?.targetId);
-  const problems: string[] = [];
+  const problems: AccessibilityCheckProblem[] = [];
   if (!focusState.focusLeftSummary || !focusState.focusOnFormField) {
-    problems.push(
-      `Activating the first error-summary link with Enter should move focus to the invalid field. Focus state: ${JSON.stringify(focusState)}`
-    );
+    problems.push({
+      message: `Activating the first error-summary link with Enter should move focus to the invalid field. Focus state: ${JSON.stringify(focusState)}`,
+    });
   }
   if (fragmentTarget && !focusState.focusOnTarget) {
-    problems.push(
-      `Focus should land on "#${fragmentTarget.targetId}" or a control inside it. Focus state: ${JSON.stringify(focusState)}`
-    );
+    problems.push({
+      message: `Focus should land on "#${fragmentTarget.targetId}" or a control inside it. Focus state: ${JSON.stringify(focusState)}`,
+    });
   }
   if (focusState.focusOnFormField) {
     const descriptionState = await getTargetDescriptionState(page.locator(':focus'));
     if (!descriptionState.hasVisibleErrorDescription) {
-      problems.push(
-        `The focused invalid field should reference its visible error message via aria-describedby. Description state: ${JSON.stringify(descriptionState)}`
-      );
+      problems.push({
+        rule: 'error-description-not-associated',
+        message: `The focused invalid field should reference its visible error message via aria-describedby. Description state: ${JSON.stringify(descriptionState)}`,
+        html: descriptionState.nearbyErrorHtml,
+      });
     }
   }
 
-  expect(problems, ['Invalid-form contract failed.', `Current URL: ${page.url()}`, ...problems].join('\n')).toEqual([]);
+  if (problems.length > 0) {
+    throw new AccessibilityCheckProblemsError(
+      ['Invalid-form contract failed.', `Current URL: ${page.url()}`].join('\n'),
+      problems
+    );
+  }
 }
 
 async function getFocusState(
@@ -139,25 +163,41 @@ async function getTargetDescriptionState(target: Locator): Promise<{
   describedBy: string[];
   visibleDescriptions: { id: string; className: string; text: string }[];
   hasVisibleErrorDescription: boolean;
+  nearbyErrorHtml?: string;
 }> {
   return target.evaluate((element) => {
-    // The link may target a fieldset or wrapper; the description can sit on it or on a control inside it.
-    const candidates = [element, ...Array.from(element.querySelectorAll('input, select, textarea, fieldset'))];
+    const isVisible = (candidate: Element): boolean => {
+      const style = window.getComputedStyle(candidate);
+      return style.visibility !== 'hidden' && style.display !== 'none' && candidate.getClientRects().length > 0;
+    };
+    // The link may target a fieldset or wrapper; the description can sit on it or on a control inside it. GOV.UK
+    // date inputs, radios and checkboxes describe the error on the enclosing fieldset or group, while focus lands
+    // on the first input inside it.
+    const candidates = [
+      element,
+      ...Array.from(element.querySelectorAll('input, select, textarea, fieldset')),
+      element.parentElement?.closest('fieldset'),
+      element.parentElement?.closest('[role="group"]'),
+    ].filter((candidate): candidate is Element => Boolean(candidate));
     const describedBy = Array.from(
       new Set(candidates.flatMap((candidate) => (candidate.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean)))
     );
     const visibleDescriptions = describedBy
       .map((id) => document.getElementById(id))
       .filter((description): description is HTMLElement => Boolean(description))
-      .filter((description) => {
-        const style = window.getComputedStyle(description);
-        return style.visibility !== 'hidden' && style.display !== 'none' && description.getClientRects().length > 0;
-      })
+      .filter(isVisible)
       .map((description) => ({
         id: description.id,
         className: description.className,
         text: description.textContent?.trim() ?? '',
       }));
+
+    // The visible error text beside the field, recorded so a known unassociated-error pattern can be recognised.
+    const nearbyError = Array.from(
+      (element.closest('.govuk-form-group, .form-group, fieldset') ?? element.parentElement ?? element).querySelectorAll(
+        '.govuk-error-message, .error-message'
+      )
+    ).find(isVisible);
 
     return {
       describedBy,
@@ -165,6 +205,7 @@ async function getTargetDescriptionState(target: Locator): Promise<{
       hasVisibleErrorDescription: visibleDescriptions.some(
         (description) => /error/i.test(description.id) || /error/i.test(String(description.className))
       ),
+      ...(nearbyError ? { nearbyErrorHtml: nearbyError.outerHTML.slice(0, 500) } : {}),
     };
   });
 }

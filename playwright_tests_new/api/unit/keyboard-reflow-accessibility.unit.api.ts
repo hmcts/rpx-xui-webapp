@@ -408,6 +408,51 @@ test.describe('640px viewport and 1.4.4 resize text', { tag: '@svc-internal' }, 
     expect(findingsOutcome('reflow', evidence.findings, REFLOW_REVIEW_RULES)).toMatchObject({ status: 'issues-found' });
   });
 
+  test('still reports a lost control when the only collapsed disclosures were already shown and do not hold it', async ({
+    page: browserPage,
+  }) => {
+    await browserPage.setContent(
+      page(
+        `<details><summary>Help with this page</summary><p>Some help.</p></details>
+         <button type="button" id="manage" aria-expanded="false" aria-controls="row-actions">Manage</button>
+         <ul id="row-actions" hidden><li><a href="/reassign">Reassign</a></li></ul>
+         <button type="button" id="apply-filter">Apply filter</button>`,
+        `${GOOD_FOCUS_STYLE} @media (max-width: 700px) { #apply-filter { display: none; } }`
+      )
+    );
+
+    const evidence = await collectReflowAccessibilityFindings(browserPage);
+
+    expect(evidence.findings).toEqual([
+      expect.objectContaining({ rule: 'resize-text-control-missing', selector: '#apply-filter' }),
+    ]);
+    expect(evidence.resizeText).toMatchObject({ collapsedDisclosures: 2, narrowOnlyDisclosures: 0 });
+    expect(findingsOutcome('reflow', evidence.findings, REFLOW_REVIEW_RULES)).toMatchObject({ status: 'issues-found' });
+  });
+
+  test('counts a lost control for review when an always-shown disclosure controls the region holding it', async ({
+    page: browserPage,
+  }) => {
+    await browserPage.setContent(
+      page(
+        `<button type="button" id="filters-toggle" aria-expanded="false" aria-controls="filters">Show filters</button>
+         <div id="filters"><button type="button" id="apply-filter">Apply filter</button></div>`,
+        `${GOOD_FOCUS_STYLE} @media (max-width: 700px) { #filters { display: none; } }`
+      )
+    );
+
+    const evidence = await collectReflowAccessibilityFindings(browserPage);
+
+    expect(evidence.findings).toEqual([
+      expect.objectContaining({
+        rule: 'resize-text-control-behind-toggle',
+        selector: '#apply-filter',
+        message: expect.stringContaining('("Show filters")'),
+      }),
+    ]);
+    expect(evidence.resizeText).toMatchObject({ collapsedDisclosures: 1, narrowOnlyDisclosures: 0 });
+  });
+
   test('counts a control hidden while a collapsed menu toggle is shown for review, without opening the menu', async ({
     page: browserPage,
   }) => {
@@ -444,7 +489,7 @@ test.describe('640px viewport and 1.4.4 resize text', { tag: '@svc-internal' }, 
       issueCount: 0,
       reviewRules: ['resize-text-control-behind-toggle'],
     });
-    expect(evidence.resizeText).toMatchObject({ collapsedDisclosures: 1 });
+    expect(evidence.resizeText).toMatchObject({ collapsedDisclosures: 1, narrowOnlyDisclosures: 1 });
     await expect(browserPage.locator('#menu-toggle')).toHaveAttribute('aria-expanded', 'false');
     await expect(browserPage.locator('#nav-list')).not.toHaveClass(/open/);
   });

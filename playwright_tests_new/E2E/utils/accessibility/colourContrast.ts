@@ -11,8 +11,18 @@ export type ColourHelpers = {
   snapshot: (element: Element) => IndicatorSnapshot;
   /** The background colour actually painted at the element (composited over its ancestors), as a comparable key. */
   paintedBackground: (element: Element) => string;
-  /** Resolves when the element's (and its descendants') running transitions and animations finish, at most 1s. */
+  /** False for a colour that paints nothing (alpha 0); an unreadable colour counts as painting. */
+  paints: (colour: string) => boolean;
+  /** The colours named in a computed value such as a box-shadow list. */
+  coloursIn: (value: string) => string[];
+  /**
+   * Resolves when the element's (and its descendants') finite running transitions and animations finish. Waits at
+   * most 1s per element and 3s in total for one installation (one traversal or scan), so many animated controls
+   * cannot time a test out; infinite animations (spinners) are not waited for.
+   */
   settle: (element: Element) => Promise<void>;
+  /** True once the total settle budget was spent, so later elements were judged without waiting. */
+  settleBudgetSpent: () => boolean;
 };
 
 type Rgba = [number, number, number, number];
@@ -27,7 +37,8 @@ export type IndicatorSnapshot = Array<{
   borderColour: string;
   background: string;
   colour: string;
-  decoration: string;
+  decorationLine: string;
+  decorationThickness: string;
 }>;
 
 declare global {
@@ -175,11 +186,22 @@ export async function installColourHelpers(page: Page): Promise<void> {
             borderColour: sides.map((side) => style.getPropertyValue(`border-${side}-color`)).join(' '),
             background: style.backgroundColor,
             colour: style.color,
-            decoration: `${style.textDecorationLine} ${style.textDecorationThickness}`,
+            decorationLine: style.textDecorationLine,
+            decorationThickness: style.textDecorationThickness,
           });
         }
       }
       return parts;
+    };
+
+    const decorationAdded = (before: IndicatorSnapshot[number], now: IndicatorSnapshot[number]): boolean => {
+      const lines = (line: string) => line.split(' ').filter((value) => value !== 'none');
+      const wasLines = lines(before.decorationLine);
+      const nowLines = lines(now.decorationLine);
+      if (nowLines.some((line) => !wasLines.includes(line))) return true;
+      const was = Number.parseFloat(before.decorationThickness);
+      const thickness = Number.parseFloat(now.decorationThickness);
+      return nowLines.length > 0 && Number.isFinite(was) && Number.isFinite(thickness) && thickness > was;
     };
 
     const indicatorContrast: ColourHelpers['indicatorContrast'] = (element, base) => {
@@ -224,7 +246,8 @@ export async function installColourHelpers(page: Page): Promise<void> {
           if (now && was) add(ratio(over(now, inside), over(was, inside)));
         }
         // A new underline or thicker one is drawn in the text colour, which the text contrast rule already covers.
-        if (part.decoration !== before.decoration) ratios.push(Number.POSITIVE_INFINITY);
+        // Removing one (GOV.UK link focus does) adds nothing that could indicate focus.
+        if (decorationAdded(before, part)) ratios.push(Number.POSITIVE_INFINITY);
       }
       return ratios.length > 0 ? Math.max(...ratios) : undefined;
     };
@@ -234,12 +257,41 @@ export async function installColourHelpers(page: Page): Promise<void> {
       return painted ? painted.map((channel) => Math.round(channel * 100) / 100).join(',') : 'unknown';
     };
 
-    const settle: ColourHelpers['settle'] = async (element) => {
-      const running = element.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => undefined));
-      if (running.length === 0) return;
-      await Promise.race([Promise.all(running), new Promise((resolve) => setTimeout(resolve, 1000))]);
+    const paints: ColourHelpers['paints'] = (value) => {
+      const colour = parse(value);
+      return !colour || colour[3] > 0;
     };
 
-    window.__a11yColour = { textContrast, indicatorContrast, snapshot, paintedBackground, settle };
+    const elementLimitMs = 1_000;
+    const budgetMs = 3 * 1_000;
+    let budgetLeft = budgetMs;
+    const settle: ColourHelpers['settle'] = async (element) => {
+      const running = element
+        .getAnimations({ subtree: true })
+        .filter(
+          (animation) =>
+            animation.playState === 'running' && Number.isFinite(animation.effect?.getComputedTiming().endTime ?? Infinity)
+        )
+        .map((animation) => animation.finished.catch(() => undefined));
+      if (running.length === 0 || budgetLeft <= 0) return;
+      const started = performance.now();
+      await Promise.race([
+        Promise.all(running),
+        new Promise((resolve) => setTimeout(resolve, Math.min(elementLimitMs, budgetLeft))),
+      ]);
+      budgetLeft -= performance.now() - started;
+    };
+    const settleBudgetSpent = () => budgetLeft <= 0;
+
+    window.__a11yColour = {
+      textContrast,
+      indicatorContrast,
+      snapshot,
+      paintedBackground,
+      paints,
+      coloursIn,
+      settle,
+      settleBudgetSpent,
+    };
   });
 }

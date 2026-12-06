@@ -23,6 +23,8 @@ export type KeyboardEvidence = {
   url: string;
   tabStops: KeyboardTabStop[];
   completedCycle: boolean;
+  /** The total wait for focus transitions ran out, so later stops were judged without waiting for them to finish. */
+  settleBudgetSpent: boolean;
   findings: KeyboardFinding[];
 };
 
@@ -89,6 +91,7 @@ export async function collectKeyboardAccessibilityFindings(
   const stops: StopState[] = [];
   const seen = new Set<string>();
   let completedCycle = false;
+  let settleBudgetSpent = false;
   let previousKey = '';
   let repeats = 0;
 
@@ -179,6 +182,7 @@ export async function collectKeyboardAccessibilityFindings(
       }
     }
 
+    settleBudgetSpent = await page.evaluate(() => window.__a11yColour!.settleBudgetSpent());
     const stoppedByFinding = findings.some(
       (finding) => finding.rule === 'keyboard-trap' || finding.rule === 'keyboard-focus-lost'
     );
@@ -201,6 +205,7 @@ export async function collectKeyboardAccessibilityFindings(
     url: page.url(),
     tabStops: stops.map(({ index, selector, name, tag }) => ({ index, selector, name, tag })),
     completedCycle,
+    settleBudgetSpent,
     findings,
   };
 }
@@ -218,29 +223,33 @@ async function prepareTraversal(page: Page, focusOnly: boolean): Promise<void> {
     window.__a11yKeyboard = state;
     const active = document.activeElement;
     if (active instanceof HTMLElement) active.blur();
-    // Only what paints: an outline colour without an outline style, a border colour on a zero-width border, or a
-    // transparent background turning into the same colour as what is behind it changes nothing on screen (forced
-    // colours does exactly this to removed outlines and to background-only focus styles).
+    // Only what paints: an outline colour without an outline style, a border colour on a zero-width border, a
+    // fully transparent outline, border or shadow, or a transparent background turning into the same colour as what
+    // is behind it changes nothing on screen (forced colours does exactly this to background-only focus styles, and
+    // makes a transparent outline opaque, so that one counts there).
     const styleKey = (element: Element | null, pseudo?: string): string => {
       if (!element) return '';
       const style = window.getComputedStyle(element, pseudo);
-      const background = pseudo
-        ? /^rgba\(.*,\s*0\)$|^transparent$/.test(style.backgroundColor)
-          ? 'transparent'
-          : style.backgroundColor
-        : colour.paintedBackground(element);
+      const ownBackground = `${colour.paints(style.backgroundColor) ? style.backgroundColor : 'transparent'} ${style.backgroundImage}`;
+      const painted = pseudo ? 'unknown' : colour.paintedBackground(element);
+      // With a background image on the way up the composited colour is unknown, so compare the element's own layers.
+      const background = painted === 'unknown' ? ownBackground : painted;
       const outline =
-        style.outlineStyle === 'none' || Number.parseFloat(style.outlineWidth) === 0
+        style.outlineStyle === 'none' || Number.parseFloat(style.outlineWidth) === 0 || !colour.paints(style.outlineColor)
           ? 'none'
           : [style.outlineStyle, style.outlineWidth, style.outlineColor, style.outlineOffset].join(' ');
       const border = (side: 'top' | 'bottom') =>
         style.getPropertyValue(`border-${side}-style`) === 'none' ||
-        Number.parseFloat(style.getPropertyValue(`border-${side}-width`)) === 0
+        Number.parseFloat(style.getPropertyValue(`border-${side}-width`)) === 0 ||
+        !colour.paints(style.getPropertyValue(`border-${side}-color`))
           ? 'none'
           : `${style.getPropertyValue(`border-${side}-width`)} ${style.getPropertyValue(`border-${side}-color`)}`;
+      const shadowColours = colour.coloursIn(style.boxShadow);
+      const boxShadow =
+        shadowColours.length > 0 && !shadowColours.some((value) => colour.paints(value)) ? 'none' : style.boxShadow;
       return [
         outline,
-        style.boxShadow,
+        boxShadow,
         background,
         style.color,
         border('top'),
@@ -427,7 +436,7 @@ async function findUnreachableElements(page: Page, seenKeys: Set<string>): Promi
   }, Array.from(seenKeys));
 }
 
-const SKIP_LINK_SELECTOR = 'a.govuk-skip-link, a[href$="#content"], a[href$="#main-content"]';
+export const SKIP_LINK_SELECTOR = 'a.govuk-skip-link, a[href$="#content"], a[href$="#main-content"]';
 
 /**
  * Activates the skip link with Enter. It works when focus lands in main, or when focus stays on the link but

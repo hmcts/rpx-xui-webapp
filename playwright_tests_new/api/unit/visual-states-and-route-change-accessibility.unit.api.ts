@@ -182,18 +182,39 @@ async function singlePageApp(browserPage: Page, behaviour: { retitle: boolean; f
   </body></html>`);
 }
 
-async function runRouteChecks(browserPage: Page): Promise<Array<{ name: string; passed: boolean; message?: string }>> {
+/** Same-document paging whose trigger stays inside main: the link is still there (and focused) after navigation. */
+async function pagedResults(browserPage: Page, behaviour: { focusHeading: boolean }): Promise<void> {
+  await browserPage.setContent(`<!doctype html><html lang="en"><head><title>Results page 1 - Service</title></head><body>
+    <main id="content">
+      <h1 tabindex="-1" id="heading">Results page 1</h1>
+      <nav aria-label="Pagination"><a href="#page-2" id="next-link">Next page</a></nav>
+    </main>
+    <script>
+      document.getElementById('next-link').addEventListener('click', (event) => {
+        event.preventDefault();
+        history.pushState({}, '', '#page-2');
+        document.getElementById('heading').textContent = 'Results page 2';
+        document.title = 'Results page 2 - Service';
+        ${behaviour.focusHeading ? "document.getElementById('heading').focus();" : ''}
+      });
+    </script>
+  </body></html>`);
+}
+
+type RouteCheckResult = { name: string; status: 'passed' | 'failed' | 'needs-review' | 'known'; message?: string };
+
+async function runRouteChecks(browserPage: Page, trigger = '#find-link', heading = 'Find case'): Promise<RouteCheckResult[]> {
   const checks = routeChangeChecks(browserPage, {
-    navigate: () => browserPage.locator('#find-link').click(),
-    ready: () => expect(browserPage.getByRole('heading', { level: 1, name: 'Find case' })).toBeVisible(),
+    navigate: () => browserPage.locator(trigger).click(),
+    ready: () => expect(browserPage.getByRole('heading', { level: 1, name: heading })).toBeVisible(),
   });
-  const outcomes: Array<{ name: string; passed: boolean; message?: string }> = [];
+  const outcomes: RouteCheckResult[] = [];
   for (const check of checks) {
     try {
-      await check.run();
-      outcomes.push({ name: check.name, passed: true });
+      const report = await check.run();
+      outcomes.push(report ? { name: check.name, ...report } : { name: check.name, status: 'passed' });
     } catch (error) {
-      outcomes.push({ name: check.name, passed: false, message: error instanceof Error ? error.message : String(error) });
+      outcomes.push({ name: check.name, status: 'failed', message: error instanceof Error ? error.message : String(error) });
     }
   }
   return outcomes;
@@ -202,19 +223,33 @@ async function runRouteChecks(browserPage: Page): Promise<Array<{ name: string; 
 test.describe('route change checks', { tag: '@svc-internal' }, () => {
   test('pass when focus moves to the new heading and the title changes', async ({ page: browserPage }) => {
     await singlePageApp(browserPage, { retitle: true, focusHeading: true });
-    expect((await runRouteChecks(browserPage)).map((outcome) => outcome.passed)).toEqual([true, true]);
+    expect((await runRouteChecks(browserPage)).map((outcome) => outcome.status)).toEqual(['passed', 'passed']);
   });
 
-  test('fail focus when it stays on the activated menu link', async ({ page: browserPage }) => {
+  test('ask for review, not fail, when focus stays on the activated menu link', async ({ page: browserPage }) => {
     await singlePageApp(browserPage, { retitle: true, focusHeading: false });
     const outcomes = await runRouteChecks(browserPage);
-    expect(outcomes.map((outcome) => outcome.passed)).toEqual([false, true]);
-    expect(outcomes[0].message).toContain('the link or button that was activated');
+    expect(outcomes.map((outcome) => outcome.status)).toEqual(['needs-review', 'passed']);
+    expect(outcomes[0]).toMatchObject({ rules: ['route-change-focus'] });
+    expect(outcomes[0].message).toContain('focus stayed on the trigger');
   });
 
   test('fail the title check when the title does not change', async ({ page: browserPage }) => {
     await singlePageApp(browserPage, { retitle: false, focusHeading: true });
-    expect((await runRouteChecks(browserPage)).map((outcome) => outcome.passed)).toEqual([true, false]);
+    expect((await runRouteChecks(browserPage)).map((outcome) => outcome.status)).toEqual(['passed', 'failed']);
+  });
+
+  test('ask for review when focus stays on a trigger inside main', async ({ page: browserPage }) => {
+    await pagedResults(browserPage, { focusHeading: false });
+    const outcomes = await runRouteChecks(browserPage, '#next-link', 'Results page 2');
+    expect(outcomes.map((outcome) => outcome.status)).toEqual(['needs-review', 'passed']);
+    expect(outcomes[0].message).toContain('<a> "Next page" (focus stayed on the trigger)');
+  });
+
+  test('pass when a trigger inside main hands focus to the new heading', async ({ page: browserPage }) => {
+    await pagedResults(browserPage, { focusHeading: true });
+    const outcomes = await runRouteChecks(browserPage, '#next-link', 'Results page 2');
+    expect(outcomes.map((outcome) => outcome.status)).toEqual(['passed', 'passed']);
   });
 
   test('do not judge focus after a full page load', async ({ page: browserPage }) => {
@@ -382,5 +417,149 @@ test.describe('review regressions', { tag: '@svc-internal' }, () => {
     const [resolved] = await resolveFindingComponents(browserPage, [{ rule: 'focus-not-visible', targets: ['a'] }]);
 
     expect(resolved.components).toEqual([null]);
+  });
+});
+
+test.describe('focus, hover and transition review fixes', { tag: '@svc-internal' }, () => {
+  test('counts a background-colour focus style on a select with a background image as visible', async ({ page: browserPage }) => {
+    await browserPage.setContent(
+      page(
+        '<label for="sort">Sort by</label><select id="sort"><option>Newest</option></select>',
+        `#sort { color: #0b0c0c; border: 2px solid #0b0c0c; background-color: #fff;
+           background-image: linear-gradient(45deg, transparent 85%, #0b0c0c 85%); }
+         #sort:focus { outline: none; box-shadow: none; background-color: #fd0; }`
+      )
+    );
+
+    const evidence = await collectKeyboardAccessibilityFindings(browserPage);
+
+    expect(evidence.tabStops.map((stop) => stop.selector)).toEqual(['#sort']);
+    expect(evidence.findings.map((finding) => finding.rule)).not.toContain('focus-not-visible');
+  });
+
+  test('counts a translucent focus background under a gradient ancestor as visible', async ({ page: browserPage }) => {
+    await browserPage.setContent(
+      page(
+        '<div style="background-image: linear-gradient(#ffffff, #f3f2f1); padding: 8px"><a href="/start" id="start">Start now</a></div>',
+        '#start:focus { outline: none; box-shadow: none; color: #1d70b8; background-color: rgba(255, 221, 0, 0.6); }'
+      )
+    );
+
+    const evidence = await collectKeyboardAccessibilityFindings(browserPage);
+
+    expect(evidence.findings).toEqual([]);
+  });
+
+  test('does not let a removed underline hide a weak focus background', async ({ page: browserPage }) => {
+    await browserPage.setContent(
+      page(
+        '<a href="/one" id="weak">Weak focus</a>',
+        '#weak { color: #0b0c0c; } #weak:focus { outline: none; box-shadow: none; text-decoration: none; background-color: #fd0; color: #0b0c0c; }'
+      )
+    );
+
+    const evidence = await collectKeyboardAccessibilityFindings(browserPage);
+
+    expect(rules(evidence.findings)).toEqual([['focus-indicator-low-contrast', '#weak']]);
+  });
+
+  test('passes the GOV.UK link focus style that removes the underline', async ({ page: browserPage }) => {
+    await browserPage.setContent(page('<a href="/one" id="govuk">GOV.UK link</a>', '#govuk:focus { text-decoration: none; }'));
+
+    const evidence = await collectKeyboardAccessibilityFindings(browserPage);
+
+    expect(evidence.findings).toEqual([]);
+  });
+
+  test('does not count a transparent outline as visible focus without forced colours', async ({ page: browserPage }) => {
+    await browserPage.setContent(
+      page(
+        '<button type="button" id="invisible">Save</button>',
+        '#invisible:focus { outline: 3px solid transparent; box-shadow: none; background-color: #00703c; color: #fff; }'
+      )
+    );
+
+    expect(rules((await collectKeyboardAccessibilityFindings(browserPage)).findings)).toEqual([
+      ['focus-not-visible', '#invisible'],
+    ]);
+    // Forced colours paint the transparent outline in a system colour, so focus is visible there.
+    expect((await collectVisualStateFindings(browserPage)).findings).toEqual([]);
+  });
+
+  test('does not wait for infinite animations such as spinners', async ({ page: browserPage }) => {
+    const links = Array.from(
+      { length: 20 },
+      (_, index) => `<a href="/l${index}" id="l${index}">Link ${index} <span class="spinner"></span></a>`
+    ).join(' ');
+    await browserPage.setContent(
+      page(
+        links,
+        `.spinner { display: inline-block; width: 8px; height: 8px; border: 2px solid #0b0c0c; animation: spin 1s linear infinite; }
+         @keyframes spin { to { transform: rotate(360deg); } }`
+      )
+    );
+
+    const started = Date.now();
+    const keyboard = await collectKeyboardAccessibilityFindings(browserPage);
+    // Waiting the old 1s per stop would take at least 20s; the bound leaves room for a loaded runner.
+    expect(Date.now() - started).toBeLessThan(10 * 1_000);
+    const visual = await collectVisualStateFindings(browserPage);
+
+    expect(keyboard.tabStops).toHaveLength(20);
+    expect(keyboard.findings).toEqual([]);
+    expect(keyboard.settleBudgetSpent).toBe(false);
+    expect(visual.findings).toEqual([]);
+    expect(visual.hoveredElements).toBe(20);
+  });
+
+  test('stops waiting for long transitions once the settle budget is spent', async ({ page: browserPage }) => {
+    const links = Array.from(
+      { length: 20 },
+      (_, index) => `<a href="/l${index}" id="l${index}">Link ${index} <span class="pulse"></span></a>`
+    ).join(' ');
+    await browserPage.setContent(
+      page(
+        links,
+        `.pulse { display: inline-block; width: 8px; height: 8px; background: #0b0c0c; animation: pulse 60s linear; }
+         @keyframes pulse { to { opacity: 0.5; } }`
+      )
+    );
+
+    const started = Date.now();
+    const keyboard = await collectKeyboardAccessibilityFindings(browserPage);
+
+    // 20 stops at 1s each would take at least 20s; the 3s budget plus traversal stays well under that.
+    expect(Date.now() - started).toBeLessThan(12 * 1_000);
+    expect(keyboard.tabStops).toHaveLength(20);
+    expect(keyboard.findings).toEqual([]);
+    expect(keyboard.settleBudgetSpent).toBe(true);
+  });
+
+  test('reports for review links the hover scan could not reach or measure', async ({ page: browserPage }) => {
+    await browserPage.setContent(
+      page(
+        `<a href="/covered" id="covered">Covered link</a>
+         <div style="opacity: 0.9"><a href="/faded" id="faded">Faded link</a></div>
+         <a href="/clear" id="clear" style="position: absolute; top: 400px">Clear link</a>
+         <div class="sticky">Service name</div>`,
+        '.sticky { position: fixed; top: 0; left: 0; right: 0; height: 200px; background: #fff; }'
+      )
+    );
+
+    const evidence = await collectVisualStateFindings(browserPage);
+
+    expect(rules(evidence.findings)).toEqual([['hover-coverage-partial', undefined]]);
+    expect(evidence.findings[0].message).toContain('1 covered by other content at their centre (#covered)');
+    expect(evidence.findings[0].message).toContain('(#faded)');
+    expect(evidence.hoverCoverage).toMatchObject({
+      eligible: 2,
+      hovered: 1,
+      covered: { count: 1, selectors: ['#covered'] },
+      unmeasurable: { count: 1, selectors: ['#faded'] },
+    });
+    expect(findingsOutcome('visual-states', evidence.findings, VISUAL_STATE_REVIEW_RULES)).toMatchObject({
+      status: 'needs-review',
+      issueCount: 0,
+    });
   });
 });

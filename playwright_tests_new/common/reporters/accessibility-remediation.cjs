@@ -128,7 +128,7 @@ function investigationData(evidenceDir, entries, warnings) {
         .filter((check) => check && typeof check.name === 'string')
         .map((check) => ({
           name: safeText(check.name).slice(0, 200),
-          status: ['passed', 'failed'].includes(check.status) ? check.status : 'unknown',
+          status: ['passed', 'failed', 'known', 'needs-review', 'skipped'].includes(check.status) ? check.status : 'unknown',
         })),
     });
   }

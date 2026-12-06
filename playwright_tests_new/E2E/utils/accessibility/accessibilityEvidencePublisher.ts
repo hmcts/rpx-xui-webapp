@@ -46,7 +46,42 @@ export type PublishedAccessibilityEvidenceEntry = {
   summaryFileName?: string;
   reportFileName?: string;
   url?: string;
+  /** Document title of the scanned state (summary entries only). */
+  pageTitle?: string;
 };
+
+/**
+ * Groups summary entries whose document title is shared by different screens (different URL paths).
+ * A title that does not change between screens does not identify the page (2.4.2). Query strings and
+ * fragments are ignored, so validation states of one form are not reported against each other.
+ */
+export function findSharedPageTitles(
+  entries: PublishedAccessibilityEvidenceEntry[]
+): Array<{ title: string; screens: Array<{ path: string; testTitle: string }> }> {
+  const screensByTitle = new Map<string, Map<string, string>>();
+  for (const entry of entries) {
+    if (entry.engine !== 'summary' || entry.pageTitle === undefined || !entry.url) continue;
+    let pathname = entry.url;
+    try {
+      pathname = new URL(entry.url).pathname;
+    } catch {
+      // Keep the raw value when the URL cannot be parsed.
+    }
+    const title = entry.pageTitle.trim();
+    const screens = screensByTitle.get(title) ?? new Map<string, string>();
+    if (!screens.has(pathname)) screens.set(pathname, entry.testTitle);
+    screensByTitle.set(title, screens);
+  }
+  return Array.from(screensByTitle.entries())
+    .filter(([, screens]) => screens.size > 1)
+    .map(([title, screens]) => ({
+      title,
+      screens: Array.from(screens.entries())
+        .map(([path, testTitle]) => ({ path, testTitle }))
+        .sort((a, b) => a.path.localeCompare(b.path)),
+    }))
+    .sort((a, b) => b.screens.length - a.screens.length || a.title.localeCompare(b.title));
+}
 
 const EVIDENCE_MANIFEST_FILE = 'manifest.json';
 const EVIDENCE_ENTRY_PREFIX = 'manifest-entry-';
@@ -186,7 +221,18 @@ function isPublishedEvidenceEntry(value: unknown): value is PublishedAccessibili
 }
 
 async function writeEvidenceIndex(evidenceDir: string): Promise<void> {
-  const rows = (await readEvidenceManifest(evidenceDir))
+  const entries = await readEvidenceManifest(evidenceDir);
+  const sharedTitles = findSharedPageTitles(entries)
+    .map(
+      (shared) => `
+        <li>
+          <strong>${escapeHtml(shared.title || '(empty title)')}</strong> is used by ${shared.screens.length} screens:
+          <ul>${shared.screens.map((screen) => `<li><code>${escapeHtml(screen.path)}</code> (${escapeHtml(screen.testTitle)})</li>`).join('')}</ul>
+        </li>
+      `
+    )
+    .join('');
+  const rows = entries
     .sort((a, b) => a.testTitle.localeCompare(b.testTitle) || a.attachmentPrefix.localeCompare(b.attachmentPrefix))
     .map(
       (entry) => `
@@ -223,6 +269,9 @@ async function writeEvidenceIndex(evidenceDir: string): Promise<void> {
             <h1>ACCESSIBILITY EVIDENCE</h1>
             <p>Open each item for engine-specific findings, screenshots, JSON, and native reports where available.</p>
           </div>
+          <h2>Page titles shared by different screens (WCAG 2.4.2)</h2>
+          ${sharedTitles ? `<ul>${sharedTitles}</ul>` : '<p>No title is shared by screens with different paths.</p>'}
+          <h2>Evidence by page state</h2>
           <ol>${rows}</ol>
         </body>
       </html>

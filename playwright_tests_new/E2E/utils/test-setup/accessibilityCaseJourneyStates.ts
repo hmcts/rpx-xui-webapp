@@ -5,6 +5,11 @@ import { setupCaseLinkingMockRoutes } from '../../../integration/helpers/caseLin
 import { setupEventBehaviourMockRoutes } from '../../../integration/helpers/eventBehaviourMockRoutes.helper';
 import { openDynamicFieldConfigJourney } from '../../../integration/helpers/dynamicFieldConfigMockRoutes.helper';
 import {
+  DATE_OF_BIRTH_FIELD_LABEL,
+  dynamicFieldConfigDateOfBirthCaseData,
+} from '../../../integration/mocks/dynamicFieldConfig.mock';
+import { errorFlowChecks } from '../accessibility/accessibilityAssertions';
+import {
   setupCaseFileViewDocumentBinaryMockRoutes,
   setupCaseFileViewMockRoutes,
 } from '../../../integration/helpers/caseFileViewMockRoutes.helper';
@@ -66,11 +71,16 @@ async function openOutcomeForm(
   });
 }
 
-async function openCreateForm({ page }: Fixtures): Promise<void> {
+async function openCreateForm(
+  { page }: Fixtures,
+  caseData?: NonNullable<Parameters<typeof openDynamicFieldConfigJourney>[1]>['caseData']
+): Promise<void> {
   await setupAccessibilityMockSession(page);
   await setupCaseworkerJurisdictionsRoute(page, ['DIVORCE']);
-  await openDynamicFieldConfigJourney(page, { skipSessionCookies: true });
+  await openDynamicFieldConfigJourney(page, { skipSessionCookies: true, caseData });
 }
+
+const dateOfBirthGroup = (page: Fixtures['page']) => page.getByRole('group', { name: DATE_OF_BIRTH_FIELD_LABEL });
 
 async function openDocuments({ page, caseDetailsPage, caseFileViewPage }: Fixtures, empty = false): Promise<void> {
   await setupAccessibilityMockSession(page, {
@@ -119,6 +129,7 @@ export const caseJourneyAccessibilityStates: JourneyAccessibilityState[] = [
     feature: 'case linking',
     title: 'link cases required field errors',
     persona: 'staff',
+    checks: ({ page, caseDetailsPage }) => errorFlowChecks(page, { submit: caseDetailsPage.continueButton }),
     setup: async (fixtures) => {
       await openLinkForm(fixtures);
       await fixtures.caseDetailsPage.continueCaseEvent();
@@ -200,6 +211,7 @@ export const caseJourneyAccessibilityStates: JourneyAccessibilityState[] = [
     feature: 'case events',
     title: 'event conditional required error',
     persona: 'staff',
+    checks: ({ page, caseDetailsPage }) => errorFlowChecks(page, { submit: caseDetailsPage.continueButton }),
     setup: async (fixtures) => {
       await openOutcomeForm(fixtures);
       await fixtures.page.getByLabel('Outcome type').selectOption({ label: 'Needs more information' });
@@ -285,6 +297,11 @@ export const caseJourneyAccessibilityStates: JourneyAccessibilityState[] = [
     feature: 'create case',
     title: 'urgent case required reason error',
     persona: 'solicitor',
+    checks: ({ page, createCasePage }) =>
+      errorFlowChecks(page, {
+        submit: createCasePage.continueButton,
+        correct: () => page.getByLabel('Reason for urgent handling').fill('Priority issue'),
+      }),
     setup: async (fixtures) => {
       await openCreateForm(fixtures);
       await fixtures.page.getByLabel('Case title').fill('Accessibility urgent case');
@@ -296,6 +313,54 @@ export const caseJourneyAccessibilityStates: JourneyAccessibilityState[] = [
         ready: [
           fixtures.page.locator('.govuk-error-message, .validation-error').filter({ hasText: /reason for urgent handling/i }),
           fixtures.page.getByLabel('Reason for urgent handling'),
+        ],
+      };
+    },
+  },
+  {
+    feature: 'create case',
+    title: 'date of birth field',
+    persona: 'solicitor',
+    setup: async (fixtures) => {
+      await openCreateForm(fixtures, dynamicFieldConfigDateOfBirthCaseData());
+      const group = dateOfBirthGroup(fixtures.page);
+      return {
+        url: createCaseUrl,
+        ready: [
+          group,
+          group.getByRole('textbox', { name: 'Day' }),
+          group.getByRole('textbox', { name: 'Month' }),
+          group.getByRole('textbox', { name: 'Year' }),
+        ],
+      };
+    },
+  },
+  {
+    feature: 'create case',
+    title: 'date of birth required error',
+    persona: 'solicitor',
+    checks: ({ page, createCasePage }) =>
+      errorFlowChecks(page, {
+        submit: createCasePage.continueButton,
+        correct: async () => {
+          const group = dateOfBirthGroup(page);
+          await group.getByRole('textbox', { name: 'Day' }).fill('31');
+          await group.getByRole('textbox', { name: 'Month' }).fill('3');
+          await group.getByRole('textbox', { name: 'Year' }).fill('1980');
+        },
+      }),
+    setup: async (fixtures) => {
+      await openCreateForm(fixtures, dynamicFieldConfigDateOfBirthCaseData());
+      await fixtures.createCasePage.continueButton.click();
+      return {
+        url: createCaseUrl,
+        ready: [
+          fixtures.page.locator('.govuk-error-summary'),
+          fixtures.page
+            .locator('.govuk-error-message, .error-message, .validation-error')
+            .filter({ hasText: /date of birth/i })
+            .first(),
+          dateOfBirthGroup(fixtures.page),
         ],
       };
     },

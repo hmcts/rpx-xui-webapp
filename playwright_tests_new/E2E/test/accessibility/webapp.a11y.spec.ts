@@ -6,6 +6,7 @@ import { chromium, type Page } from 'playwright/test';
 import { test } from '../../fixtures';
 import {
   auditAccessibilityPage,
+  INTERACTIVE_ACCESSIBILITY_ENGINES,
   type AccessibilityEngine,
   isAccessibilityStrictMode,
   resolveAccessibilityEngines,
@@ -21,7 +22,7 @@ import {
 } from '../../utils/accessibility/webappAccessibilityPageStates';
 
 const pageStateSetupTimeoutMs = Number(process.env.A11Y_PAGE_STATE_TIMEOUT_MS ?? 45_000);
-const defaultAccessibilityEngines: AccessibilityEngine[] = ['axe', 'wave-like', 'screen-reader'];
+const defaultAccessibilityEngines: AccessibilityEngine[] = INTERACTIVE_ACCESSIBILITY_ENGINES;
 const defaultLighthouseEngines: AccessibilityEngine[] = ['lighthouse'];
 
 test.describe('webapp unified accessibility audit @accessibility @a11y @wave-a11y', () => {
@@ -77,6 +78,7 @@ test.describe('webapp unified accessibility audit @accessibility @a11y @wave-a11
           feature: pageState.feature,
           pageState: pageState.title,
           axeKnownViolations: pageState.axeKnownViolations,
+          checks: pageState.checks?.(accessibilityFixtures),
         });
       }
     );

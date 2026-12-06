@@ -237,7 +237,7 @@ test.describe('findings baseline', { tag: '@svc-internal' }, () => {
         { rule: 'label', targets: ['#mat-input-3', '#mat-input-7'], components: [null, null] },
         {
           rule: 'color-contrast',
-          targets: ['tr:nth-child(2) > td', 'tr:nth-child(5) > td'],
+          targets: ['tr:nth-child(2) > td', 'tr:nth-child(2) > td'],
           components: ['ccd-search-result', null],
         },
       ]),
@@ -245,7 +245,7 @@ test.describe('findings baseline', { tag: '@svc-internal' }, () => {
     ]);
 
     expect(fingerprints.map((finding) => [finding.rule, finding.where, finding.component, finding.count])).toEqual([
-      ['color-contrast', 'tr:nth-child(#) > td', 'ccd-search-result', 2],
+      ['color-contrast', 'tr:nth-child(2) > td', 'ccd-search-result', 2],
       ['label', '#mat-input-#', undefined, 2],
       ['skip-link-not-working', '(page)', undefined, 1],
     ]);
@@ -283,43 +283,63 @@ test.describe('findings baseline', { tag: '@svc-internal' }, () => {
     expect(normaliseTarget('#doc-3f2504e0-4f89-11d3-9a0c-0305e82c3301')).toBe('#doc-#');
   });
 
-  test('keeps element names with digits but masks ids, classes, attributes and nth-child', () => {
-    expect(normaliseTarget('h2')).toBe('h2');
-    expect(normaliseTarget('main > h3.govuk-heading-m')).toBe('main > h3.govuk-heading-m');
-    expect(normaliseTarget('div h4, section+h5 ~ h6')).toBe('div h4, section+h5 ~ h6');
-    expect(normaliseTarget(':is(h1, h2)')).toBe(':is(h1, h2)');
-    expect(normaliseTarget('#field-12 .col2[name="item3"] tr:nth-child(4)')).toBe('#field-# .col#[name="item#"] tr:nth-child(#)');
-    expect(normaliseTarget('#h2')).toBe('#h#');
+  test('masks a case reference', () => {
+    expect(normaliseTarget('#case-1234567890123456 a')).toBe('#case-# a');
+    expect(normaliseTarget('#link-view-details-2000000001')).toBe('#link-view-details-#');
+  });
+
+  test('keeps distinct controls numbered by hand apart', () => {
+    expect(normaliseTarget('#address-line-1')).toBe('#address-line-1');
+    expect(normaliseTarget('#address-line-2')).toBe('#address-line-2');
+    const keys = collectFingerprints([
+      engineEntry('axe', 'Results', [{ rule: 'label', targets: ['#address-line-1', '#address-line-2'] }]),
+    ]).map((finding) => finding.key);
+    expect(new Set(keys).size).toBe(2);
+    for (const selector of ['#field-2', 'tr:nth-child(3) > td', 'main > h2', ':is(h1, h2)', '#party-label-0']) {
+      expect(normaliseTarget(selector)).toBe(selector);
+    }
     expect(new Set(['h2', 'h3', 'h4'].map(normaliseTarget)).size).toBe(3);
+  });
+
+  test('masks counter-numbered framework ids and encapsulation attributes', () => {
+    expect(normaliseTarget('#mat-input-3')).toBe(normaliseTarget('#mat-input-17'));
+    expect(normaliseTarget('#mat-input-17')).toBe('#mat-input-#');
+    expect(normaliseTarget('#mat-mdc-checkbox-3-input')).toBe('#mat-mdc-checkbox-#-input');
+    expect(normaliseTarget('#mat-select-value-11')).toBe('#mat-select-value-#');
+    expect(normaliseTarget('#mat-option-4, #mat-radio-2, #cdk-overlay-0')).toBe('#mat-option-#, #mat-radio-#, #cdk-overlay-#');
+    expect(normaliseTarget('div.ng-tns-c1234-5')).toBe('div.ng-tns-c#-#');
+    expect(normaliseTarget('#collection-item-4')).toBe('#collection-item-#');
+    expect(normaliseTarget('[_ngcontent-ng-c1234567] > span[_nghost-abc-c12]')).toBe('[_ngcontent-ng-c#] > span[_nghost-abc-c#]');
+    expect(normaliseTarget('#format-input-3')).toBe('#format-input-3');
   });
 
   test('stores occurrences and reports a known finding that occurs more often', () => {
     const before = buildBaseline([
       summaryEntry('Results', ['axe']),
-      engineEntry('axe', 'Results', [{ rule: 'label', targets: ['#field-1'] }]),
+      engineEntry('axe', 'Results', [{ rule: 'label', targets: ['#mat-input-1'] }]),
     ]);
     expect(before.version).toBe(2);
-    expect(before.findings[0]).toMatchObject({ where: '#field-#', occurrences: 1 });
+    expect(before.findings[0]).toMatchObject({ where: '#mat-input-#', occurrences: 1 });
 
     const now = [
       summaryEntry('Results', ['axe']),
-      engineEntry('axe', 'Results', [{ rule: 'label', targets: ['#field-1', '#field-12'] }]),
+      engineEntry('axe', 'Results', [{ rule: 'label', targets: ['#mat-input-1', '#mat-input-12'] }]),
     ];
     const comparison = compareWithBaseline(now, before, 'b.json');
 
     if (!comparison.baselineFound) throw new Error('expected a baseline');
     expect(comparison.newFindings).toEqual([]);
     expect(comparison.increasedFindings.map((finding) => [finding.where, finding.baselineOccurrences, finding.count])).toEqual([
-      ['#field-#', 1, 2],
+      ['#mat-input-#', 1, 2],
     ]);
     const unchanged = [
       summaryEntry('Results', ['axe']),
-      engineEntry('axe', 'Results', [{ rule: 'label', targets: ['#field-3'] }]),
+      engineEntry('axe', 'Results', [{ rule: 'label', targets: ['#mat-input-3'] }]),
     ];
     expect(compareWithBaseline(unchanged, before, 'b.json')).toMatchObject({ increasedFindings: [], newFindings: [] });
   });
 
-  test('reports a review item in the baseline that is now an issue', () => {
+  test('reports a needs-review item in the baseline that is now a violation as escalated', () => {
     const before = buildBaseline([
       summaryEntry('Results', ['axe']),
       engineEntry('axe', 'Results', [{ rule: 'color-contrast', targets: ['#name'], review: true }]),
@@ -351,7 +371,7 @@ test.describe('findings baseline', { tag: '@svc-internal' }, () => {
     const file = path.join(dir, 'v1.json');
     const v2 = buildBaseline([
       summaryEntry('Results', ['axe']),
-      engineEntry('axe', 'Results', [{ rule: 'label', targets: ['#f-1'] }]),
+      engineEntry('axe', 'Results', [{ rule: 'label', targets: ['#mat-input-1'] }]),
     ]);
     const v1 = {
       ...v2,
@@ -367,7 +387,10 @@ test.describe('findings baseline', { tag: '@svc-internal' }, () => {
     const baseline = await readBaseline(file);
     expect(baseline?.version).toBe(1);
     const comparison = compareWithBaseline(
-      [summaryEntry('Results', ['axe']), engineEntry('axe', 'Results', [{ rule: 'label', targets: ['#f-1', '#f-2'] }])],
+      [
+        summaryEntry('Results', ['axe']),
+        engineEntry('axe', 'Results', [{ rule: 'label', targets: ['#mat-input-1', '#mat-input-2'] }]),
+      ],
       baseline!,
       'v1.json'
     );
@@ -555,7 +578,7 @@ test.describe('findings baseline', { tag: '@svc-internal' }, () => {
     expect(row).toContain(`"'=HYPERLINK(""x"")"`);
     expect(row.endsWith('"no",""')).toBe(true);
     const padded = toFindingsCsv(collectFingerprints([engineEntry('axe', 'Results', [{ rule: 'label', targets: [' =1+1'] }])]));
-    expect(padded).toContain(`"' =#+#"`);
+    expect(padded).toContain(`"' =1+1"`);
   });
 
   test('escapes finding text in the index section', () => {
@@ -576,7 +599,9 @@ test.describe('findings baseline', { tag: '@svc-internal' }, () => {
   });
 
   test('shows increased and escalated findings in the index section', () => {
-    const [finding] = collectFingerprints([engineEntry('axe', 'Results', [{ rule: 'label', targets: ['#f-1', '#f-2'] }])]);
+    const [finding] = collectFingerprints([
+      engineEntry('axe', 'Results', [{ rule: 'label', targets: ['#mat-input-1', '#mat-input-2'] }]),
+    ]);
     const html = buildBaselineSectionHtml({
       baselineFound: true,
       baselinePath: 'b.json',

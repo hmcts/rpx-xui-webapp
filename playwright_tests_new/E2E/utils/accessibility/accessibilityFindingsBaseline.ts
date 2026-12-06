@@ -131,20 +131,27 @@ export function scopeOf(entry: Pick<BaselineSourceEntry, 'feature' | 'pageState'
 
 const UUID = /[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}/gi;
 /**
- * Either an element name with digits (`h2`) at the start of a selector token, kept as it is, or any other digit run.
- * A token starts at the beginning, after whitespace or a combinator, or inside `:is(`/`:not(`-style lists.
+ * Ids that Angular Material, the CDK and Angular itself number with a per-page counter (`mat-input-12`,
+ * `mat-mdc-checkbox-3-input`, `cdk-overlay-0`, `ng-tns-c12-3`), plus the case UI toolkit's `collection-item-N`.
+ * The counter changes with what else rendered first, so it says nothing about which control is meant.
  */
-const TAG_WITH_DIGITS_OR_DIGITS = /(^|[\s>+~,(])([a-z]+\d+)(?![\w-])|\d+/gi;
+const COUNTER_ID = /(?<![a-z\d-])((?:mat|cdk|ngb|ng)-[a-z][a-z\d-]*?-|collection-item-)\d+(?!\d)/gi;
+/** Emulated view encapsulation attributes (`_ngcontent-ng-c1234567`, `_nghost-abc-c12`) carry a generated suffix. */
+const ENCAPSULATION_ATTRIBUTE = /_ng(?:content|host)-[\w-]+/g;
+/** Four or more digits: case references, hearing ids, timestamps. */
+const LONG_DIGIT_RUN = /\d{4,}/g;
 
 /**
- * Masks UUIDs and digit runs in ids, classes, attribute values and `:nth-child()` so generated ids (`#mat-input-12`,
- * case references) do not make a known finding look new. Element names such as `h2` stay, so findings on different
- * heading levels keep different keys.
+ * Masks only recognised generated parts of a selector (UUIDs, counter-numbered framework ids, encapsulation
+ * attributes and runs of four or more digits), so a known finding keeps its key when they change. Short numbers a
+ * person wrote (`#address-line-2`, `#field-1`, `:nth-child(3)`, `h2`) stay, so different controls keep different keys.
  */
 export function normaliseTarget(target: string): string {
   return target
     .replace(UUID, '#')
-    .replace(TAG_WITH_DIGITS_OR_DIGITS, (match, _lead: string | undefined, tag: string | undefined) => (tag ? match : '#'));
+    .replace(ENCAPSULATION_ATTRIBUTE, (attribute) => attribute.replace(/\d+/g, '#'))
+    .replace(COUNTER_ID, '$1#')
+    .replace(LONG_DIGIT_RUN, '#');
 }
 
 /**

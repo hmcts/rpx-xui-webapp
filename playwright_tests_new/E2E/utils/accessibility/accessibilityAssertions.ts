@@ -276,42 +276,35 @@ export type RouteChangeObservation = {
 export const ROUTE_CHANGE_FOCUS_RULE = 'route-change-focus';
 
 /**
- * Behavioural checks for in-app (single-page) navigation. `navigate` performs the user action, such as clicking a
+ * Behavioural check for in-app (single-page) navigation. `navigate` performs the user action, such as clicking a
  * menu link; `ready` proves the destination view is usable. Without a page load, screen reader users only learn
  * the page changed if focus moves to the new content and the title updates.
  *
- * A stale or empty title fails 2.4.2 (Page Titled): the title no longer describes the page. No success criterion
- * says where focus must go after a route change, so focus that stays on the trigger, drops to the body or lands
- * elsewhere is a review item (2.4.3 Focus Order is the consideration; GOV.UK guidance for single-page apps moves
- * focus to the new page's heading or main content).
+ * One check, because the navigation leaves the audited URL and the runner skips every check after that. A stale or
+ * empty title fails 2.4.2 (Page Titled): the title no longer describes the page. No success criterion says where
+ * focus must go after a route change, so once the title passes, focus that stays on the trigger, drops to the body
+ * or lands elsewhere is a review item (2.4.3 Focus Order is the consideration; GOV.UK guidance for single-page apps
+ * moves focus to the new page's heading or main content).
  */
 export function routeChangeChecks(
   page: Page,
   options: { navigate: () => Promise<void>; ready: () => Promise<void> }
 ): AccessibilityBehaviourCheck[] {
-  let observation: Promise<RouteChangeObservation> | undefined;
-  const observe = () => (observation ??= observeRouteChange(page, options.navigate, options.ready));
   return [
     {
-      name: 'After in-app navigation, focus moves to the new page content (review: 2.4.3 focus order, GOV.UK single-page app guidance)',
+      name: 'After in-app navigation, the page title describes the new page (2.4.2) and focus moves to the new content (review: 2.4.3, GOV.UK single-page app guidance)',
       run: async (): Promise<void | AccessibilityCheckReport> => {
-        const result = await observe();
+        const result = await observeRouteChange(page, options.navigate, options.ready);
+        expect(result.titleAfter.trim(), 'The new page should have a title.').not.toBe('');
+        expect(result.titleAfter, `The title stayed "${result.titleBefore}" after navigating to a different page.`).not.toBe(
+          result.titleBefore
+        );
         if (result.fullReload || result.focus === 'destination') return;
         return {
           status: 'needs-review',
           message: `Focus after navigation is on ${result.focusDescription}. Screen reader users may not learn the page changed; consider moving focus to the main heading or main content (tabindex="-1") when the route changes.`,
           rules: [ROUTE_CHANGE_FOCUS_RULE],
         };
-      },
-    },
-    {
-      name: 'After in-app navigation, the page title describes the new page (2.4.2)',
-      run: async () => {
-        const result = await observe();
-        expect(result.titleAfter.trim(), 'The new page should have a title.').not.toBe('');
-        expect(result.titleAfter, `The title stayed "${result.titleBefore}" after navigating to a different page.`).not.toBe(
-          result.titleBefore
-        );
       },
     },
   ];

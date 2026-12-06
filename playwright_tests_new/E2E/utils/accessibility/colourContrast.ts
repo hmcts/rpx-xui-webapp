@@ -23,7 +23,11 @@ export type ColourHelpers = {
   settle: (element: Element) => Promise<void>;
   /** True once the total settle budget was spent, so later elements were judged without waiting. */
   settleBudgetSpent: () => boolean;
+  /** What settling did since installation: waits actually awaited and infinite animations left unwaited. */
+  settleStats: () => SettleStats;
 };
+
+export type SettleStats = { waits: number; infiniteAnimationsIgnored: number };
 
 type Rgba = [number, number, number, number];
 
@@ -265,15 +269,14 @@ export async function installColourHelpers(page: Page): Promise<void> {
     const elementLimitMs = 1_000;
     const budgetMs = 3 * 1_000;
     let budgetLeft = budgetMs;
+    const stats: SettleStats = { waits: 0, infiniteAnimationsIgnored: 0 };
     const settle: ColourHelpers['settle'] = async (element) => {
-      const running = element
-        .getAnimations({ subtree: true })
-        .filter(
-          (animation) =>
-            animation.playState === 'running' && Number.isFinite(animation.effect?.getComputedTiming().endTime ?? Infinity)
-        )
-        .map((animation) => animation.finished.catch(() => undefined));
+      const playing = element.getAnimations({ subtree: true }).filter((animation) => animation.playState === 'running');
+      const finite = playing.filter((animation) => Number.isFinite(animation.effect?.getComputedTiming().endTime ?? Infinity));
+      stats.infiniteAnimationsIgnored += playing.length - finite.length;
+      const running = finite.map((animation) => animation.finished.catch(() => undefined));
       if (running.length === 0 || budgetLeft <= 0) return;
+      stats.waits += 1;
       const started = performance.now();
       await Promise.race([
         Promise.all(running),
@@ -282,6 +285,7 @@ export async function installColourHelpers(page: Page): Promise<void> {
       budgetLeft -= performance.now() - started;
     };
     const settleBudgetSpent = () => budgetLeft <= 0;
+    const settleStats = () => ({ ...stats });
 
     window.__a11yColour = {
       textContrast,
@@ -292,6 +296,7 @@ export async function installColourHelpers(page: Page): Promise<void> {
       coloursIn,
       settle,
       settleBudgetSpent,
+      settleStats,
     };
   });
 }

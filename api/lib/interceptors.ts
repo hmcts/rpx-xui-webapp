@@ -8,6 +8,9 @@ import { shorten, valueOrNull } from '../lib/util';
 import * as log4jui from './log4jui';
 import { isHearingsTelemetryRequest } from './hearings-telemetry-correlation';
 import { traceHearingsDiagnostic } from '../hearings/hearings-telemetry';
+import { emitEvent } from './telemetry/events';
+import { isAllowedPropagationHost } from './telemetry/propagation';
+import { buildOutboundTraceparent, getTraceId, setTraceJurisdiction, TRACEPARENT_HEADER } from './telemetry/traceContext';
 
 const exceptionOptions = {
   maxLines: 1,
@@ -252,6 +255,55 @@ function toTelemetryResultCode(status?: number): string {
   return typeof status === 'number' ? String(status) : '0';
 }
 
+/** Adds a traceparent header for configured service hosts only; never overwrites one already set. */
+function propagateTraceparent(request): void {
+  try {
+    if (!isAllowedPropagationHost(request?.url, request?.baseURL)) {
+      return;
+    }
+    const traceparent = buildOutboundTraceparent();
+    if (!traceparent) {
+      return;
+    }
+    const headers = request.headers;
+    if (headers && typeof headers.has === 'function' ? headers.has(TRACEPARENT_HEADER) : headers?.[TRACEPARENT_HEADER]) {
+      return;
+    }
+    if (headers && typeof headers.set === 'function') {
+      headers.set(TRACEPARENT_HEADER, traceparent);
+    } else {
+      request.headers = { ...headers, [TRACEPARENT_HEADER]: traceparent };
+    }
+  } catch {
+    // Propagation is best effort and must not fail the call.
+  }
+}
+
+function emitOutbound(
+  context: LogContext,
+  extras: { durationMs?: number; status?: number; failed?: boolean; retries?: unknown }
+) {
+  const logger = log4jui.getLogger('outgoing');
+  const retries = typeof extras.retries === 'number' ? extras.retries : undefined;
+  // Only service, method, status, timing and jurisdiction are carried over: no caseId, taskId, full URL or host path.
+  emitEvent(
+    logger,
+    'outgoing',
+    'http.outbound',
+    {
+      trace_id: getTraceId(),
+      service: context.service,
+      method: context.method,
+      status: extras.status,
+      duration_ms: extras.durationMs,
+      error_code: extras.failed ? (extras.status ? `E_UPSTREAM_${extras.status}` : 'E_UPSTREAM_NO_RESPONSE') : undefined,
+      retries,
+      jurisdiction: context.jurisdiction,
+    },
+    extras.failed ? 'error' : 'info'
+  );
+}
+
 export function requestInterceptor(request) {
   const logger = log4jui.getLogger('outgoing');
   const startTime = new Date();
@@ -260,6 +312,8 @@ export function requestInterceptor(request) {
   logger.info(`${buildLogPrefix(logContext, { event: 'request' })} ${request.method.toUpperCase()} to ${url}`);
   //add timings to requests
   request.metadata = { ...request.metadata, logContext, startTime };
+  setTraceJurisdiction(logContext.jurisdiction);
+  propagateTraceparent(request);
 
   return request;
 }
@@ -279,6 +333,11 @@ export function successInterceptor(response) {
   logger.info(
     `${buildLogPrefix(logContext, { durationMs: response.duration, event: 'response', status })} Success on ${response.config.method.toUpperCase()} to ${url}`
   );
+  emitOutbound(logContext, {
+    durationMs: response.duration,
+    status,
+    retries: response.config?.['axios-retry']?.retryCount,
+  });
   const resultCode = toTelemetryResultCode(status);
   logger.trackRequest({
     duration: response.duration,
@@ -322,6 +381,12 @@ export function errorInterceptor(error) {
     ${exceptionFormatter(data, exceptionOptions)}`);
   }
 
+  emitOutbound(logContext, {
+    durationMs: error.duration,
+    status,
+    failed: true,
+    retries: error.config?.['axios-retry']?.retryCount,
+  });
   const resultCode = toTelemetryResultCode(status);
   logger.trackRequest({
     duration: error.duration,

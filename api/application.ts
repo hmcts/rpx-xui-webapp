@@ -31,6 +31,10 @@ import workAllocationRouter from './workAllocation/routes';
 import { idamCheck } from './idamCheck';
 import { MC_CSP } from './interfaces/csp-config';
 import { hearingsTelemetryCorrelation } from './lib/hearings-telemetry-correlation';
+import { emitEvent } from './lib/telemetry/events';
+import { inboundEventMiddleware } from './lib/telemetry/inbound';
+import { default as testTelemetryRouter } from './lib/telemetry/testTelemetryRouter';
+import { traceContextMiddleware } from './lib/telemetry/traceContext';
 
 const PERMISSIONS_POLICY = 'geolocation=(), camera=(), microphone=()';
 
@@ -71,6 +75,8 @@ function injectTemplateValues(html: string, nonce: string): string {
 
 export async function createApp() {
   const app = express();
+  app.use(traceContextMiddleware);
+  app.use(inboundEventMiddleware);
   app.use(hearingsTelemetryCorrelation);
   app.use(appInsights);
 
@@ -126,6 +132,9 @@ export async function createApp() {
    */
   health.addReformHealthCheck(app);
 
+  // Answers 404 unless TEST_TELEMETRY_ENABLED is set; authenticated by its own shared secret, not a user session.
+  app.use('/api/_test', testTelemetryRouter);
+
   const xuiNodeMiddleware = await getXuiNodeMiddleware();
   app.use(xuiNodeMiddleware as unknown as express.RequestHandler);
 
@@ -159,6 +168,7 @@ export async function createApp() {
   });
 
   logger.info(`Started up using ${getConfigValue(PROTOCOL)}`);
+  emitEvent(logger, 'Application', 'startup', { outcome: 'ready' });
 
   new Promise(idamCheck).then(() => 'IDAM is up and running');
 

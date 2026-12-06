@@ -23,6 +23,9 @@ export const COOKIE_ROLES = 'cookies.roles';
 
 export const STUB = 'stub';
 export const LOGGING = 'logging';
+export const LOG_FORMAT = 'logFormat';
+export const FEATURE_TEST_TELEMETRY_ENABLED = 'testTelemetryEnabled';
+export const TEST_TELEMETRY_SECRET = 'testTelemetry.secret';
 export const MAX_LOG_LINE = 'maxLogLine';
 export const HEALTH = 'health';
 

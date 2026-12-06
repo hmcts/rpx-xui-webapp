@@ -7,6 +7,10 @@
     "roles": "roles"
   },
   "logging": "debug",
+  "logFormat": "text",
+  "testTelemetry": {
+    "secret": ""
+  },
   "now": false,
   "maxLogLine": 80,
   "appInsights": {
@@ -155,7 +159,7 @@
     "appenders": {
       "out": {
         "layout": {
-          "pattern": "%[%d | %p |%X{catFormatted}|%] %m%n",
+          "pattern": "%[%d | %p |%X{catFormatted}|%] %X{traceId} %m%n",
           "type": "pattern"
         },
         "type": "stdout"
@@ -166,6 +170,7 @@
     }
   },
   "feature": {
+    "testTelemetryEnabled": false,
     "appInsightsEnabled": true,
     "proxyEnabled": false,
     "secureCookieEnabled": true,

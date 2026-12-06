@@ -536,8 +536,8 @@ export function buildBaselineSectionHtml(comparison: BaselineComparison): string
       comparison.notInBaseline,
       (item) =>
         `<strong>${escapeHtml(item.scope)}</strong>: ${escapeHtml(item.engines.join(', '))}${
-          item.noCoverageRecord
-            ? ' (findings published without a record of which engines completed, so they are not compared)'
+          item.enginesWithoutCoverageRecord
+            ? ` (findings for ${escapeHtml(item.enginesWithoutCoverageRecord.join(', '))} published without a record of which engines completed, so they are not compared)`
             : ''
         }`,
       'Every page state and engine in this run is in the baseline.'

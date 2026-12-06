@@ -92,6 +92,14 @@ export type NotCoveredScope = {
   noCoverageRecord?: boolean;
 };
 
+/** A page state in the comparison, listed once with every engine that was not compared on it. */
+export type NotInBaselineScope = {
+  scope: string;
+  engines: string[];
+  /** Engines whose findings were published without a record that the engine completed. */
+  enginesWithoutCoverageRecord?: string[];
+};
+
 export type BaselineComparison =
   | { baselineFound: false; baselinePath: string; error?: string }
   | {
@@ -109,7 +117,7 @@ export type BaselineComparison =
        * Page states, or engines on a page state, that the baseline did not cover, or whose findings carry no record of
        * which engines completed; their findings are not called new.
        */
-      notInBaseline: NotCoveredScope[];
+      notInBaseline: NotInBaselineScope[];
     };
 
 /**
@@ -136,6 +144,8 @@ const UUID = /[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}/gi;
  * The counter changes with what else rendered first, so it says nothing about which control is meant.
  */
 const COUNTER_ID = /(?<![a-z\d-])((?:mat|cdk|ngb|ng)-[a-z][a-z\d-]*?-|collection-item-)\d+(?!\d)/gi;
+/** Angular animations also number the component in `ng-tns-c<component>-<n>`; that number is generated too, at any length. */
+const ANIMATION_COMPONENT_ID = /(?<![a-z\d-])ng-tns-c\d+/gi;
 /** Emulated view encapsulation attributes (`_ngcontent-ng-c1234567`, `_nghost-abc-c12`) carry a generated suffix. */
 const ENCAPSULATION_ATTRIBUTE = /_ng(?:content|host)-[\w-]+/g;
 /** Four or more digits: case references, hearing ids, timestamps. */
@@ -151,6 +161,7 @@ export function normaliseTarget(target: string): string {
     .replace(UUID, '#')
     .replace(ENCAPSULATION_ATTRIBUTE, (attribute) => attribute.replace(/\d+/g, '#'))
     .replace(COUNTER_ID, '$1#')
+    .replace(ANIMATION_COMPONENT_ID, 'ng-tns-c#')
     .replace(LONG_DIGIT_RUN, '#');
 }
 
@@ -311,12 +322,12 @@ export function compareWithBaseline(
     (finding) => coveredByBaseline(finding.scope, finding.engine) && ranNow(finding.scope, finding.engine)
   );
 
-  const notInBaseline: NotCoveredScope[] = [
+  const notInBaseline = mergeNotCoveredScopes([
     ...Object.entries(currentScopes)
       .map(([scope, engines]) => ({ scope, engines: engines.filter((engine) => !coveredByBaseline(scope, engine)) }))
       .filter((item) => item.engines.length > 0),
     ...collectUncoveredScopes(entries),
-  ];
+  ]);
 
   const increasedFindings: IncreasedFinding[] = [];
   const escalatedFindings: FindingFingerprint[] = [];
@@ -356,6 +367,29 @@ export function compareWithBaseline(
     treeChanges: treeChanges.sort((a, b) => a.scope.localeCompare(b.scope)),
     notInBaseline,
   };
+}
+
+/**
+ * One row per page state: a scope can be outside the baseline for some engines and lack a coverage record for others.
+ * Engines are merged, and those without a coverage record are named so the row still says why each is not compared.
+ */
+function mergeNotCoveredScopes(items: NotCoveredScope[]): NotInBaselineScope[] {
+  const byScope = new Map<string, { engines: Set<string>; withoutRecord: Set<string> }>();
+  for (const item of items) {
+    const merged = byScope.get(item.scope) ?? { engines: new Set<string>(), withoutRecord: new Set<string>() };
+    for (const engine of item.engines) {
+      merged.engines.add(engine);
+      if (item.noCoverageRecord) merged.withoutRecord.add(engine);
+    }
+    byScope.set(item.scope, merged);
+  }
+  return Array.from(byScope.entries())
+    .map(([scope, { engines, withoutRecord }]) => ({
+      scope,
+      engines: Array.from(engines).sort(),
+      ...(withoutRecord.size > 0 ? { enginesWithoutCoverageRecord: Array.from(withoutRecord).sort() } : {}),
+    }))
+    .sort((a, b) => a.scope.localeCompare(b.scope));
 }
 
 /** Lines present on one side only, as a multiset, so a moved block reads as unchanged and a repeated row is still counted. */

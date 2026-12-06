@@ -6,7 +6,7 @@ import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
 import * as prettier from 'prettier';
-import { summarizeAxeOutcome } from '../../E2E/utils/accessibility/accessibilityAudit';
+import { auditAccessibilityPage, summarizeAxeOutcome } from '../../E2E/utils/accessibility/accessibilityAudit';
 import {
   releaseAccessibilityTestDataSeed,
   seedAccessibilityTestData,
@@ -308,6 +308,8 @@ test.describe('findings baseline', { tag: '@svc-internal' }, () => {
     expect(normaliseTarget('#mat-select-value-11')).toBe('#mat-select-value-#');
     expect(normaliseTarget('#mat-option-4, #mat-radio-2, #cdk-overlay-0')).toBe('#mat-option-#, #mat-radio-#, #cdk-overlay-#');
     expect(normaliseTarget('div.ng-tns-c1234-5')).toBe('div.ng-tns-c#-#');
+    expect(normaliseTarget('div.ng-tns-c12-5')).toBe('div.ng-tns-c#-#');
+    expect(normaliseTarget('div.ng-tns-c7-0')).toBe(normaliseTarget('div.ng-tns-c345-11'));
     expect(normaliseTarget('#collection-item-4')).toBe('#collection-item-#');
     expect(normaliseTarget('[_ngcontent-ng-c1234567] > span[_nghost-abc-c12]')).toBe('[_ngcontent-ng-c#] > span[_nghost-abc-c#]');
     expect(normaliseTarget('#format-input-3')).toBe('#format-input-3');
@@ -411,8 +413,30 @@ test.describe('findings baseline', { tag: '@svc-internal' }, () => {
     const before = buildBaseline(entries);
     const comparison = compareWithBaseline(entries, before, 'b.json');
     if (!comparison.baselineFound) throw new Error('expected a baseline');
-    expect(comparison.notInBaseline).toEqual([{ scope: 'Case list / Login', engines: ['axe'], noCoverageRecord: true }]);
-    expect(buildBaselineSectionHtml(comparison)).toContain('without a record of which engines completed');
+    expect(comparison.notInBaseline).toEqual([
+      { scope: 'Case list / Login', engines: ['axe'], enginesWithoutCoverageRecord: ['axe'] },
+    ]);
+    expect(buildBaselineSectionHtml(comparison)).toContain(
+      'findings for axe published without a record of which engines completed'
+    );
+  });
+
+  test('lists a page state once when it is outside the baseline for one engine and lacks a coverage record for another', () => {
+    const before = buildBaseline([summaryEntry('Results', ['axe'])]);
+    const now = [
+      summaryEntry('Results', ['axe', 'reflow']),
+      engineEntry('keyboard', 'Results', [{ rule: 'focus-not-visible', targets: ['#save'] }]),
+    ];
+
+    const comparison = compareWithBaseline(now, before, '/baseline.json');
+
+    if (!comparison.baselineFound) throw new Error('expected a baseline');
+    expect(comparison.notInBaseline).toEqual([
+      { scope: 'Case list / Results', engines: ['keyboard', 'reflow'], enginesWithoutCoverageRecord: ['keyboard'] },
+    ]);
+    const html = buildBaselineSectionHtml(comparison);
+    expect(html).toContain('Not covered by the baseline (1)');
+    expect(html.match(/Case list \/ Results/g)).toHaveLength(1);
   });
 
   test('reads coverage from any entry that records its engines', () => {
@@ -870,6 +894,46 @@ test.describe('page summary handover', { tag: '@svc-internal' }, () => {
     const html = await fs.readFile(path.join(evidenceDir, entry!.htmlFileName), 'utf8');
     expect(html).toContain('Still needs a person');
     expect(html).toContain('1.1.1 Text alternatives');
+  });
+});
+
+test.describe('audit to page summary', { tag: '@svc-internal' }, () => {
+  test('publishes the handover and the audit start time with the page summary', async ({ page }, testInfo) => {
+    const evidenceDir = await tempDir();
+    await page.setContent(shell('<img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="Logo" width="5" height="5">'));
+    const previousEngines = {
+      A11Y_ENGINES: process.env.A11Y_ENGINES,
+      PLAYWRIGHT_A11Y_ENGINES: process.env.PLAYWRIGHT_A11Y_ENGINES,
+    };
+    delete process.env.A11Y_ENGINES;
+    delete process.env.PLAYWRIGHT_A11Y_ENGINES;
+    const before = new Date().toISOString();
+    try {
+      await withEnv({ PW_A11Y_EVIDENCE_DIR: evidenceDir, PW_A11Y_BASELINE_FILE: path.join(evidenceDir, 'none.json') }, () =>
+        auditAccessibilityPage(page, testInfo, {
+          defaultEngines: ['wave-like'],
+          feature: 'Audit',
+          pageState: 'Handover',
+          context: { dataMode: 'mocked' },
+        })
+      );
+    } finally {
+      for (const [key, value] of Object.entries(previousEngines)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+
+    const manifest = JSON.parse(
+      await fs.readFile(path.join(evidenceDir, 'manifest.json'), 'utf8')
+    ) as PublishedAccessibilityEvidenceEntry[];
+    const entry = manifest.find((item) => item.engine === 'summary');
+    expect(entry?.context).toEqual({ dataMode: 'mocked' });
+    expect(entry?.engines).toEqual(['wave-like']);
+    expect(entry?.auditStartedAt).toBeDefined();
+    expect(entry!.auditStartedAt! >= before).toBe(true);
+    expect(entry?.manualChecks?.some((check) => check.criterion === '1.1.1')).toBe(true);
+    expect(entry?.accessibilityTree).toContain('img "Logo"');
   });
 });
 

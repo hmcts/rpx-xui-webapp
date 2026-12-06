@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module';
 import { expect, test } from '@playwright/test';
 import { collectKeyboardAccessibilityFindings } from '../../E2E/utils/accessibility/keyboardAccessibility';
 import { collectReflowAccessibilityFindings, REFLOW_REVIEW_RULES } from '../../E2E/utils/accessibility/reflowAccessibility';
@@ -7,6 +8,9 @@ import {
   resolveAccessibilityEngines,
 } from '../../E2E/utils/accessibility/accessibilityAudit';
 import { KEYBOARD_COVERAGE_RULES } from '../../E2E/utils/accessibility/keyboardAccessibility';
+
+const GOVUK_FRONTEND_CSS = createRequire(import.meta.url).resolve('govuk-frontend/dist/govuk/govuk-frontend.min.css');
+const STATE_FIXTURE_URL = 'http://a11y-fixture.test/reflow-state';
 
 const GOOD_FOCUS_STYLE = `
   a:focus, button:focus, input:focus { outline: 3px solid #fd0; box-shadow: 0 4px #0b0c0c; }
@@ -252,6 +256,26 @@ test.describe('reflow accessibility engine', { tag: '@svc-internal' }, () => {
     expect(evidence.findings[0].message).toContain('no element box reaches that far');
   });
 
+  test('words page-wide overflow it cannot attribute neutrally, without blaming unbroken text', async ({ page: browserPage }) => {
+    await browserPage.setContent(
+      page(
+        `<div id="drawer" style="position: absolute; top: 0; left: 100%; width: 300px; visibility: hidden">
+           <a href="/settings">Settings</a>
+         </div>`
+      )
+    );
+
+    const evidence = await collectReflowAccessibilityFindings(browserPage);
+
+    expect(evidence.findings).toEqual([
+      {
+        rule: 'reflow-320-horizontal-scroll',
+        message: expect.stringContaining('no single visible element explains it; check hidden or off-screen content'),
+      },
+    ]);
+    expect(evidence.findings[0].message).not.toContain('this unbroken text');
+  });
+
   test('does not report a flex item or inline-block that is only wide because it holds a wide table', async ({
     page: browserPage,
   }) => {
@@ -327,6 +351,45 @@ test.describe('640px viewport and 1.4.4 resize text', { tag: '@svc-internal' }, 
         message: expect.stringContaining('12px, smaller than 19px'),
       }),
     ]);
+    expect(evidence.findings[0].message).toContain('126% of default size at 200% zoom');
+    expect(findingsOutcome('reflow', evidence.findings, REFLOW_REVIEW_RULES)).toMatchObject({
+      status: 'needs-review',
+      issueCount: 0,
+      reviewRules: ['resize-text-shrunk'],
+    });
+  });
+
+  test("counts GOV.UK Frontend's responsive type scale for review, not as an issue", async ({ page: browserPage }) => {
+    await browserPage.setViewportSize({ width: 1280, height: 800 });
+    await browserPage.setContent(
+      `<!doctype html><html lang="en" class="govuk-template"><head><title>Fixture</title></head>
+       <body class="govuk-template__body">
+         <main class="govuk-main-wrapper" id="main-content">
+           <h1 class="govuk-heading-l" id="page-heading">Case details</h1>
+           <p class="govuk-body" id="case-summary">The case is waiting for a hearing date.</p>
+         </main>
+       </body></html>`
+    );
+    await browserPage.addStyleTag({ path: GOVUK_FRONTEND_CSS });
+
+    const evidence = await collectReflowAccessibilityFindings(browserPage);
+
+    expect(evidence.findings).toEqual([
+      expect.objectContaining({
+        rule: 'resize-text-shrunk',
+        selector: '#page-heading',
+        message: expect.stringContaining('133% of default size at 200% zoom'),
+      }),
+      expect.objectContaining({
+        rule: 'resize-text-shrunk',
+        selector: '#case-summary',
+        message: expect.stringContaining('168% of default size at 200% zoom'),
+      }),
+    ]);
+    expect(findingsOutcome('reflow', evidence.findings, REFLOW_REVIEW_RULES)).toMatchObject({
+      status: 'needs-review',
+      issueCount: 0,
+    });
   });
 
   test('reports a control that a narrow-width breakpoint hides with no toggle to reveal it', async ({ page: browserPage }) => {
@@ -345,7 +408,9 @@ test.describe('640px viewport and 1.4.4 resize text', { tag: '@svc-internal' }, 
     expect(findingsOutcome('reflow', evidence.findings, REFLOW_REVIEW_RULES)).toMatchObject({ status: 'issues-found' });
   });
 
-  test('counts a control behind a mobile menu toggle for review and closes the menu again', async ({ page: browserPage }) => {
+  test('counts a control hidden while a collapsed menu toggle is shown for review, without opening the menu', async ({
+    page: browserPage,
+  }) => {
     await browserPage.setContent(
       page(
         `<nav>
@@ -371,7 +436,7 @@ test.describe('640px viewport and 1.4.4 resize text', { tag: '@svc-internal' }, 
       expect.objectContaining({
         rule: 'resize-text-control-behind-toggle',
         selector: '#nav-cases',
-        message: expect.stringContaining('"Menu"'),
+        message: expect.stringContaining('collapsed menu or disclosure ("Menu")'),
       }),
     ]);
     expect(findingsOutcome('reflow', evidence.findings, REFLOW_REVIEW_RULES)).toMatchObject({
@@ -379,8 +444,9 @@ test.describe('640px viewport and 1.4.4 resize text', { tag: '@svc-internal' }, 
       issueCount: 0,
       reviewRules: ['resize-text-control-behind-toggle'],
     });
-    expect(evidence.resizeText).toMatchObject({ togglesTried: 1, toggleRestoreFailed: false });
+    expect(evidence.resizeText).toMatchObject({ collapsedDisclosures: 1 });
     await expect(browserPage.locator('#menu-toggle')).toHaveAttribute('aria-expanded', 'false');
+    await expect(browserPage.locator('#nav-list')).not.toHaveClass(/open/);
   });
 
   test('passes a responsive page that keeps its text size and controls', async ({ page: browserPage }) => {
@@ -398,7 +464,62 @@ test.describe('640px viewport and 1.4.4 resize text', { tag: '@svc-internal' }, 
     const evidence = await collectReflowAccessibilityFindings(browserPage);
 
     expect(evidence.findings).toEqual([]);
-    expect(evidence.resizeText).toMatchObject({ controls: 3, togglesTried: 0 });
+    expect(evidence.resizeText).toMatchObject({ controls: 3, collapsedDisclosures: 0 });
+  });
+
+  test('leaves the DOM, URL, session storage, focus and pointer untouched', async ({ page: browserPage }) => {
+    await browserPage.route(STATE_FIXTURE_URL, (route) =>
+      route.fulfill({
+        contentType: 'text/html',
+        body: page(
+          `<div class="govuk-accordion">
+             <button type="button" id="accordion-toggle" aria-expanded="false">Show all sections</button>
+           </div>
+           <nav>
+             <button type="button" id="menu-toggle" aria-expanded="false">Menu</button>
+             <ul id="nav-list"><li><a id="nav-cases" href="/cases">Cases</a></li></ul>
+           </nav>
+           <label for="search">Search</label><input id="search">
+           <script>
+             window.__pointerEvents = [];
+             for (const type of ['pointerover', 'pointermove', 'pointerdown', 'click']) {
+               document.addEventListener(type, () => window.__pointerEvents.push(type), true);
+             }
+             document.getElementById('accordion-toggle').addEventListener('click', (event) => {
+               event.currentTarget.setAttribute('aria-expanded', 'true');
+               sessionStorage.setItem('accordion-open', 'true');
+             });
+             document.getElementById('menu-toggle').addEventListener('click', (event) => {
+               event.currentTarget.setAttribute('aria-expanded', 'true');
+               document.getElementById('nav-list').classList.add('open');
+               location.hash = 'menu-open';
+             });
+           </script>`,
+          `${GOOD_FOCUS_STYLE}
+           #menu-toggle { display: none; }
+           @media (max-width: 700px) { #menu-toggle { display: inline-block; } #nav-list:not(.open) { display: none; } }`
+        ),
+      })
+    );
+    await browserPage.goto(STATE_FIXTURE_URL);
+    await browserPage.locator('#search').focus();
+    const snapshot = () =>
+      browserPage.evaluate(() => ({
+        html: document.documentElement.outerHTML,
+        url: location.href,
+        storage: JSON.stringify({ ...sessionStorage }),
+        focused: document.activeElement?.id,
+        pointerEvents: (window as unknown as { __pointerEvents: string[] }).__pointerEvents.length,
+      }));
+    const before = await snapshot();
+
+    const evidence = await collectReflowAccessibilityFindings(browserPage);
+
+    expect(evidence.findings).toEqual([
+      expect.objectContaining({ rule: 'resize-text-control-behind-toggle', selector: '#nav-cases' }),
+    ]);
+    expect(await snapshot()).toEqual(before);
+    expect(before).toMatchObject({ focused: 'search', storage: '{}', pointerEvents: 0 });
   });
 });
 

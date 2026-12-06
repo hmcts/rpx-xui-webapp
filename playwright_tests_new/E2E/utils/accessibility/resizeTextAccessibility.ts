@@ -1,4 +1,4 @@
-import type { ElementHandle, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 
 /**
  * 1.4.4 resize text. Browser zoom to 200% on a 1280px screen lays the page out in a 640 CSS px viewport and draws
@@ -13,22 +13,25 @@ export type ResizeTextFinding = {
   html?: string;
 };
 
-/** A control that one menu or disclosure toggle reveals is usable, but whether that is obvious needs a person. */
-export const RESIZE_TEXT_REVIEW_RULES: ReadonlySet<string> = new Set(['resize-text-control-behind-toggle']);
+/**
+ * Counted for review rather than as issues. A control that may sit behind a collapsed menu needs a person to open
+ * it. Smaller text at 640px is usually a designed responsive type scale (GOV.UK Frontend drops body text from 19px
+ * to 16px below 641px), so a person judges whether the zoomed size stays readable.
+ */
+export const RESIZE_TEXT_REVIEW_RULES: ReadonlySet<string> = new Set(['resize-text-shrunk', 'resize-text-control-behind-toggle']);
 
 export type ResizeTextEvidence = {
   label: string;
   textElements: number;
   controls: number;
-  togglesTried: number;
-  toggleRestoreFailed: boolean;
+  /** Collapsed menu or disclosure toggles the narrow layout shows; never opened by the check. */
+  collapsedDisclosures: number;
 };
 
 const MAX_TEXT_ELEMENTS = 300;
 const MAX_CONTROLS = 100;
-const MAX_TOGGLES = 3;
+const MAX_NAMED_DISCLOSURES = 3;
 const MAX_FINDINGS_PER_RULE = 10;
-const TOGGLE_CLICK_TIMEOUT_MS = 2_000;
 /** Sub-pixel rounding differs between layouts; a real breakpoint change is far larger. */
 const FONT_SIZE_TOLERANCE_PX = 0.5;
 const STATE_KEY = '__a11yResizeTextBaseline';
@@ -36,9 +39,6 @@ const STATE_KEY = '__a11yResizeTextBaseline';
 type BrowserState = {
   text: Array<{ element: Element; fontSize: number }>;
   controls: Array<{ element: Element; key: string }>;
-  missing: number[];
-  revealedBy: Map<number, string>;
-  toggles: Element[];
   controlSelector: string;
   usable: (element: Element) => boolean;
   controlKey: (element: Element) => string;
@@ -88,9 +88,6 @@ export async function captureResizeTextBaseline(page: Page): Promise<void> {
       const state: BrowserState = {
         text,
         controls,
-        missing: [],
-        revealedBy: new Map(),
-        toggles: [],
         controlSelector,
         usable,
         controlKey,
@@ -103,16 +100,16 @@ export async function captureResizeTextBaseline(page: Page): Promise<void> {
 }
 
 /**
- * Compares the current (enlarged) layout with the baseline. A control that is no longer usable is opened up with
- * at most `MAX_TOGGLES` collapsed menu or disclosure toggles, each clicked once and closed again.
+ * Compares the current (enlarged) layout with the baseline. It only reads the page: nothing is clicked or hovered,
+ * so later engines see the page as the user left it. A control the narrow layout no longer shows is counted for
+ * review when that layout shows a collapsed menu or disclosure that may hold it, and as an issue otherwise.
  */
 export async function compareResizeTextWithBaseline(
   page: Page,
-  label: string,
-  settleLayout: () => Promise<void>
+  label: string
 ): Promise<{ findings: ResizeTextFinding[]; evidence: ResizeTextEvidence }> {
   const comparison = await page.evaluate(
-    ({ key, tolerance, maxToggles }) => {
+    ({ key, tolerance, maxDisclosures }) => {
       const state = (window as unknown as Record<string, BrowserState>)[key];
       const shrunk = state.text
         .filter(({ element }) => state.usable(element))
@@ -133,76 +130,49 @@ export async function compareResizeTextWithBaseline(
           .filter((element) => state.usable(element))
           .map((element) => state.controlKey(element))
       );
-      const isAvailable = (index: number): boolean =>
-        state.usable(state.controls[index].element) || availableKeys.has(state.controls[index].key);
-      state.missing = state.controls.map((_, index) => index).filter((index) => !isAvailable(index));
-      state.toggles =
-        state.missing.length > 0
-          ? Array.from(
-              document.body.querySelectorAll(
-                'button[aria-expanded="false"], [role="button"][aria-expanded="false"], details:not([open]) > summary'
-              )
-            )
-              .filter((element) => state.usable(element))
-              .slice(0, maxToggles)
-          : [];
-      return { shrunk, textElements: state.text.length, controls: state.controls.length, toggles: state.toggles.length };
+      const missing = state.controls
+        .filter(({ element, key: controlKey }) => !state.usable(element) && !availableKeys.has(controlKey))
+        .map(({ element }) => ({ selector: state.selectorFor(element), html: element.outerHTML.slice(0, 400) }));
+      const disclosures = Array.from(
+        document.body.querySelectorAll(
+          'button[aria-expanded="false"], [role="button"][aria-expanded="false"], details:not([open]) > summary'
+        )
+      )
+        .filter((element) => state.usable(element))
+        .map(
+          (element) =>
+            element.getAttribute('aria-label') || element.textContent?.replace(/\s+/g, ' ').trim().slice(0, 80) || element.tagName
+        );
+      return {
+        shrunk,
+        missing,
+        disclosures: disclosures.slice(0, maxDisclosures),
+        collapsedDisclosures: disclosures.length,
+        textElements: state.text.length,
+        controls: state.controls.length,
+      };
     },
-    { key: STATE_KEY, tolerance: FONT_SIZE_TOLERANCE_PX, maxToggles: MAX_TOGGLES }
+    { key: STATE_KEY, tolerance: FONT_SIZE_TOLERANCE_PX, maxDisclosures: MAX_NAMED_DISCLOSURES }
   );
 
-  let toggleRestoreFailed = false;
-  if (comparison.toggles > 0) {
-    const toggleList = await page.evaluateHandle(
-      (key) => (window as unknown as Record<string, BrowserState>)[key].toggles,
-      STATE_KEY
-    );
-    const toggles = Array.from((await toggleList.getProperties()).values())
-      .map((handle) => handle.asElement())
-      .filter((handle): handle is ElementHandle<Element> => Boolean(handle));
-    for (const toggle of toggles) {
-      toggleRestoreFailed = (await tryToggle(toggle, settleLayout)) || toggleRestoreFailed;
-    }
-    await toggleList.dispose();
-  }
-
-  const missing = await page.evaluate((key) => {
-    const state = (window as unknown as Record<string, BrowserState>)[key];
-    return state.missing.map((index) => {
-      const { element } = state.controls[index];
-      return {
-        selector: state.selectorFor(element),
-        html: element.outerHTML.slice(0, 400),
-        revealedBy: state.revealedBy.get(index),
-      };
-    });
-  }, STATE_KEY);
+  const disclosureNames = comparison.disclosures.map((name) => `"${name}"`).join(', ');
+  const missingRule: ResizeTextFinding['rule'] =
+    comparison.collapsedDisclosures > 0 ? 'resize-text-control-behind-toggle' : 'resize-text-control-missing';
+  const missingMessage =
+    comparison.collapsedDisclosures > 0
+      ? `Review: at ${label} this control is not shown, and the layout shows a collapsed menu or disclosure (${disclosureNames}) that may reveal it. Check the control can be reached through a toggle that is easy to find and works with a keyboard.`
+      : `At ${label} this control is no longer shown or enabled, and the layout shows no collapsed menu or disclosure that could reveal it.`;
 
   const findings: ResizeTextFinding[] = [
     ...comparison.shrunk.slice(0, MAX_FINDINGS_PER_RULE).map(({ selector, html, before, after }): ResizeTextFinding => ({
       rule: 'resize-text-shrunk',
-      message: `At ${label} this text is ${after}px, smaller than ${before}px in the default layout, so it does not reach 200% with browser zoom.`,
+      message: `Review: at ${label} this text is ${after}px, smaller than ${before}px in the default layout, so it reaches ${Math.round(((2 * after) / before) * 100)}% of default size at 200% zoom rather than 200%. A responsive type scale (such as GOV.UK Frontend's) does this by design; check the text stays readable.`,
       selector,
       html,
     })),
-    ...missing
-      .filter((control) => !control.revealedBy)
+    ...comparison.missing
       .slice(0, MAX_FINDINGS_PER_RULE)
-      .map(({ selector, html }): ResizeTextFinding => ({
-        rule: 'resize-text-control-missing',
-        message: `At ${label} this control is no longer shown or enabled, and no single menu or disclosure toggle reveals it.`,
-        selector,
-        html,
-      })),
-    ...missing
-      .filter((control) => control.revealedBy)
-      .slice(0, MAX_FINDINGS_PER_RULE)
-      .map(({ selector, html, revealedBy }): ResizeTextFinding => ({
-        rule: 'resize-text-control-behind-toggle',
-        message: `Review: at ${label} this control is only shown after opening "${revealedBy}". Check the toggle is easy to find and works with a keyboard.`,
-        selector,
-        html,
-      })),
+      .map(({ selector, html }): ResizeTextFinding => ({ rule: missingRule, message: missingMessage, selector, html })),
   ];
   return {
     findings,
@@ -210,8 +180,7 @@ export async function compareResizeTextWithBaseline(
       label,
       textElements: comparison.textElements,
       controls: comparison.controls,
-      togglesTried: comparison.toggles,
-      toggleRestoreFailed,
+      collapsedDisclosures: comparison.collapsedDisclosures,
     },
   };
 }
@@ -220,42 +189,4 @@ export async function clearResizeTextBaseline(page: Page): Promise<void> {
   await page.evaluate((key) => {
     delete (window as unknown as Record<string, unknown>)[key];
   }, STATE_KEY);
-}
-
-/** Opens one toggle, records which missing controls it reveals, and closes it again. Returns true if closing failed. */
-async function tryToggle(toggle: ElementHandle<Element>, settleLayout: () => Promise<void>): Promise<boolean> {
-  try {
-    await toggle.click({ timeout: TOGGLE_CLICK_TIMEOUT_MS });
-  } catch {
-    // A toggle that cannot be clicked reveals nothing; the controls stay missing.
-    return false;
-  }
-  await settleLayout();
-  await toggle.evaluate((element, key) => {
-    const state = (window as unknown as Record<string, BrowserState>)[key];
-    const name = element.getAttribute('aria-label') || element.textContent?.replace(/\s+/g, ' ').trim() || element.tagName;
-    const availableKeys = new Set(
-      Array.from(document.body.querySelectorAll(state.controlSelector))
-        .filter((candidate) => state.usable(candidate))
-        .map((candidate) => state.controlKey(candidate))
-    );
-    for (const index of state.missing) {
-      const control = state.controls[index];
-      if (!state.revealedBy.has(index) && (state.usable(control.element) || availableKeys.has(control.key))) {
-        state.revealedBy.set(index, name.slice(0, 80));
-      }
-    }
-  }, STATE_KEY);
-  const isOpen = () =>
-    toggle.evaluate(
-      (element) => element.getAttribute('aria-expanded') === 'true' || Boolean(element.parentElement?.matches('details[open]'))
-    );
-  if (!(await isOpen())) return false;
-  try {
-    await toggle.click({ timeout: TOGGLE_CLICK_TIMEOUT_MS });
-    await settleLayout();
-    return await isOpen();
-  } catch {
-    return true;
-  }
 }

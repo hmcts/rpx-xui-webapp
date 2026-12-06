@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { installColourHelpers, type IndicatorSnapshot } from './colourContrast';
+import { installColourHelpers, type IndicatorSnapshot, type SettleStats } from './colourContrast';
 
 export type KeyboardFinding = {
   rule:
@@ -25,6 +25,8 @@ export type KeyboardEvidence = {
   completedCycle: boolean;
   /** The total wait for focus transitions ran out, so later stops were judged without waiting for them to finish. */
   settleBudgetSpent: boolean;
+  /** How many stops waited for focus transitions, and how many infinite animations (spinners) were not waited for. */
+  settle: SettleStats;
   findings: KeyboardFinding[];
 };
 
@@ -92,6 +94,7 @@ export async function collectKeyboardAccessibilityFindings(
   const seen = new Set<string>();
   let completedCycle = false;
   let settleBudgetSpent = false;
+  let settle: SettleStats = { waits: 0, infiniteAnimationsIgnored: 0 };
   let previousKey = '';
   let repeats = 0;
 
@@ -182,7 +185,10 @@ export async function collectKeyboardAccessibilityFindings(
       }
     }
 
-    settleBudgetSpent = await page.evaluate(() => window.__a11yColour!.settleBudgetSpent());
+    ({ settleBudgetSpent, settle } = await page.evaluate(() => ({
+      settleBudgetSpent: window.__a11yColour!.settleBudgetSpent(),
+      settle: window.__a11yColour!.settleStats(),
+    })));
     const stoppedByFinding = findings.some(
       (finding) => finding.rule === 'keyboard-trap' || finding.rule === 'keyboard-focus-lost'
     );
@@ -206,6 +212,7 @@ export async function collectKeyboardAccessibilityFindings(
     tabStops: stops.map(({ index, selector, name, tag }) => ({ index, selector, name, tag })),
     completedCycle,
     settleBudgetSpent,
+    settle,
     findings,
   };
 }

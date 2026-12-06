@@ -2,6 +2,10 @@ import { expect, test, type Page } from '@playwright/test';
 import { observeRouteChange, routeChangeChecks } from '../../E2E/utils/accessibility/accessibilityAssertions';
 import { findingsOutcome } from '../../E2E/utils/accessibility/accessibilityAudit';
 import {
+  runAccessibilityBehaviourChecks,
+  type AccessibilityCheckOutcome,
+} from '../../E2E/utils/accessibility/accessibilityChecks';
+import {
   groupFindingsByComponent,
   resolveFindingComponents,
   type PublishedAccessibilityEvidenceEntry,
@@ -165,91 +169,111 @@ test.describe('credential, dialog and status message rules', { tag: '@svc-intern
   });
 });
 
+const APP_ORIGIN = 'http://route-change.test';
+
+/** Serves the fixture from a real origin, so pushState can change the path the way the webapp's router does. */
+async function serve(browserPage: Page, html: string, path: string): Promise<void> {
+  await browserPage.route(`${APP_ORIGIN}/**`, (route) => route.fulfill({ contentType: 'text/html', body: html }));
+  await browserPage.goto(`${APP_ORIGIN}${path}`);
+}
+
 /** A minimal single-page app: the link swaps the main content, optionally retitles the page and moves focus. */
 async function singlePageApp(browserPage: Page, behaviour: { retitle: boolean; focusHeading: boolean }): Promise<void> {
-  await browserPage.setContent(`<!doctype html><html lang="en"><head><title>Case list - Service</title></head><body>
-    <header><nav><a href="#find" id="find-link">Find case</a></nav></header>
+  await serve(
+    browserPage,
+    `<!doctype html><html lang="en"><head><title>Case list - Service</title></head><body>
+    <header><nav><a href="/cases/case-search" id="find-link">Find case</a></nav></header>
     <main id="content"><h1>Case list</h1></main>
     <script>
       document.getElementById('find-link').addEventListener('click', (event) => {
         event.preventDefault();
-        history.pushState({}, '', '#find');
+        history.pushState({}, '', '/cases/case-search');
         document.getElementById('content').innerHTML = '<h1 tabindex="-1" id="heading">Find case</h1>';
         ${behaviour.retitle ? "document.title = 'Find case - Service';" : ''}
         ${behaviour.focusHeading ? "document.getElementById('heading').focus();" : ''}
       });
     </script>
-  </body></html>`);
+  </body></html>`,
+    '/cases'
+  );
 }
 
 /** Same-document paging whose trigger stays inside main: the link is still there (and focused) after navigation. */
 async function pagedResults(browserPage: Page, behaviour: { focusHeading: boolean }): Promise<void> {
-  await browserPage.setContent(`<!doctype html><html lang="en"><head><title>Results page 1 - Service</title></head><body>
+  await serve(
+    browserPage,
+    `<!doctype html><html lang="en"><head><title>Results page 1 - Service</title></head><body>
     <main id="content">
       <h1 tabindex="-1" id="heading">Results page 1</h1>
-      <nav aria-label="Pagination"><a href="#page-2" id="next-link">Next page</a></nav>
+      <nav aria-label="Pagination"><a href="/results?page=2" id="next-link">Next page</a></nav>
     </main>
     <script>
       document.getElementById('next-link').addEventListener('click', (event) => {
         event.preventDefault();
-        history.pushState({}, '', '#page-2');
+        history.pushState({}, '', '/results?page=2');
         document.getElementById('heading').textContent = 'Results page 2';
         document.title = 'Results page 2 - Service';
         ${behaviour.focusHeading ? "document.getElementById('heading').focus();" : ''}
       });
     </script>
-  </body></html>`);
+  </body></html>`,
+    '/results'
+  );
 }
 
-type RouteCheckResult = { name: string; status: 'passed' | 'failed' | 'needs-review' | 'known'; message?: string };
-
-async function runRouteChecks(browserPage: Page, trigger = '#find-link', heading = 'Find case'): Promise<RouteCheckResult[]> {
+/** Runs the route-change checks through the audit's own runner, which skips checks once the URL leaves the page. */
+async function runRouteChecks(
+  browserPage: Page,
+  trigger = '#find-link',
+  heading = 'Find case'
+): Promise<AccessibilityCheckOutcome[]> {
+  const auditedUrl = browserPage.url();
   const checks = routeChangeChecks(browserPage, {
     navigate: () => browserPage.locator(trigger).click(),
     ready: () => expect(browserPage.getByRole('heading', { level: 1, name: heading })).toBeVisible(),
   });
-  const outcomes: RouteCheckResult[] = [];
-  for (const check of checks) {
-    try {
-      const report = await check.run();
-      outcomes.push(report ? { name: check.name, ...report } : { name: check.name, status: 'passed' });
-    } catch (error) {
-      outcomes.push({ name: check.name, status: 'failed', message: error instanceof Error ? error.message : String(error) });
-    }
-  }
+  const outcomes = await runAccessibilityBehaviourChecks(browserPage, checks, { auditedUrl, knownFindings: [] });
+  expect(browserPage.url(), 'The fixture should leave the audited URL, as the webapp router does.').not.toBe(auditedUrl);
   return outcomes;
 }
 
 test.describe('route change checks', { tag: '@svc-internal' }, () => {
   test('pass when focus moves to the new heading and the title changes', async ({ page: browserPage }) => {
     await singlePageApp(browserPage, { retitle: true, focusHeading: true });
-    expect((await runRouteChecks(browserPage)).map((outcome) => outcome.status)).toEqual(['passed', 'passed']);
+    expect((await runRouteChecks(browserPage)).map((outcome) => outcome.status)).toEqual(['passed']);
   });
 
   test('ask for review, not fail, when focus stays on the activated menu link', async ({ page: browserPage }) => {
     await singlePageApp(browserPage, { retitle: true, focusHeading: false });
     const outcomes = await runRouteChecks(browserPage);
-    expect(outcomes.map((outcome) => outcome.status)).toEqual(['needs-review', 'passed']);
+    expect(outcomes.map((outcome) => outcome.status)).toEqual(['needs-review']);
     expect(outcomes[0]).toMatchObject({ rules: ['route-change-focus'] });
     expect(outcomes[0].message).toContain('focus stayed on the trigger');
   });
 
-  test('fail the title check when the title does not change', async ({ page: browserPage }) => {
+  test('fail when the title does not change after the route changes', async ({ page: browserPage }) => {
     await singlePageApp(browserPage, { retitle: false, focusHeading: true });
-    expect((await runRouteChecks(browserPage)).map((outcome) => outcome.status)).toEqual(['passed', 'failed']);
+    const outcomes = await runRouteChecks(browserPage);
+    expect(outcomes.map((outcome) => outcome.status)).toEqual(['failed']);
+    expect(outcomes[0].message).toContain('The title stayed "Case list - Service"');
+  });
+
+  test('fail on a stale title even when focus also stays on the trigger', async ({ page: browserPage }) => {
+    await singlePageApp(browserPage, { retitle: false, focusHeading: false });
+    expect((await runRouteChecks(browserPage)).map((outcome) => outcome.status)).toEqual(['failed']);
   });
 
   test('ask for review when focus stays on a trigger inside main', async ({ page: browserPage }) => {
     await pagedResults(browserPage, { focusHeading: false });
     const outcomes = await runRouteChecks(browserPage, '#next-link', 'Results page 2');
-    expect(outcomes.map((outcome) => outcome.status)).toEqual(['needs-review', 'passed']);
+    expect(outcomes.map((outcome) => outcome.status)).toEqual(['needs-review']);
     expect(outcomes[0].message).toContain('<a> "Next page" (focus stayed on the trigger)');
   });
 
   test('pass when a trigger inside main hands focus to the new heading', async ({ page: browserPage }) => {
     await pagedResults(browserPage, { focusHeading: true });
     const outcomes = await runRouteChecks(browserPage, '#next-link', 'Results page 2');
-    expect(outcomes.map((outcome) => outcome.status)).toEqual(['passed', 'passed']);
+    expect(outcomes.map((outcome) => outcome.status)).toEqual(['passed']);
   });
 
   test('do not judge focus after a full page load', async ({ page: browserPage }) => {
@@ -401,14 +425,19 @@ test.describe('review regressions', { tag: '@svc-internal' }, () => {
     expect(await collectPurposeAndOperationFindings(browserPage)).toEqual([]);
   });
 
-  test('passes both route checks after a full page load that retitles the page', async ({ page: browserPage }) => {
+  test('passes the route check after a full page load that retitles the page', async ({ page: browserPage }) => {
     await browserPage.setContent('<!doctype html><html lang="en"><head><title>Start</title></head><body></body></html>');
     const checks = routeChangeChecks(browserPage, {
       navigate: () => browserPage.goto('data:text/html,<title>Next</title><main><h1>Next</h1></main>').then(() => undefined),
       ready: () => expect(browserPage.getByRole('heading', { name: 'Next' })).toBeVisible(),
     });
 
-    for (const check of checks) await check.run();
+    const outcomes = await runAccessibilityBehaviourChecks(browserPage, checks, {
+      auditedUrl: browserPage.url(),
+      knownFindings: [],
+    });
+
+    expect(outcomes.map((outcome) => outcome.status)).toEqual(['passed']);
   });
 
   test('leaves a finding ungrouped when its selector matches several elements', async ({ page: browserPage }) => {
@@ -499,14 +528,13 @@ test.describe('focus, hover and transition review fixes', { tag: '@svc-internal'
       )
     );
 
-    const started = Date.now();
     const keyboard = await collectKeyboardAccessibilityFindings(browserPage);
-    // Waiting the old 1s per stop would take at least 20s; the bound leaves room for a loaded runner.
-    expect(Date.now() - started).toBeLessThan(10 * 1_000);
     const visual = await collectVisualStateFindings(browserPage);
 
     expect(keyboard.tabStops).toHaveLength(20);
     expect(keyboard.findings).toEqual([]);
+    // Every stop saw its spinner and none of them was waited for.
+    expect(keyboard.settle).toEqual({ waits: 0, infiniteAnimationsIgnored: 20 });
     expect(keyboard.settleBudgetSpent).toBe(false);
     expect(visual.findings).toEqual([]);
     expect(visual.hoveredElements).toBe(20);
@@ -525,14 +553,15 @@ test.describe('focus, hover and transition review fixes', { tag: '@svc-internal'
       )
     );
 
-    const started = Date.now();
     const keyboard = await collectKeyboardAccessibilityFindings(browserPage);
 
-    // 20 stops at 1s each would take at least 20s; the 3s budget plus traversal stays well under that.
-    expect(Date.now() - started).toBeLessThan(12 * 1_000);
     expect(keyboard.tabStops).toHaveLength(20);
     expect(keyboard.findings).toEqual([]);
     expect(keyboard.settleBudgetSpent).toBe(true);
+    // Each wait is capped at 1s against a 3s budget, so at most 4 of the 20 stops waited (3 when timers run late).
+    expect(keyboard.settle.waits).toBeGreaterThanOrEqual(3);
+    expect(keyboard.settle.waits).toBeLessThanOrEqual(4);
+    expect(keyboard.settle.infiniteAnimationsIgnored).toBe(0);
   });
 
   test('reports for review links the hover scan could not reach or measure', async ({ page: browserPage }) => {

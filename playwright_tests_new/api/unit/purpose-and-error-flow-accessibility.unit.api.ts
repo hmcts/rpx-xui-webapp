@@ -24,6 +24,7 @@ import {
 } from '../../E2E/utils/accessibility/accessibilityChecks';
 import {
   DEFAULT_KNOWN_ACCESSIBILITY_FINDINGS,
+  findKnownAccessibilityFinding,
   KNOWN_FINDING_REVIEW_BY,
 } from '../../E2E/utils/accessibility/accessibilityKnownFindings';
 import {
@@ -408,6 +409,34 @@ test.describe('known findings for non-axe engines', { tag: '@svc-internal' }, ()
       knownIssueCount: 0,
       unexpectedIssueCount: 3,
     });
+  });
+
+  test('matches the toolkit error span with or without the classes Angular adds, and nothing else', () => {
+    const isKnown = (html: string) =>
+      Boolean(
+        findKnownAccessibilityFinding(
+          'wave-like',
+          { rule: 'error-message-not-associated', html },
+          DEFAULT_KNOWN_ACCESSIBILITY_FINDINGS,
+          BEFORE_REVIEW
+        )
+      );
+    for (const html of [
+      '<span class="error-message">Required</span>',
+      '<span _ngcontent-ng-c123="" class="error-message ng-star-inserted">Required</span>',
+      '<span class="error-message ng-tns-c45-12 ng-trigger ng-trigger-fadeIn ng-star-inserted">Required</span>',
+    ]) {
+      expect(isKnown(html), html).toBe(true);
+    }
+    for (const html of [
+      '<span class="error-message ng-star-inserted" id="reason-error">Required</span>',
+      '<span class="error-message govuk-error-message">Required</span>',
+      '<span class="govuk-error-message ng-star-inserted">Required</span>',
+      '<span class="error-message ng-star-inserted custom">Required</span>',
+      '<p class="error-message ng-star-inserted">Required</p>',
+    ]) {
+      expect(isKnown(html), html).toBe(false);
+    }
   });
 
   test('reports the error-flow description check as known for ccd-case-ui-toolkit markup', async ({ page }) => {

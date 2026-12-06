@@ -1390,3 +1390,11 @@ groovy scripts/notify-playwright-failures.test.groovy
 ## CI analytics evidence
 
 `common/analytics/` publishes the `phase` annotation, `service-failure` attachments, `ci-evidence/test-ledger.ndjson` (every test attempt, passes included) and `build-summary.json` for the CI failure analytics harness. It is additive and fail-open; see [common/analytics/README.md](common/analytics/README.md).
+
+### Run events and trace correlation (P1/P2)
+
+`ci-evidence/events.ndjson` sits beside `playwright.json` and `test-ledger.ndjson` (the ledger is unchanged). It is written by `common/reporters/events.reporter.cjs`, registered in all four Playwright configs, and holds `run.start`/`run.end`, `test.attempt` (every attempt: `trace_id`, `attempt_id`, phase timings, `error_code`, `phase_at_failure`), `http.call`, `browser.signal`, `env.probe`, `identity.use`, `server.slice` and `retry.decision` events. Every line carries `v`, `ts`, `event`, `build`, `suite` and `seq`. The file is capped at 5 MB (`PW_TEST_EVENTS_MAX_BYTES`) with a `truncated` marker, per-attempt detail is capped, and no bodies, tokens, case ids or user names are recorded. Disable with `PW_TEST_EVENTS=false`.
+
+Each attempt gets `trace_id = sha256(build, test_key, retry)` (32 hex) and a W3C `traceparent` header (`00-<trace>-<span>-01`). The shared E2E and API fixtures send it to the target environment host only (`TEST_URL`, plus hosts listed in `PW_TRACEPARENT_HOSTS`), never to IDAM, S2S or other third-party hosts. Disable with `PW_TRACEPARENT=false`. Tests can read the id from the `analyticsAttempt` fixture. Suites that do not use the shared fixtures (the mocked integration suite) still get `test.attempt` events with the same computed trace id.
+
+`PW_TEST_TELEMETRY=true` (off by default) additionally fetches `GET /api/_test/log-slice?trace_id=` and drains `window.__xuiTelemetry` at the end of each failed attempt, when the application exposes them. Absent endpoints are ignored. See [common/analytics/README.md](common/analytics/README.md).

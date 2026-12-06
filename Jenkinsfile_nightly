@@ -42,6 +42,33 @@ def channel   = '#xui-pipeline'
 
 def yarnBuilder = new uk.gov.hmcts.contino.YarnBuilder(this)
 
+// CI failure intelligence reads build-summary.json (schema xui-ci-build-summary/v1) at the artifact root to learn which
+// suite reports this build was expected to produce, including suites that never ran. Non-blocking; no secrets in it.
+def writeNightlyBuildSummary = { List reports ->
+    try {
+        def suites = []
+        reports.each { report ->
+            def base = "nightly-${report.suite}".toLowerCase()
+            def sameBase = suites.count { it.suite == base || it.suite.startsWith("${base}-") }
+            suites << [suite: sameBase == 0 ? base : "${base}-${sameBase + 1}", evidence: report.path.toString()]
+        }
+        def stages = [[name: 'Nightly functional tests', result: currentBuild.currentResult ?: 'SUCCESS']]
+        withEnv([
+            'BUILD_SUMMARY_LANE=nightly',
+            "BUILD_SUMMARY_SUITES=${groovy.json.JsonOutput.toJson(suites)}",
+            "BUILD_SUMMARY_STAGES=${groovy.json.JsonOutput.toJson(stages)}"
+        ]) {
+            sh 'node scripts/write-build-summary.cjs'
+        }
+        archiveArtifacts(allowEmptyArchive: false, artifacts: 'build-summary.json')
+    } catch (Exception e) {
+        if (e instanceof org.jenkinsci.plugins.workflow.steps.FlowInterruptedException) {
+            throw e
+        }
+        echo "[build-summary] Non-blocking: could not write build-summary.json: ${e.getClass().getName()}: ${e.getMessage()}"
+    }
+}
+
 def archivePlaywrightDiagnostics = {
     steps.sh '''
         node scripts/collect-playwright-diagnostics.cjs
@@ -846,6 +873,7 @@ withNightlyPipeline(type, product, component) {
         }
       } finally {
         failureSummary.publish(channel, 'Nightly', summaryReady ? failureReports : [])
+        writeNightlyBuildSummary(failureReports)
         recordPlaywrightLoadEvent('Nightly functional tests', 'finish')
         archivePlaywrightDiagnostics()
       }

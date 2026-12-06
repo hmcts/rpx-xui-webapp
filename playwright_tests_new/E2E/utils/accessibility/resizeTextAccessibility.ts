@@ -26,6 +26,8 @@ export type ResizeTextEvidence = {
   controls: number;
   /** Collapsed menu or disclosure toggles the narrow layout shows; never opened by the check. */
   collapsedDisclosures: number;
+  /** Of those, the ones the default layout did not show (a menu that appears only when the layout narrows). */
+  narrowOnlyDisclosures: number;
 };
 
 const MAX_TEXT_ELEMENTS = 300;
@@ -35,10 +37,14 @@ const MAX_FINDINGS_PER_RULE = 10;
 /** Sub-pixel rounding differs between layouts; a real breakpoint change is far larger. */
 const FONT_SIZE_TOLERANCE_PX = 0.5;
 const STATE_KEY = '__a11yResizeTextBaseline';
+const DISCLOSURE_SELECTOR =
+  'button[aria-expanded="false"], [role="button"][aria-expanded="false"], details:not([open]) > summary';
 
 type BrowserState = {
   text: Array<{ element: Element; fontSize: number }>;
   controls: Array<{ element: Element; key: string }>;
+  /** Disclosures the default layout already showed; one of these cannot be the menu that replaced a control. */
+  disclosures: Element[];
   controlSelector: string;
   usable: (element: Element) => boolean;
   controlKey: (element: Element) => string;
@@ -48,7 +54,7 @@ type BrowserState = {
 /** Records the text sizes and the usable controls of the current (default) layout. */
 export async function captureResizeTextBaseline(page: Page): Promise<void> {
   await page.evaluate(
-    ({ key, maxText, maxControls }) => {
+    ({ key, maxText, maxControls, disclosureSelector }) => {
       const usable = (element: Element): boolean => {
         if (!(element instanceof HTMLElement) || !element.isConnected) return false;
         if (element.closest('[aria-hidden="true"], [inert]')) return false;
@@ -85,9 +91,11 @@ export async function captureResizeTextBaseline(page: Page): Promise<void> {
         .filter(usable)
         .slice(0, maxControls)
         .map((element) => ({ element, key: controlKey(element) }));
+      const disclosures = Array.from(document.body.querySelectorAll(disclosureSelector)).filter(usable);
       const state: BrowserState = {
         text,
         controls,
+        disclosures,
         controlSelector,
         usable,
         controlKey,
@@ -95,21 +103,23 @@ export async function captureResizeTextBaseline(page: Page): Promise<void> {
       };
       (window as unknown as Record<string, BrowserState>)[key] = state;
     },
-    { key: STATE_KEY, maxText: MAX_TEXT_ELEMENTS, maxControls: MAX_CONTROLS }
+    { key: STATE_KEY, maxText: MAX_TEXT_ELEMENTS, maxControls: MAX_CONTROLS, disclosureSelector: DISCLOSURE_SELECTOR }
   );
 }
 
 /**
  * Compares the current (enlarged) layout with the baseline. It only reads the page: nothing is clicked or hovered,
  * so later engines see the page as the user left it. A control the narrow layout no longer shows is counted for
- * review when that layout shows a collapsed menu or disclosure that may hold it, and as an issue otherwise.
+ * review only when a collapsed disclosure could plausibly hold it: one that appeared when the layout narrowed (a
+ * mobile menu), or one whose `aria-controls` region contains the control. A disclosure the default layout already
+ * showed, such as a task row's "Manage" button or a help `<details>`, does not excuse a lost control.
  */
 export async function compareResizeTextWithBaseline(
   page: Page,
   label: string
 ): Promise<{ findings: ResizeTextFinding[]; evidence: ResizeTextEvidence }> {
   const comparison = await page.evaluate(
-    ({ key, tolerance, maxDisclosures }) => {
+    ({ key, tolerance, maxDisclosures, disclosureSelector }) => {
       const state = (window as unknown as Record<string, BrowserState>)[key];
       const shrunk = state.text
         .filter(({ element }) => state.usable(element))
@@ -130,38 +140,60 @@ export async function compareResizeTextWithBaseline(
           .filter((element) => state.usable(element))
           .map((element) => state.controlKey(element))
       );
+      const nameOf = (element: Element): string =>
+        element.getAttribute('aria-label') || element.textContent?.replace(/\s+/g, ' ').trim().slice(0, 80) || element.tagName;
+      const disclosures = Array.from(document.body.querySelectorAll(disclosureSelector)).filter((element) =>
+        state.usable(element)
+      );
+      const narrowOnly = disclosures.filter((element) => !state.disclosures.includes(element));
+      const controlling = (target: Element): Element[] =>
+        disclosures.filter((disclosure) =>
+          (disclosure.getAttribute('aria-controls') ?? '')
+            .split(/\s+/)
+            .filter(Boolean)
+            .some((id) => document.getElementById(id)?.contains(target))
+        );
       const missing = state.controls
         .filter(({ element, key: controlKey }) => !state.usable(element) && !availableKeys.has(controlKey))
-        .map(({ element }) => ({ selector: state.selectorFor(element), html: element.outerHTML.slice(0, 400) }));
-      const disclosures = Array.from(
-        document.body.querySelectorAll(
-          'button[aria-expanded="false"], [role="button"][aria-expanded="false"], details:not([open]) > summary'
-        )
-      )
-        .filter((element) => state.usable(element))
-        .map(
-          (element) =>
-            element.getAttribute('aria-label') || element.textContent?.replace(/\s+/g, ' ').trim().slice(0, 80) || element.tagName
-        );
+        .map(({ element }) => {
+          const holders = [...narrowOnly, ...controlling(element).filter((disclosure) => !narrowOnly.includes(disclosure))];
+          return {
+            selector: state.selectorFor(element),
+            html: element.outerHTML.slice(0, 400),
+            holders: holders.slice(0, maxDisclosures).map(nameOf),
+          };
+        });
       return {
         shrunk,
         missing,
-        disclosures: disclosures.slice(0, maxDisclosures),
         collapsedDisclosures: disclosures.length,
+        narrowOnlyDisclosures: narrowOnly.length,
         textElements: state.text.length,
         controls: state.controls.length,
       };
     },
-    { key: STATE_KEY, tolerance: FONT_SIZE_TOLERANCE_PX, maxDisclosures: MAX_NAMED_DISCLOSURES }
+    {
+      key: STATE_KEY,
+      tolerance: FONT_SIZE_TOLERANCE_PX,
+      maxDisclosures: MAX_NAMED_DISCLOSURES,
+      disclosureSelector: DISCLOSURE_SELECTOR,
+    }
   );
 
-  const disclosureNames = comparison.disclosures.map((name) => `"${name}"`).join(', ');
-  const missingRule: ResizeTextFinding['rule'] =
-    comparison.collapsedDisclosures > 0 ? 'resize-text-control-behind-toggle' : 'resize-text-control-missing';
-  const missingMessage =
-    comparison.collapsedDisclosures > 0
-      ? `Review: at ${label} this control is not shown, and the layout shows a collapsed menu or disclosure (${disclosureNames}) that may reveal it. Check the control can be reached through a toggle that is easy to find and works with a keyboard.`
-      : `At ${label} this control is no longer shown or enabled, and the layout shows no collapsed menu or disclosure that could reveal it.`;
+  const missingFinding = ({ selector, html, holders }: (typeof comparison.missing)[number]): ResizeTextFinding =>
+    holders.length > 0
+      ? {
+          rule: 'resize-text-control-behind-toggle',
+          message: `Review: at ${label} this control is not shown, and a collapsed menu or disclosure (${holders.map((name) => `"${name}"`).join(', ')}) may reveal it. Check the control can be reached through a toggle that is easy to find and works with a keyboard.`,
+          selector,
+          html,
+        }
+      : {
+          rule: 'resize-text-control-missing',
+          message: `At ${label} this control is no longer shown or enabled, and no collapsed menu or disclosure that appeared at this width, or that controls its region, could reveal it.`,
+          selector,
+          html,
+        };
 
   const findings: ResizeTextFinding[] = [
     ...comparison.shrunk.slice(0, MAX_FINDINGS_PER_RULE).map(({ selector, html, before, after }): ResizeTextFinding => ({
@@ -170,9 +202,12 @@ export async function compareResizeTextWithBaseline(
       selector,
       html,
     })),
-    ...comparison.missing
-      .slice(0, MAX_FINDINGS_PER_RULE)
-      .map(({ selector, html }): ResizeTextFinding => ({ rule: missingRule, message: missingMessage, selector, html })),
+    ...(['resize-text-control-behind-toggle', 'resize-text-control-missing'] as const).flatMap((rule) =>
+      comparison.missing
+        .map(missingFinding)
+        .filter((finding) => finding.rule === rule)
+        .slice(0, MAX_FINDINGS_PER_RULE)
+    ),
   ];
   return {
     findings,
@@ -181,6 +216,7 @@ export async function compareResizeTextWithBaseline(
       textElements: comparison.textElements,
       controls: comparison.controls,
       collapsedDisclosures: comparison.collapsedDisclosures,
+      narrowOnlyDisclosures: comparison.narrowOnlyDisclosures,
     },
   };
 }

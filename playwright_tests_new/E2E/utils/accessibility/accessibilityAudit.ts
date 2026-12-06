@@ -20,13 +20,29 @@ import {
 import {
   attachAccessibilityPageSummaryEvidence,
   attachScreenReaderLikeAccessibilityEvidence,
+  captureAccessibilityPageSummaryState,
   collectScreenReaderLikeAccessibilityViolations,
 } from './screenReaderLikeAccessibility';
+import {
+  isAccessibilityCheckFailure,
+  runAccessibilityBehaviourChecks,
+  type AccessibilityBehaviourCheck,
+  type AccessibilityCheckOutcome,
+} from './accessibilityChecks';
+import {
+  DEFAULT_KNOWN_ACCESSIBILITY_FINDINGS,
+  findKnownAccessibilityFinding,
+  type KnownAccessibilityFinding,
+} from './accessibilityKnownFindings';
 import { attachInteractionEvidence } from './interactionEvidence';
 import { collectKeyboardAccessibilityFindings, KEYBOARD_REVIEW_RULES } from './keyboardAccessibility';
-import { collectReflowAccessibilityFindings } from './reflowAccessibility';
+import { collectReflowAccessibilityFindings, REFLOW_REVIEW_RULES } from './reflowAccessibility';
 import { collectVisualStateFindings, VISUAL_STATE_REVIEW_RULES } from './visualStatesAccessibility';
-import { attachWaveLikeAccessibilityEvidence, collectWaveLikeAccessibilityViolations } from './waveLikeAccessibility';
+import {
+  attachWaveLikeAccessibilityEvidence,
+  collectWaveLikeAccessibilityViolations,
+  type WaveLikeViolation,
+} from './waveLikeAccessibility';
 
 export type AccessibilityEngine = 'axe' | 'wave-like' | 'screen-reader' | 'lighthouse' | 'keyboard' | 'reflow' | 'visual-states';
 
@@ -55,15 +71,17 @@ const ENGINE_RUN_ORDER: AccessibilityEngine[] = [
   'keyboard',
 ];
 
-export type AccessibilityCheckOutcome = { name: string; status: 'passed' | 'failed'; message?: string };
+export type { AccessibilityCheckOutcome } from './accessibilityChecks';
 
 export interface AccessibilityAuditOptions {
   context?: AccessibilityContext;
-  checks?: Array<{ name: string; run: () => Promise<void> }>;
+  checks?: AccessibilityBehaviourCheck[];
   defaultEngines: AccessibilityEngine[];
   feature: string;
   pageState: string;
   axeKnownViolations?: KnownAxeViolation[];
+  /** Added to `DEFAULT_KNOWN_ACCESSIBILITY_FINDINGS` for the WAVE-like engine and the behavioural checks. */
+  knownFindings?: KnownAccessibilityFinding[];
   runLighthouse?: () => Promise<LighthouseAuditEvidence | void>;
   strict?: boolean;
 }
@@ -107,7 +125,7 @@ const engineAliases: Record<string, AccessibilityEngine> = {
 export function resolveAccessibilityEngines(defaultEngines: AccessibilityEngine[]): AccessibilityEngine[] {
   const rawEngines = process.env.A11Y_ENGINES ?? process.env.PLAYWRIGHT_A11Y_ENGINES;
   if (!rawEngines?.trim()) {
-    return defaultEngines;
+    return [...defaultEngines];
   }
 
   const requested = rawEngines
@@ -116,7 +134,7 @@ export function resolveAccessibilityEngines(defaultEngines: AccessibilityEngine[
     .filter(Boolean);
 
   if (requested.includes('all')) {
-    return defaultEngines;
+    return [...defaultEngines];
   }
 
   const unknownEngines = requested.filter((engine) => !engineAliases[engine]);
@@ -147,13 +165,14 @@ export async function auditAccessibilityPage(page: Page, testInfo: TestInfo, opt
   );
   if (engines.length === 0) testInfo.skip(true, 'No accessibility engines selected for this scenario.');
   const strict = options.strict ?? isAccessibilityStrictMode();
+  const knownFindings = [...DEFAULT_KNOWN_ACCESSIBILITY_FINDINGS, ...(options.knownFindings ?? [])];
   const outcomes: EngineOutcome[] = [];
 
   setAccessibilityEvidenceContext(testInfo, options.context);
   setAccessibilityEvidencePage(testInfo, page);
   const runners: Record<AccessibilityEngine, () => Promise<EngineOutcome>> = {
     axe: () => runAxeEngine(page, testInfo, options),
-    'wave-like': () => runWaveLikeEngine(page, testInfo, options),
+    'wave-like': () => runWaveLikeEngine(page, testInfo, options, knownFindings),
     'screen-reader': () => runScreenReaderLikeEngine(page, testInfo, options),
     lighthouse: () => {
       if (!options.runLighthouse) throw new Error('Lighthouse was requested without an audit runner.');
@@ -177,45 +196,50 @@ export async function auditAccessibilityPage(page: Page, testInfo: TestInfo, opt
       });
     }
   }
-  const checks: AccessibilityCheckOutcome[] = [];
-  for (const check of options.checks ?? []) {
-    try {
-      await check.run();
-      checks.push({ name: check.name, status: 'passed' });
-    } catch (error) {
-      checks.push({ name: check.name, status: 'failed', message: error instanceof Error ? error.message : String(error) });
-    }
-  }
+  // Checks may move focus, submit the form or navigate, so the summary describes the audited state captured first.
+  const auditedUrl = page.url();
+  const auditedState = await captureAccessibilityPageSummaryState(page, {
+    feature: options.feature,
+    pageState: options.pageState,
+    outcomes,
+  });
+  const checks = await runAccessibilityBehaviourChecks(page, options.checks ?? [], { auditedUrl, knownFindings });
 
   await attachAccessibilityAuditSummary(testInfo, {
     feature: options.feature,
     pageState: options.pageState,
     strict,
-    url: page.url(),
+    url: auditedUrl,
     outcomes,
     context: options.context,
     checks,
   });
-  await attachAccessibilityPageSummaryEvidence(page, testInfo, {
-    feature: options.feature,
-    pageState: options.pageState,
-    strict,
-    url: page.url(),
-    outcomes,
-    context: options.context,
-    checks,
-  });
+  await attachAccessibilityPageSummaryEvidence(
+    page,
+    testInfo,
+    {
+      feature: options.feature,
+      pageState: options.pageState,
+      strict,
+      url: auditedUrl,
+      outcomes,
+      context: options.context,
+      checks,
+    },
+    auditedState
+  );
 
   const unexpectedIssues = outcomes.filter(
     (outcome) => outcome.status !== 'passed' && (outcome.unexpectedIssueCount ?? outcome.issueCount) > 0
   );
   expect(
-    [...unexpectedIssues, ...checks.filter((check) => check.status === 'failed')],
+    [...unexpectedIssues, ...checks.filter(isAccessibilityCheckFailure)],
     [
       `Accessibility issue(s) found for ${options.feature}: ${options.pageState}.`,
       strict
         ? 'A11Y_STRICT is enabled, so the test and wrapper command are blocking.'
         : 'A11Y_STRICT is disabled, so Playwright marks this test red but the accessibility wrapper keeps Jenkins non-blocking.',
+      `Audited URL: ${auditedUrl}`,
       `Current URL: ${page.url()}`,
       JSON.stringify(outcomes, null, 2),
     ].join('\n')
@@ -267,8 +291,13 @@ export function summarizeAxeOutcome(results: AxeResults, knownViolations: KnownA
   };
 }
 
-async function runWaveLikeEngine(page: Page, testInfo: TestInfo, options: AccessibilityAuditOptions): Promise<EngineOutcome> {
-  const violations = await collectWaveLikeAccessibilityViolations(page);
+async function runWaveLikeEngine(
+  page: Page,
+  testInfo: TestInfo,
+  options: AccessibilityAuditOptions,
+  knownFindings: KnownAccessibilityFinding[]
+): Promise<EngineOutcome> {
+  const violations = markKnownWaveLikeViolations(await collectWaveLikeAccessibilityViolations(page), knownFindings);
   await attachWaveLikeAccessibilityEvidence(page, testInfo, violations, `${evidencePrefix(options)}-wave-like`, {
     engine: 'wave-like',
     feature: options.feature,
@@ -278,15 +307,43 @@ async function runWaveLikeEngine(page: Page, testInfo: TestInfo, options: Access
   return summarizeWaveLikeOutcome(violations);
 }
 
-/** Alerts are heuristics for a person to judge, so they are counted for review and do not fail the engine. */
-export function summarizeWaveLikeOutcome(violations: Array<{ rule: string; level?: 'error' | 'alert' }>): EngineOutcome {
+/** Errors that match an active known finding keep their place in the evidence, labelled with the reason. */
+export function markKnownWaveLikeViolations(
+  violations: WaveLikeViolation[],
+  knownFindings: KnownAccessibilityFinding[],
+  today: Date = new Date()
+): WaveLikeViolation[] {
+  return violations.map((violation) => {
+    if (violation.level === 'alert') return violation;
+    const known = findKnownAccessibilityFinding('wave-like', violation, knownFindings, today);
+    return known ? { ...violation, knownFinding: { reason: known.reason, reviewBy: known.reviewBy } } : violation;
+  });
+}
+
+/**
+ * Alerts are heuristics for a person to judge, so they are counted for review and do not fail the engine. Errors
+ * marked as known findings are counted as known and do not fail it either.
+ */
+export function summarizeWaveLikeOutcome(
+  violations: Array<{ rule: string; level?: 'error' | 'alert'; knownFinding?: unknown }>
+): EngineOutcome {
   const errors = violations.filter((violation) => violation.level !== 'alert');
   const alerts = violations.filter((violation) => violation.level === 'alert');
+  const unexpected = errors.filter((violation) => !violation.knownFinding);
+  const knownIssueCount = errors.length - unexpected.length;
   return {
     engine: 'wave-like',
-    status: errors.length > 0 ? 'issues-found' : alerts.length > 0 ? 'needs-review' : 'passed',
+    status:
+      unexpected.length > 0
+        ? 'issues-found'
+        : knownIssueCount > 0
+          ? 'known-findings'
+          : alerts.length > 0
+            ? 'needs-review'
+            : 'passed',
     issueCount: errors.length,
-    unexpectedIssueCount: errors.length,
+    knownIssueCount,
+    unexpectedIssueCount: unexpected.length,
     reviewCount: alerts.length,
     reviewRules: Array.from(new Set(alerts.map((alert) => alert.rule))),
     rules: Array.from(new Set(errors.map((violation) => violation.rule))),
@@ -302,9 +359,14 @@ async function runReflowEngine(page: Page, testInfo: TestInfo, options: Accessib
     pageState: options.pageState,
     url: evidence.url,
     findings: evidence.findings,
-    details: { originalViewport: evidence.originalViewport, measurements: evidence.measurements },
+    details: {
+      originalViewport: evidence.originalViewport,
+      measurements: evidence.measurements,
+      resizeText: evidence.resizeText,
+    },
+    reviewRules: REFLOW_REVIEW_RULES,
   });
-  return findingsOutcome('reflow', evidence.findings);
+  return findingsOutcome('reflow', evidence.findings, REFLOW_REVIEW_RULES);
 }
 
 async function runKeyboardEngine(page: Page, testInfo: TestInfo, options: AccessibilityAuditOptions): Promise<EngineOutcome> {
@@ -476,6 +538,12 @@ function buildSummaryHtml(summary: {
           .passed td:first-child { border-left: 6px solid #00703c; }
           .issues td:first-child { border-left: 6px solid #d4351c; }
           code { background: #f3f2f1; padding: 2px 4px; }
+          .checks li { border-left: 6px solid #b1b4b6; padding-left: 8px; margin-bottom: 4px; }
+          .checks li.check-passed { border-left-color: #00703c; }
+          .checks li.check-failed { border-left-color: #d4351c; }
+          .checks li.check-known { border-left-color: #f47738; }
+          .checks li.check-needs-review { border-left-color: #1d70b8; }
+          .checks li.check-skipped { border-left-color: #505a5f; }
         </style>
       </head>
       <body>
@@ -485,7 +553,7 @@ function buildSummaryHtml(summary: {
         </div>
         <p>${escapeHtml(formatAccessibilityContext(summary.context))}</p>
         <h2>Behavioral checks</h2>
-        <ul>${(summary.checks ?? []).map((check) => `<li>${escapeHtml(check.name)}: ${escapeHtml(check.status)} ${escapeHtml(check.message ?? '')}</li>`).join('') || '<li>No behavioral checks requested.</li>'}</ul>
+        <ul class="checks">${(summary.checks ?? []).map((check) => `<li class="check-${escapeAttribute(check.status)}"><strong>${escapeHtml(check.status)}</strong>: ${escapeHtml(check.name)} ${escapeHtml(check.message ?? '')}</li>`).join('') || '<li>No behavioral checks requested.</li>'}</ul>
         <p><strong>URL:</strong> <code>${escapeHtml(summary.url)}</code></p>
         <p><strong>Strict mode:</strong> ${summary.strict ? 'on' : 'off'}</p>
         <table>

@@ -1,7 +1,11 @@
 import { expect, test } from '@playwright/test';
 import { collectKeyboardAccessibilityFindings } from '../../E2E/utils/accessibility/keyboardAccessibility';
-import { collectReflowAccessibilityFindings } from '../../E2E/utils/accessibility/reflowAccessibility';
-import { findingsOutcome, resolveAccessibilityEngines } from '../../E2E/utils/accessibility/accessibilityAudit';
+import { collectReflowAccessibilityFindings, REFLOW_REVIEW_RULES } from '../../E2E/utils/accessibility/reflowAccessibility';
+import {
+  findingsOutcome,
+  INTERACTIVE_ACCESSIBILITY_ENGINES,
+  resolveAccessibilityEngines,
+} from '../../E2E/utils/accessibility/accessibilityAudit';
 import { KEYBOARD_COVERAGE_RULES } from '../../E2E/utils/accessibility/keyboardAccessibility';
 
 const GOOD_FOCUS_STYLE = `
@@ -204,14 +208,13 @@ test.describe('keyboard accessibility engine', { tag: '@svc-internal' }, () => {
 });
 
 test.describe('reflow accessibility engine', { tag: '@svc-internal' }, () => {
-  test('reports content that forces sideways scrolling at 200% zoom and 320px', async ({ page: browserPage }) => {
+  test('reports content that forces sideways scrolling once, under the 320px reflow probe', async ({ page: browserPage }) => {
     await browserPage.setViewportSize({ width: 1280, height: 800 });
     await browserPage.setContent(page('<div id="fixed-width" style="width: 900px">Fixed width panel</div>'));
 
     const evidence = await collectReflowAccessibilityFindings(browserPage);
 
     expect(evidence.findings.map((finding) => [finding.rule, finding.selector])).toEqual([
-      ['zoom-200-horizontal-scroll', '#fixed-width'],
       ['reflow-320-horizontal-scroll', '#fixed-width'],
     ]);
     expect(browserPage.viewportSize()).toEqual({ width: 1280, height: 800 });
@@ -237,6 +240,166 @@ test.describe('reflow accessibility engine', { tag: '@svc-internal' }, () => {
 
     expect(evidence.findings).toEqual([]);
   });
+
+  test('reports unbroken text that widens the page without widening any element box', async ({ page: browserPage }) => {
+    await browserPage.setContent(page(`<p id="long-name">Uploaded ${'a'.repeat(200)}.pdf</p><p>Ordinary wrapping text.</p>`));
+
+    const evidence = await collectReflowAccessibilityFindings(browserPage);
+
+    expect(evidence.findings.map((finding) => [finding.rule, finding.selector])).toEqual([
+      ['reflow-320-horizontal-scroll', '#long-name'],
+    ]);
+    expect(evidence.findings[0].message).toContain('no element box reaches that far');
+  });
+
+  test('does not report a flex item or inline-block that is only wide because it holds a wide table', async ({
+    page: browserPage,
+  }) => {
+    const wideTable =
+      '<table style="width: 1000px"><tr><th>Case</th><th>Status</th></tr><tr><td>1</td><td>Open</td></tr></table>';
+    await browserPage.setContent(
+      page(
+        `<div id="flex-row" style="display: flex"><div id="flex-item">${wideTable}</div></div>
+         <div id="inline-block" style="display: inline-block; padding: 8px">${wideTable}</div>`
+      )
+    );
+
+    expect((await collectReflowAccessibilityFindings(browserPage)).findings).toEqual([]);
+
+    await browserPage.setContent(
+      page(
+        `<div id="flex-row" style="display: flex">
+           <div id="flex-item">${wideTable}</div>
+           <div id="wide-sibling" style="flex: none; width: 900px">Fixed width panel</div>
+         </div>`
+      )
+    );
+
+    const evidence = await collectReflowAccessibilityFindings(browserPage);
+
+    expect(evidence.findings.map((finding) => [finding.rule, finding.selector])).toEqual([
+      ['reflow-320-horizontal-scroll', '#wide-sibling'],
+    ]);
+  });
+
+  test('leaves the page without the measuring style it adds', async ({ page: browserPage }) => {
+    await browserPage.setContent(
+      page('<div style="display: flex"><div><table style="width: 1000px"><tr><td>1</td></tr></table></div></div>')
+    );
+
+    await collectReflowAccessibilityFindings(browserPage);
+
+    expect(await browserPage.evaluate(() => document.adoptedStyleSheets.length)).toBe(0);
+    expect(await browserPage.locator('table').isVisible()).toBe(true);
+  });
+});
+
+test.describe('640px viewport and 1.4.4 resize text', { tag: '@svc-internal' }, () => {
+  test('reports overflow at 640px that the 320px layout does not repeat', async ({ page: browserPage }) => {
+    await browserPage.setContent(
+      page(
+        '<div id="mid-width">Panel</div>',
+        `${GOOD_FOCUS_STYLE} #mid-width { width: 900px; } @media (max-width: 400px) { #mid-width { width: auto; } }`
+      )
+    );
+
+    const evidence = await collectReflowAccessibilityFindings(browserPage);
+
+    expect(evidence.findings.map((finding) => [finding.rule, finding.selector])).toEqual([
+      ['viewport-640-horizontal-scroll', '#mid-width'],
+    ]);
+  });
+
+  test('reports text that a narrow-width breakpoint makes smaller', async ({ page: browserPage }) => {
+    await browserPage.setContent(
+      page(
+        '<p id="case-notes" style="font-size: 19px">Case notes</p>',
+        `${GOOD_FOCUS_STYLE} @media (max-width: 700px) { #case-notes { font-size: 12px !important; } }`
+      )
+    );
+
+    const evidence = await collectReflowAccessibilityFindings(browserPage);
+
+    expect(evidence.findings).toEqual([
+      expect.objectContaining({
+        rule: 'resize-text-shrunk',
+        selector: '#case-notes',
+        message: expect.stringContaining('12px, smaller than 19px'),
+      }),
+    ]);
+  });
+
+  test('reports a control that a narrow-width breakpoint hides with no toggle to reveal it', async ({ page: browserPage }) => {
+    await browserPage.setContent(
+      page(
+        '<button type="button" id="apply-filter">Apply filter</button>',
+        `${GOOD_FOCUS_STYLE} @media (max-width: 700px) { #apply-filter { display: none; } }`
+      )
+    );
+
+    const evidence = await collectReflowAccessibilityFindings(browserPage);
+
+    expect(evidence.findings).toEqual([
+      expect.objectContaining({ rule: 'resize-text-control-missing', selector: '#apply-filter' }),
+    ]);
+    expect(findingsOutcome('reflow', evidence.findings, REFLOW_REVIEW_RULES)).toMatchObject({ status: 'issues-found' });
+  });
+
+  test('counts a control behind a mobile menu toggle for review and closes the menu again', async ({ page: browserPage }) => {
+    await browserPage.setContent(
+      page(
+        `<nav>
+           <button type="button" id="menu-toggle" aria-expanded="false" aria-controls="nav-list">Menu</button>
+           <ul id="nav-list"><li><a id="nav-cases" href="/cases">Cases</a></li></ul>
+         </nav>
+         <script>
+           document.getElementById('menu-toggle').addEventListener('click', (event) => {
+             const open = event.currentTarget.getAttribute('aria-expanded') !== 'true';
+             event.currentTarget.setAttribute('aria-expanded', String(open));
+             document.getElementById('nav-list').classList.toggle('open', open);
+           });
+         </script>`,
+        `${GOOD_FOCUS_STYLE}
+         #menu-toggle { display: none; }
+         @media (max-width: 700px) { #menu-toggle { display: inline-block; } #nav-list:not(.open) { display: none; } }`
+      )
+    );
+
+    const evidence = await collectReflowAccessibilityFindings(browserPage);
+
+    expect(evidence.findings).toEqual([
+      expect.objectContaining({
+        rule: 'resize-text-control-behind-toggle',
+        selector: '#nav-cases',
+        message: expect.stringContaining('"Menu"'),
+      }),
+    ]);
+    expect(findingsOutcome('reflow', evidence.findings, REFLOW_REVIEW_RULES)).toMatchObject({
+      status: 'needs-review',
+      issueCount: 0,
+      reviewRules: ['resize-text-control-behind-toggle'],
+    });
+    expect(evidence.resizeText).toMatchObject({ togglesTried: 1, toggleRestoreFailed: false });
+    await expect(browserPage.locator('#menu-toggle')).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  test('passes a responsive page that keeps its text size and controls', async ({ page: browserPage }) => {
+    await browserPage.setContent(
+      page(
+        `<div style="display: flex; flex-wrap: wrap; gap: 16px">
+           <p style="flex: 1 1 300px">A paragraph of ordinary text that wraps onto more lines in a narrow viewport.</p>
+           <a href="/cases" style="flex: 1 1 200px">View all cases</a>
+           <button type="button">Continue</button>
+         </div>`,
+        `${GOOD_FOCUS_STYLE} @media (max-width: 700px) { p { font-size: 20px; } }`
+      )
+    );
+
+    const evidence = await collectReflowAccessibilityFindings(browserPage);
+
+    expect(evidence.findings).toEqual([]);
+    expect(evidence.resizeText).toMatchObject({ controls: 3, togglesTried: 0 });
+  });
 });
 
 test.describe('interaction engine selection', { tag: '@svc-internal' }, () => {
@@ -247,6 +410,24 @@ test.describe('interaction engine selection', { tag: '@svc-internal' }, () => {
       expect(resolveAccessibilityEngines(['axe', 'keyboard', 'reflow'])).toEqual(['keyboard', 'reflow']);
       process.env.A11Y_ENGINES = 'axe';
       expect(resolveAccessibilityEngines(['axe', 'keyboard', 'reflow'])).toEqual(['axe']);
+    } finally {
+      if (previous === undefined) delete process.env.A11Y_ENGINES;
+      else process.env.A11Y_ENGINES = previous;
+    }
+  });
+
+  test('returns a copy of the defaults, so ordering the engines leaves the shared list alone', () => {
+    const previous = process.env.A11Y_ENGINES;
+    const defaults = [...INTERACTIVE_ACCESSIBILITY_ENGINES];
+    try {
+      for (const requested of [undefined, 'all']) {
+        if (requested === undefined) delete process.env.A11Y_ENGINES;
+        else process.env.A11Y_ENGINES = requested;
+        const resolved = resolveAccessibilityEngines(INTERACTIVE_ACCESSIBILITY_ENGINES);
+        expect(resolved).not.toBe(INTERACTIVE_ACCESSIBILITY_ENGINES);
+        resolved.sort().reverse();
+        expect(INTERACTIVE_ACCESSIBILITY_ENGINES).toEqual(defaults);
+      }
     } finally {
       if (previous === undefined) delete process.env.A11Y_ENGINES;
       else process.env.A11Y_ENGINES = previous;

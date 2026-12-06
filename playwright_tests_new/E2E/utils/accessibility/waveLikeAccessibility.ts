@@ -35,6 +35,8 @@ export type WaveLikeViolation = {
     nearestHeading?: string;
     nearestLandmark?: string;
   };
+  /** Set when the error matches an active known finding: still reported, but not counted as unexpected. */
+  knownFinding?: { reason: string; reviewBy: string };
 };
 
 type PublishedEvidenceMetadata = {
@@ -421,7 +423,7 @@ function buildIssueSummaryHtml(
   const ruleRows = violations
     .map(
       (violation, index) =>
-        `<li><a href="#issue-${index + 1}">${index + 1}. ${escapeHtml(violation.rule)}${violation.level === 'alert' ? ' (review)' : ''}</a></li>`
+        `<li><a href="#issue-${index + 1}">${index + 1}. ${escapeHtml(violation.rule)}${violation.level === 'alert' ? ' (review)' : violation.knownFinding ? ' (known)' : ''}</a></li>`
     )
     .join('');
   const orderRows = pageSnapshot.order
@@ -449,8 +451,9 @@ function buildIssueSummaryHtml(
     .map(
       (violation, index) => `
         <section class="issue" id="issue-${index + 1}" tabindex="-1">
-          <h2>${index + 1}. ${escapeHtml(violation.rule)}${violation.level === 'alert' ? ' (review item, not a failure)' : ''}</h2>
+          <h2>${index + 1}. ${escapeHtml(violation.rule)}${violation.level === 'alert' ? ' (review item, not a failure)' : violation.knownFinding ? ' (known finding, not unexpected)' : ''}</h2>
           <p><strong>${escapeHtml(violation.message)}</strong></p>
+          ${violation.knownFinding ? `<p><strong>Known finding:</strong> ${escapeHtml(violation.knownFinding.reason)} (review by ${escapeHtml(violation.knownFinding.reviewBy)})</p>` : ''}
           <p><strong>Selector:</strong> <code>${escapeHtml(violation.selector ?? 'page')}</code></p>
           ${buildDeveloperAdviceHtml(url, violation)}
           <details><summary>Captured DOM excerpt</summary><pre>${escapeHtml(violation.html ?? 'No element excerpt was captured for this page-level finding.')}</pre></details>
@@ -742,13 +745,21 @@ async function writePublishedEvidence(
 ): Promise<void> {
   const errors = violations.filter((violation) => violation.level !== 'alert');
   const alerts = violations.filter((violation) => violation.level === 'alert');
+  const unexpected = errors.filter((violation) => !violation.knownFinding);
   await publishAccessibilityEvidence(testInfo, {
     attachmentPrefix,
     entry: {
       engine: 'wave-like',
       feature: metadata?.feature,
       pageState: metadata?.pageState,
-      status: errors.length > 0 ? 'issues-found' : alerts.length > 0 ? 'needs-review' : 'passed',
+      status:
+        unexpected.length > 0
+          ? 'issues-found'
+          : errors.length > 0
+            ? 'known-findings'
+            : alerts.length > 0
+              ? 'needs-review'
+              : 'passed',
       violationCount: errors.length,
       reviewCount: alerts.length,
       reviewRules: Array.from(new Set(alerts.map((alert) => alert.rule))),

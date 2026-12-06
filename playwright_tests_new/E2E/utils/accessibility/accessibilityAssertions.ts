@@ -4,7 +4,9 @@ import {
   expectPrecondition,
   type AccessibilityBehaviourCheck,
   type AccessibilityCheckProblem,
+  type AccessibilityCheckReport,
 } from './accessibilityChecks';
+import { SKIP_LINK_SELECTOR } from './keyboardAccessibility';
 
 export type { AccessibilityBehaviourCheck } from './accessibilityChecks';
 
@@ -261,15 +263,27 @@ export type RouteChangeObservation = {
   fullReload: boolean;
   titleBefore: string;
   titleAfter: string;
-  /** Where focus is once the new view is ready. */
-  focus: 'main' | 'trigger' | 'body' | 'other';
+  /**
+   * Where focus is once the new view is ready: on the new view's main heading, main region or skip-link target
+   * (`destination`), still on the link or button that started the navigation (`trigger`), dropped to the body, or
+   * somewhere else.
+   */
+  focus: 'destination' | 'trigger' | 'body' | 'other';
   focusDescription: string;
 };
+
+/** Review-only: where focus lands after a route change is guidance, not a WCAG success criterion. */
+export const ROUTE_CHANGE_FOCUS_RULE = 'route-change-focus';
 
 /**
  * Behavioural checks for in-app (single-page) navigation. `navigate` performs the user action, such as clicking a
  * menu link; `ready` proves the destination view is usable. Without a page load, screen reader users only learn
  * the page changed if focus moves to the new content and the title updates.
+ *
+ * A stale or empty title fails 2.4.2 (Page Titled): the title no longer describes the page. No success criterion
+ * says where focus must go after a route change, so focus that stays on the trigger, drops to the body or lands
+ * elsewhere is a review item (2.4.3 Focus Order is the consideration; GOV.UK guidance for single-page apps moves
+ * focus to the new page's heading or main content).
  */
 export function routeChangeChecks(
   page: Page,
@@ -279,13 +293,15 @@ export function routeChangeChecks(
   const observe = () => (observation ??= observeRouteChange(page, options.navigate, options.ready));
   return [
     {
-      name: 'After in-app navigation, focus moves to the new page content (2.4.3, 4.1.3)',
-      run: async () => {
+      name: 'After in-app navigation, focus moves to the new page content (review: 2.4.3 focus order, GOV.UK single-page app guidance)',
+      run: async (): Promise<void | AccessibilityCheckReport> => {
         const result = await observe();
-        expect(
-          result.fullReload || result.focus === 'main',
-          `Focus after navigation is on ${result.focusDescription}. Move focus to the main heading or main content (tabindex="-1") when the route changes.`
-        ).toBe(true);
+        if (result.fullReload || result.focus === 'destination') return;
+        return {
+          status: 'needs-review',
+          message: `Focus after navigation is on ${result.focusDescription}. Screen reader users may not learn the page changed; consider moving focus to the main heading or main content (tabindex="-1") when the route changes.`,
+          rules: [ROUTE_CHANGE_FOCUS_RULE],
+        };
       },
     },
     {
@@ -321,35 +337,43 @@ export async function observeRouteChange(
   });
   await navigate();
   await ready();
-  return page.evaluate((before) => {
-    const marked = window as unknown as { __a11yRouteMarker?: boolean; __a11yRouteTrigger?: Element | null };
-    const fullReload = !marked.__a11yRouteMarker;
-    let active: Element | null = document.activeElement;
-    while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
-    const main = document.querySelector('main, [role="main"]');
-    const describe = (element: Element | null): string => {
-      if (!element) return 'nothing';
-      const name = (element.getAttribute('aria-label') || element.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 60);
-      return `<${element.tagName.toLowerCase()}>${name ? ` "${name}"` : ''}`;
-    };
-    let focus: 'main' | 'trigger' | 'body' | 'other' = 'other';
-    if (!active || active === document.body || active === document.documentElement) focus = 'body';
-    else if (main && (main === active || main.contains(active))) focus = 'main';
-    else if (marked.__a11yRouteTrigger && (active === marked.__a11yRouteTrigger || marked.__a11yRouteTrigger.contains(active)))
-      focus = 'trigger';
-    delete marked.__a11yRouteMarker;
-    delete marked.__a11yRouteTrigger;
-    return {
-      fullReload,
-      titleBefore: before,
-      titleAfter: document.title,
-      focus,
-      focusDescription:
-        focus === 'body'
-          ? 'the document body (focus was dropped)'
-          : focus === 'trigger'
-            ? `the link or button that was activated, ${describe(active)}`
-            : describe(active),
-    };
-  }, titleBefore);
+  return page.evaluate(
+    ({ before, skipLinkSelector }) => {
+      const marked = window as unknown as { __a11yRouteMarker?: boolean; __a11yRouteTrigger?: Element | null };
+      const fullReload = !marked.__a11yRouteMarker;
+      const trigger = marked.__a11yRouteTrigger;
+      let active: Element | null = document.activeElement;
+      while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+      const main = document.querySelector('main, [role="main"]');
+      const mainHeading = main?.querySelector('h1, [role="heading"][aria-level="1"]');
+      const skipHash = document.querySelector<HTMLAnchorElement>(skipLinkSelector)?.hash ?? '';
+      const skipTarget = skipHash ? document.getElementById(decodeURIComponent(skipHash.slice(1))) : null;
+      const describe = (element: Element | null): string => {
+        if (!element) return 'nothing';
+        const name = (element.getAttribute('aria-label') || element.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+        return `<${element.tagName.toLowerCase()}>${name ? ` "${name}"` : ''}`;
+      };
+      let focus: RouteChangeObservation['focus'] = 'other';
+      if (!active || active === document.body || active === document.documentElement) focus = 'body';
+      // A trigger that survives the navigation (a tab or pager link inside main) is checked before the destination.
+      else if (trigger?.isConnected && (active === trigger || trigger.contains(active))) focus = 'trigger';
+      else if ([main, mainHeading, skipTarget].includes(active)) focus = 'destination';
+      delete marked.__a11yRouteMarker;
+      delete marked.__a11yRouteTrigger;
+      const inMain = main && active && main.contains(active) ? ' inside the main content' : '';
+      return {
+        fullReload,
+        titleBefore: before,
+        titleAfter: document.title,
+        focus,
+        focusDescription:
+          focus === 'body'
+            ? 'the document body (focus was dropped)'
+            : focus === 'trigger'
+              ? `the link or button that was activated, ${describe(active)} (focus stayed on the trigger)`
+              : `${describe(active)}${inMain}`,
+      };
+    },
+    { before: titleBefore, skipLinkSelector: SKIP_LINK_SELECTOR }
+  );
 }

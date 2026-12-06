@@ -386,7 +386,11 @@ async function runKeyboardEngine(page: Page, testInfo: TestInfo, options: Access
     url: evidence.url,
     findings: evidence.findings,
     reviewRules: KEYBOARD_REVIEW_RULES,
-    details: { completedCycle: evidence.completedCycle, tabStops: evidence.tabStops },
+    details: {
+      completedCycle: evidence.completedCycle,
+      settleBudgetSpent: evidence.settleBudgetSpent,
+      tabStops: evidence.tabStops,
+    },
   });
   return findingsOutcome('keyboard', evidence.findings, KEYBOARD_REVIEW_RULES);
 }
@@ -401,7 +405,12 @@ async function runVisualStatesEngine(page: Page, testInfo: TestInfo, options: Ac
     url: evidence.url,
     findings: evidence.findings,
     reviewRules: VISUAL_STATE_REVIEW_RULES,
-    details: { forcedColoursTabStops: evidence.forcedColoursTabStops, hoveredElements: evidence.hoveredElements },
+    details: {
+      forcedColoursTabStops: evidence.forcedColoursTabStops,
+      hoveredElements: evidence.hoveredElements,
+      hoverCoverage: evidence.hoverCoverage,
+      settleBudgetSpent: evidence.settleBudgetSpent,
+    },
   });
   return findingsOutcome('visual-states', evidence.findings, VISUAL_STATE_REVIEW_RULES);
 }

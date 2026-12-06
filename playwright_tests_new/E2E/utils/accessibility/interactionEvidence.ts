@@ -9,7 +9,7 @@ const ENGINE_DESCRIPTIONS = {
   reflow:
     'The viewport was resized to 640 CSS px (200% zoom of a 1280 px screen) and 320 CSS px (400% zoom). At 640 px, text sizes and controls are compared with the default layout (1.4.4 resize text); a control shown only after one menu toggle is a review item. Elements that make the page scroll sideways are listed (partial 1.4.10 reflow coverage at 320 px); data tables, media and preformatted text are exempt.',
   'visual-states':
-    'Focus was moved with Tab while forced colours (Windows High Contrast) were emulated, and the pointer was moved over links and buttons. Focus that disappears with forced colours and text contrast that drops while hovered are listed.',
+    'Focus was moved with Tab while forced colours (Windows High Contrast) were emulated, and the pointer was moved over links and buttons. Focus that disappears with forced colours and text contrast that drops while hovered are listed; links and buttons the hover scan could not reach or measure are listed for review.',
 } as const;
 
 export async function attachInteractionEvidence(

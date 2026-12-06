@@ -7,7 +7,7 @@ const ENGINE_DESCRIPTIONS = {
   keyboard:
     'Focus was moved with real Tab and Enter key presses. Each stop is checked for visible focus and whether other content covers it; the controls Tab never reached are listed, and the skip link is activated.',
   reflow:
-    'The viewport was resized to 640 CSS px (200% zoom of a 1280 px screen) and 320 CSS px (400% zoom). Elements that make the page scroll sideways are listed; data tables, media and preformatted text are exempt.',
+    'The viewport was resized to 640 CSS px (200% zoom of a 1280 px screen) and 320 CSS px (400% zoom). At 640 px, text sizes and controls are compared with the default layout (1.4.4 resize text); a control shown only after one menu toggle is a review item. Elements that make the page scroll sideways are listed (partial 1.4.10 reflow coverage at 320 px); data tables, media and preformatted text are exempt.',
   'visual-states':
     'Focus was moved with Tab while forced colours (Windows High Contrast) were emulated, and the pointer was moved over links and buttons. Focus that disappears with forced colours and text contrast that drops while hovered are listed.',
 } as const;
@@ -21,9 +21,9 @@ export async function attachInteractionEvidence(
     pageState: string;
     url: string;
     findings: InteractionFinding[];
-    /** Rules that are review items rather than failures. */
-    reviewRules?: ReadonlySet<string>;
     details: unknown;
+    /** Findings with these rules are review items: published as needs-review, not as issues. */
+    reviewRules?: ReadonlySet<string>;
   }
 ): Promise<void> {
   const reviewRules = options.reviewRules ?? new Set<string>();

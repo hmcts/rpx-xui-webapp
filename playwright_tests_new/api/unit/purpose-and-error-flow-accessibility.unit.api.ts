@@ -1,13 +1,42 @@
-import { expect, test } from '@playwright/test';
-import { errorFlowChecks } from '../../E2E/utils/accessibility/accessibilityAssertions';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { JSDOM } from 'jsdom';
+import {
+  errorFlowChecks,
+  expectFirstErrorSummaryLinkTargetsInvalidControl,
+} from '../../E2E/utils/accessibility/accessibilityAssertions';
 import type { AxeResults } from 'axe-core';
-import { summarizeAxeOutcome, summarizeWaveLikeOutcome } from '../../E2E/utils/accessibility/accessibilityAudit';
+import {
+  auditAccessibilityPage,
+  markKnownWaveLikeViolations,
+  summarizeAxeOutcome,
+  summarizeWaveLikeOutcome,
+} from '../../E2E/utils/accessibility/accessibilityAudit';
+import {
+  AccessibilityCheckPreconditionError,
+  AccessibilityCheckProblemsError,
+  classifyAccessibilityCheckError,
+  isAccessibilityCheckFailure,
+  runAccessibilityBehaviourChecks,
+  type AccessibilityCheckStatus,
+} from '../../E2E/utils/accessibility/accessibilityChecks';
+import {
+  DEFAULT_KNOWN_ACCESSIBILITY_FINDINGS,
+  KNOWN_FINDING_REVIEW_BY,
+} from '../../E2E/utils/accessibility/accessibilityKnownFindings';
 import {
   findSharedPageTitles,
   type PublishedAccessibilityEvidenceEntry,
 } from '../../E2E/utils/accessibility/accessibilityEvidencePublisher';
 import { buildAxeRunOptions, runAxeAudit } from '../../E2E/utils/accessibility/axeEvidence';
 import { collectPurposeAndOperationFindings } from '../../E2E/utils/accessibility/purposeAndOperationRules';
+
+const NEGATIVE_ASSERTION_TIMEOUT_MS = 500;
+const BEFORE_REVIEW = new Date('2026-12-01T00:00:00Z');
+const AFTER_REVIEW = new Date(`${KNOWN_FINDING_REVIEW_BY}T23:59:59.999Z`);
+AFTER_REVIEW.setUTCDate(AFTER_REVIEW.getUTCDate() + 1);
 
 const shell = (body: string, title = 'Fixture page') =>
   `<!doctype html><html lang="en"><head><title>${title}</title></head><body><main><h1>Fixture page</h1>${body}</main></body></html>`;
@@ -148,23 +177,27 @@ test.describe('axe structural best-practice rules', { tag: '@svc-internal' }, ()
 
 const errorForm = (
   behaviour: { focusSummary: boolean; focusField: boolean; describe: boolean; cleared: boolean },
-  linkHref = '#reason'
+  linkHref = '#reason',
+  // The ccd-case-ui-toolkit field error: a bare span.error-message with no id.
+  errorMarkup = '<span class="govuk-error-message" id="reason-error" hidden>Enter a reason</span>'
 ) => `
   <!doctype html><html lang="en"><head><title>Fixture form</title></head><body><main><h1>Fixture form</h1>
     <div class="govuk-error-summary" tabindex="-1" hidden>
       <h2>There is a problem</h2>
       <ul><li><a href="${linkHref}">Enter a reason</a></li></ul>
     </div>
-    <label for="reason">Reason</label>
-    <span class="govuk-error-message" id="reason-error" hidden>Enter a reason</span>
-    <input id="reason" ${behaviour.describe ? 'aria-describedby="reason-error"' : ''}>
+    <div class="form-group">
+      <label for="reason">Reason</label>
+      ${errorMarkup}
+      <input id="reason" ${behaviour.describe ? 'aria-describedby="reason-error"' : ''}>
+    </div>
     <button type="button" id="submit">Submit</button>
   </main>
   <script>
     // Block scope: the same page reloads this fixture, and top-level const declarations would collide.
     {
     const summary = document.querySelector('.govuk-error-summary');
-    const error = document.getElementById('reason-error');
+    const error = document.querySelector('.govuk-error-message, .error-message');
     const input = document.getElementById('reason');
     document.getElementById('submit').addEventListener('click', () => {
       const valid = ${behaviour.cleared} && input.value.trim().length > 0;
@@ -181,11 +214,12 @@ const errorForm = (
   </script></body></html>`;
 
 test.describe('error flow checks', { tag: '@svc-internal' }, () => {
-  async function runChecks(page: import('@playwright/test').Page) {
+  async function runChecks(page: Page, timeout?: number) {
     const outcomes: Array<{ name: string; passed: boolean; message?: string }> = [];
     for (const check of errorFlowChecks(page, {
       submit: page.locator('#submit'),
       correct: () => page.locator('#reason').fill('Because'),
+      timeout,
     })) {
       try {
         await check.run();
@@ -208,7 +242,6 @@ test.describe('error flow checks', { tag: '@svc-internal' }, () => {
   });
 
   test('fails each broken behaviour on its own', async ({ page }) => {
-    test.setTimeout(60_000);
     const broken = [
       { behaviour: { focusSummary: false, focusField: true, describe: true, cleared: true }, failing: 0 },
       { behaviour: { focusSummary: true, focusField: false, describe: true, cleared: true }, failing: 1 },
@@ -217,7 +250,8 @@ test.describe('error flow checks', { tag: '@svc-internal' }, () => {
     ];
     for (const { behaviour, failing } of broken) {
       await page.setContent(errorForm(behaviour));
-      const outcomes = await runChecks(page);
+      // The failing assertions wait for a change that never comes, so they get a short timeout.
+      const outcomes = await runChecks(page, NEGATIVE_ASSERTION_TIMEOUT_MS);
       expect(
         outcomes.map((outcome) => outcome.passed),
         `${JSON.stringify(behaviour)}\n${JSON.stringify(outcomes, null, 2)}`
@@ -260,3 +294,329 @@ test.describe('shared page titles', { tag: '@svc-internal' }, () => {
     ]);
   });
 });
+
+const govukGroupedErrorForm = (control: 'date' | 'radios', describeFieldset: boolean) => `
+  <!doctype html><html lang="en"><head><title>Error: Fixture form</title></head><body><main><h1>Fixture form</h1>
+    <div class="govuk-error-summary" tabindex="-1">
+      <h2>There is a problem</h2>
+      <ul><li><a href="#field">Answer the question</a></li></ul>
+    </div>
+    <div class="govuk-form-group govuk-form-group--error">
+      <fieldset class="govuk-fieldset" ${control === 'date' ? 'role="group"' : ''} ${describeFieldset ? 'aria-describedby="field-hint field-error"' : ''}>
+        <legend class="govuk-fieldset__legend">Question</legend>
+        <div class="govuk-hint" id="field-hint">Choose or enter an answer</div>
+        <p class="govuk-error-message" id="field-error">Answer the question</p>
+        ${
+          control === 'date'
+            ? `<div class="govuk-date-input">
+                 <input class="govuk-input" id="field" name="day" aria-label="Day">
+                 <input class="govuk-input" id="field-month" name="month" aria-label="Month">
+                 <input class="govuk-input" id="field-year" name="year" aria-label="Year">
+               </div>`
+            : `<div class="govuk-radios">
+                 <input class="govuk-radios__input" id="field" name="answer" type="radio" value="yes"><label for="field">Yes</label>
+                 <input class="govuk-radios__input" id="field-no" name="answer" type="radio" value="no"><label for="field-no">No</label>
+               </div>`
+        }
+      </fieldset>
+    </div>
+  </main>
+  <script>
+    document.querySelector('.govuk-error-summary a').addEventListener('click', (event) => {
+      event.preventDefault();
+      document.getElementById('field').focus();
+    });
+  </script></body></html>`;
+
+test.describe('error description on grouped GOV.UK controls', { tag: '@svc-internal' }, () => {
+  for (const control of ['date', 'radios'] as const) {
+    test(`accepts a ${control} error described on the enclosing fieldset`, async ({ page }) => {
+      await page.setContent(govukGroupedErrorForm(control, true));
+      await expectFirstErrorSummaryLinkTargetsInvalidControl(page);
+    });
+
+    test(`still fails a ${control} error that nothing describes`, async ({ page }) => {
+      await page.setContent(govukGroupedErrorForm(control, false));
+      await expect(expectFirstErrorSummaryLinkTargetsInvalidControl(page)).rejects.toMatchObject({
+        problems: [expect.objectContaining({ rule: 'error-description-not-associated' })],
+      });
+    });
+  }
+});
+
+const ccdToolkitError = '<span class="error-message" hidden>Enter a reason</span>';
+
+test.describe('known findings for non-axe engines', { tag: '@svc-internal' }, () => {
+  test('tolerates the ccd-case-ui-toolkit unassociated error message as a known WAVE-like finding', async ({ page }) => {
+    await page.setContent(
+      shell(
+        '<div class="form-group"><label for="d">Date</label><span class="error-message">Date is required</span><input id="d"></div>'
+      )
+    );
+    const findings = await collectPurposeAndOperationFindings(page);
+    const marked = markKnownWaveLikeViolations(findings, DEFAULT_KNOWN_ACCESSIBILITY_FINDINGS, BEFORE_REVIEW);
+
+    expect(marked.find((finding) => finding.rule === 'error-message-not-associated')?.knownFinding).toEqual({
+      reason: expect.stringContaining('ccd-case-ui-toolkit'),
+      reviewBy: KNOWN_FINDING_REVIEW_BY,
+    });
+    expect(summarizeWaveLikeOutcome(marked)).toMatchObject({
+      status: 'known-findings',
+      issueCount: 1,
+      knownIssueCount: 1,
+      unexpectedIssueCount: 0,
+    });
+  });
+
+  test('stops tolerating the finding after its review date or when the date cannot be read', () => {
+    const finding = {
+      rule: 'error-message-not-associated',
+      message: 'unassociated',
+      html: '<span class="error-message">Required</span>',
+    };
+    expect(
+      summarizeWaveLikeOutcome(markKnownWaveLikeViolations([finding], DEFAULT_KNOWN_ACCESSIBILITY_FINDINGS, AFTER_REVIEW))
+    ).toMatchObject({
+      status: 'issues-found',
+      knownIssueCount: 0,
+      unexpectedIssueCount: 1,
+    });
+    const unreadable = DEFAULT_KNOWN_ACCESSIBILITY_FINDINGS.map((known) => ({ ...known, reviewBy: 'next spring' }));
+    expect(summarizeWaveLikeOutcome(markKnownWaveLikeViolations([finding], unreadable, BEFORE_REVIEW))).toMatchObject({
+      status: 'issues-found',
+      unexpectedIssueCount: 1,
+    });
+  });
+
+  test('keeps other rules and other error markup unexpected', () => {
+    const marked = markKnownWaveLikeViolations(
+      [
+        { rule: 'duplicate-id', message: 'duplicate', html: '<span class="error-message">Required</span>' },
+        {
+          rule: 'error-message-not-associated',
+          message: 'unassociated',
+          html: '<span class="error-message" id="x-error">Required</span>',
+        },
+        { rule: 'error-message-not-associated', message: 'unassociated', html: '<p class="error-message">Required</p>' },
+      ],
+      DEFAULT_KNOWN_ACCESSIBILITY_FINDINGS,
+      BEFORE_REVIEW
+    );
+    expect(marked.filter((finding) => finding.knownFinding)).toEqual([]);
+    expect(summarizeWaveLikeOutcome(marked)).toMatchObject({
+      status: 'issues-found',
+      knownIssueCount: 0,
+      unexpectedIssueCount: 3,
+    });
+  });
+
+  test('reports the error-flow description check as known for ccd-case-ui-toolkit markup', async ({ page }) => {
+    const describeCheck = (current: Page) =>
+      errorFlowChecks(current, { submit: current.locator('#submit') }).filter((check) =>
+        check.name.includes('error-summary link')
+      );
+    const run = async (html: string, today: Date) => {
+      await page.setContent(html);
+      await page.locator('#submit').click();
+      return runAccessibilityBehaviourChecks(page, describeCheck(page), {
+        auditedUrl: page.url(),
+        knownFindings: DEFAULT_KNOWN_ACCESSIBILITY_FINDINGS,
+        today,
+      });
+    };
+    const ccdForm = errorForm(
+      { focusSummary: true, focusField: true, describe: false, cleared: true },
+      '#reason',
+      ccdToolkitError
+    );
+
+    expect(await run(ccdForm, BEFORE_REVIEW)).toEqual([
+      expect.objectContaining({ status: 'known', rules: ['error-description-not-associated'] }),
+    ]);
+    expect(await run(ccdForm, AFTER_REVIEW)).toEqual([
+      expect.objectContaining({ status: 'failed', rules: ['error-description-not-associated'] }),
+    ]);
+    // GOV.UK markup is not the toolkit pattern, so the same problem stays a failure.
+    expect(await run(errorForm({ focusSummary: true, focusField: true, describe: false, cleared: true }), BEFORE_REVIEW)).toEqual(
+      [expect.objectContaining({ status: 'failed' })]
+    );
+  });
+
+  test('a known problem does not excuse an unknown one in the same check', () => {
+    const knownProblem = {
+      rule: 'error-description-not-associated',
+      message: 'not described',
+      html: '<span class="error-message">Enter a reason</span>',
+    };
+    expect(
+      classifyAccessibilityCheckError(
+        new AccessibilityCheckProblemsError('Contract failed.', [knownProblem]),
+        DEFAULT_KNOWN_ACCESSIBILITY_FINDINGS,
+        BEFORE_REVIEW
+      )
+    ).toMatchObject({ status: 'known' });
+    expect(
+      classifyAccessibilityCheckError(
+        new AccessibilityCheckProblemsError('Contract failed.', [knownProblem, { message: 'Focus stayed on the link' }]),
+        DEFAULT_KNOWN_ACCESSIBILITY_FINDINGS,
+        BEFORE_REVIEW
+      )
+    ).toMatchObject({ status: 'failed' });
+    expect(
+      classifyAccessibilityCheckError(new Error('plain failure'), DEFAULT_KNOWN_ACCESSIBILITY_FINDINGS, BEFORE_REVIEW)
+    ).toEqual({
+      status: 'failed',
+      message: 'plain failure',
+    });
+  });
+
+  test('only a failed check fails the audit', () => {
+    const statuses: AccessibilityCheckStatus[] = ['passed', 'failed', 'known', 'needs-review', 'skipped'];
+    expect(statuses.filter((status) => isAccessibilityCheckFailure({ status }))).toEqual(['failed']);
+  });
+});
+
+test.describe('behavioural checks inside the audit', { tag: '@svc-internal' }, () => {
+  const ORIGIN = 'http://a11y-checks.test';
+  let evidenceDir = '';
+  let previousEvidenceDir: string | undefined;
+  let previousEngines: string | undefined;
+
+  test.beforeEach(async ({ page }) => {
+    previousEvidenceDir = process.env.PW_A11Y_EVIDENCE_DIR;
+    previousEngines = process.env.A11Y_ENGINES;
+    evidenceDir = fs.mkdtempSync(path.join(os.tmpdir(), 'a11y-checks-'));
+    process.env.PW_A11Y_EVIDENCE_DIR = evidenceDir;
+    delete process.env.A11Y_ENGINES;
+    await page.route(`${ORIGIN}/**`, (route) => {
+      const next = new URL(route.request().url()).pathname === '/next';
+      return route.fulfill({
+        contentType: 'text/html',
+        body: shell(next ? '<p>Saved</p>' : '<p>Audited content</p>', next ? 'Next page' : 'Audited page'),
+      });
+    });
+    await page.goto(`${ORIGIN}/form`);
+  });
+
+  test.afterEach(() => {
+    restoreEnv('PW_A11Y_EVIDENCE_DIR', previousEvidenceDir);
+    restoreEnv('A11Y_ENGINES', previousEngines);
+    fs.rmSync(evidenceDir, { recursive: true, force: true });
+  });
+
+  const recordingTestInfo = (attachments: Map<string, string>) =>
+    ({
+      title: 'checks audit',
+      attach: async (name: string, attachment: { body: string | Buffer }) => {
+        attachments.set(name, String(attachment.body));
+      },
+    }) as unknown as TestInfo;
+
+  test('describes the audited page when a check navigates, and skips the checks after it', async ({ page }) => {
+    const attachments = new Map<string, string>();
+    let laterCheckRan = false;
+    await auditAccessibilityPage(page, recordingTestInfo(attachments), {
+      defaultEngines: ['wave-like'],
+      feature: 'checks',
+      pageState: 'navigating',
+      checks: [
+        {
+          name: 'submits a valid form',
+          run: async () => {
+            await page.goto(`${ORIGIN}/next`);
+          },
+        },
+        {
+          name: 'runs on the audited page',
+          run: async () => {
+            laterCheckRan = true;
+          },
+        },
+      ],
+    });
+
+    expect(page.url()).toBe(`${ORIGIN}/next`);
+    expect(laterCheckRan).toBe(false);
+    const summary = JSON.parse(attachments.get('accessibility-audit-summary.json')!);
+    expect(summary.url).toBe(`${ORIGIN}/form`);
+    expect(summary.checks).toEqual([
+      { name: 'submits a valid form', status: 'passed' },
+      { name: 'runs on the audited page', status: 'skipped', message: expect.stringContaining('left the audited page') },
+    ]);
+    const pageSummary = JSON.parse(attachments.get('checks-navigating-page-summary.json')!);
+    expect(pageSummary.snapshot).toMatchObject({ title: 'Audited page', url: `${ORIGIN}/form` });
+    const manifest = JSON.parse(fs.readFileSync(path.join(evidenceDir, 'manifest.json'), 'utf8'));
+    expect(manifest.find((entry: { engine: string }) => entry.engine === 'summary')).toMatchObject({
+      pageTitle: 'Audited page',
+      url: `${ORIGIN}/form`,
+    });
+  });
+
+  test('skips the remaining checks once a precondition fails', async ({ page }) => {
+    const outcomes = await runAccessibilityBehaviourChecks(
+      page,
+      [
+        {
+          name: 'needs an error summary',
+          run: async () => {
+            throw new AccessibilityCheckPreconditionError('No error summary is shown.');
+          },
+        },
+        { name: 'uses the error summary', run: async () => undefined },
+      ],
+      { auditedUrl: page.url(), knownFindings: [] }
+    );
+    expect(outcomes).toEqual([
+      { name: 'needs an error summary', status: 'failed', message: 'Precondition failed: No error summary is shown.' },
+      { name: 'uses the error summary', status: 'skipped', message: expect.stringContaining('precondition') },
+    ]);
+  });
+
+  test('passes the audit for known and needs-review checks, shows them distinctly, and fails it for a failed check', async ({
+    page,
+  }) => {
+    const attachments = new Map<string, string>();
+    const info = recordingTestInfo(attachments);
+    await auditAccessibilityPage(page, info, {
+      defaultEngines: ['wave-like'],
+      feature: 'checks',
+      pageState: 'tolerated',
+      checks: [
+        { name: 'known problem', run: async () => ({ status: 'known', message: 'Tracked in the toolkit' }) },
+        { name: 'judgement call', run: async () => ({ status: 'needs-review', message: 'Focus moved to the heading' }) },
+      ],
+    });
+    const html = new JSDOM(attachments.get('accessibility-audit-summary.html')).window.document;
+    expect(html.querySelector('li.check-known')?.textContent).toContain('known problem');
+    expect(html.querySelector('li.check-needs-review')?.textContent).toContain('judgement call');
+    expect(
+      JSON.parse(attachments.get('checks-tolerated-page-summary.json')!).checks.map((check: { status: string }) => check.status)
+    ).toEqual(['known', 'needs-review']);
+
+    await expect(
+      auditAccessibilityPage(page, info, {
+        defaultEngines: ['wave-like'],
+        feature: 'checks',
+        pageState: 'failing',
+        checks: [
+          {
+            name: 'broken behaviour',
+            run: async () => {
+              throw new Error('Focus stayed on the button');
+            },
+          },
+        ],
+      })
+    ).rejects.toThrow(/Accessibility issue\(s\) found/);
+    const failedHtml = new JSDOM(attachments.get('accessibility-audit-summary.html')).window.document;
+    expect(failedHtml.querySelector('li.check-failed')?.textContent).toContain('broken behaviour');
+  });
+});
+
+function restoreEnv(key: string, value: string | undefined): void {
+  if (value === undefined) {
+    delete process.env[key];
+    return;
+  }
+  process.env[key] = value;
+}

@@ -58,6 +58,7 @@ import { buildRichTextAccessibilityTrigger, RICH_TEXT_READ_VALUE } from '../../.
 import { buildMyTaskListMock } from '../../../integration/mocks/taskList.mock';
 import { errorFlowChecks, routeChangeChecks, type AccessibilityBehaviourCheck } from './accessibilityAssertions';
 import type { AccessibilityEngine } from './accessibilityAudit';
+import { KNOWN_FINDING_REVIEW_BY } from './accessibilityKnownFindings';
 import { setupAccessibilityMockSession } from './accessibilityMockSession';
 import type { KnownAxeViolation } from './axeKnownViolations';
 
@@ -74,9 +75,6 @@ export type AccessibilityPageState = {
   /** Behavioural checks that run after the engines have scanned the reached state. */
   checks?: (fixtures: AccessibilityFixtures) => AccessibilityBehaviourCheck[];
 };
-
-// Known findings are reviewed by this date; after it they fail again until fixed or re-justified.
-const KNOWN_FINDING_REVIEW_BY = '2027-03-31';
 
 const knownFormLabelViolation: KnownAxeViolation = {
   id: 'label',

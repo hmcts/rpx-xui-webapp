@@ -13,7 +13,11 @@ export interface KnownAxeViolation {
   reviewBy: string;
 }
 
-export function isKnownAxeViolationExpired(knownViolation: KnownAxeViolation, today: Date = new Date()): boolean {
+/** Also used for the known findings of the other engines, which share the `reviewBy` contract. */
+export function isKnownAxeViolationExpired(
+  knownViolation: Pick<KnownAxeViolation, 'reviewBy'>,
+  today: Date = new Date()
+): boolean {
   const reviewBy = new Date(`${knownViolation.reviewBy}T23:59:59.999Z`);
   if (Number.isNaN(reviewBy.getTime())) {
     // An unreadable date must not silently keep a finding suppressed.

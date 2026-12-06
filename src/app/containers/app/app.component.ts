@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit, ViewEncapsulation } from '@angular/core';
+import { Component, OnDestroy, Optional, OnInit, ViewEncapsulation } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { NavigationStart, Router, RoutesRecognized } from '@angular/router';
 import {
@@ -19,6 +19,7 @@ import { LoggerService } from '../../services/logger/logger.service';
 import { EnvironmentService } from '../../shared/services/environment.service';
 import * as fromRoot from '../../store';
 import { InitialisationSyncService } from '../../services/ccd-config/initialisation-sync-service';
+import { XuiTelemetry } from '../../services/telemetry/xui-telemetry.service';
 @Component({
   standalone: false,
   selector: 'exui-root',
@@ -56,7 +57,8 @@ export class AppComponent implements OnInit, OnDestroy {
     private readonly cookieService: CookieService,
     private readonly environmentService: EnvironmentService,
     private readonly sessionStorageService: SessionStorageService,
-    private readonly initialisationSyncService: InitialisationSyncService
+    private readonly initialisationSyncService: InitialisationSyncService,
+    @Optional() private readonly xuiTelemetry?: XuiTelemetry
   ) {
     this.router.events.subscribe((data) => {
       if (data instanceof RoutesRecognized) {
@@ -295,6 +297,9 @@ export class AppComponent implements OnInit, OnDestroy {
    * Set the modal countdown, and if the modal is visible to the User.
    */
   public updateTimeoutModal(countdown: string, isVisible: boolean): void {
+    if (isVisible && !this.timeoutModalConfig?.isVisible) {
+      this.xuiTelemetry?.record({ kind: 'session_timeout', code: 'session_timeout_dialog', outcome: 'shown' });
+    }
     this.timeoutModalConfig = {
       countdown,
       isVisible,

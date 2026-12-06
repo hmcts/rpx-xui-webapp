@@ -1,6 +1,7 @@
 import { fakeAsync, tick } from '@angular/core/testing';
 import { RoutesRecognized } from '@angular/router';
 import { of, throwError } from 'rxjs';
+import { XuiTelemetry } from '../../services/telemetry/xui-telemetry.service';
 import { AppComponent } from './app.component';
 
 describe('AppComponent', () => {
@@ -18,6 +19,7 @@ describe('AppComponent', () => {
   let testRoute: RoutesRecognized;
   let sessionStorageService;
   let initialisationSyncService;
+  let xuiTelemetry: XuiTelemetry;
 
   beforeEach(() => {
     store = jasmine.createSpyObj('store', ['pipe', 'dispatch']);
@@ -76,6 +78,7 @@ describe('AppComponent', () => {
         queryParamMap: null,
       },
     });
+    xuiTelemetry = new XuiTelemetry();
     router = { events: of(testRoute) };
     title = jasmine.createSpyObj('Title', ['setTitle']);
     appComponent = new AppComponent(
@@ -90,7 +93,8 @@ describe('AppComponent', () => {
       cookieService,
       environmentService,
       sessionStorageService,
-      initialisationSyncService
+      initialisationSyncService,
+      xuiTelemetry
     );
   });
 
@@ -135,6 +139,14 @@ describe('AppComponent', () => {
     const spyModal = spyOn(appComponent, 'updateTimeoutModal');
     appComponent.timeoutNotificationEventHandler({ eventType: 'countdown', readableCountdown: '100 seconds' });
     expect(spyModal).toHaveBeenCalledWith('100 seconds', true);
+  });
+
+  it('records the session timeout dialog once when it becomes visible', () => {
+    const telemetry = xuiTelemetry;
+    telemetry.enable();
+    appComponent.updateTimeoutModal('100 seconds', true);
+    appComponent.updateTimeoutModal('90 seconds', true);
+    expect(telemetry.snapshot().filter((e) => e.kind === 'session_timeout').length).toBe(1);
   });
 
   it('updateTimeoutModal', () => {

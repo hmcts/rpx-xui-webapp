@@ -516,6 +516,10 @@ https://tools.hmcts.net/confluence/display/EUI/EXUI+Low+Level+Design
 
 To get more help on the Angular CLI use `ng help` or go and check out the [Angular CLI README](https://github.com/angular/angular-cli/blob/master/README.md).
 
+## Trace ids, structured logs and test telemetry
+
+See [docs/trace-logging.md](docs/trace-logging.md) for `LOG_FORMAT`, `TEST_TELEMETRY_ENABLED`, `TEST_TELEMETRY_SECRET`, the `x-trace-id` header and the `/api/_test/log-slice` endpoint.
+
 ## Logger errors and warnings
 
 Extended version of script below:

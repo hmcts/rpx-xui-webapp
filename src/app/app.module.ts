@@ -51,6 +51,11 @@ import { effects } from './store/effects';
 // APP store
 import { CustomSerializer, reducers } from './store/reducers';
 import { InitialisationSyncService } from './services/ccd-config/initialisation-sync-service';
+import {
+  initializeXuiTelemetry,
+  XuiTelemetryBootstrap,
+  xuiTelemetryInterceptor,
+} from './services/telemetry/xui-telemetry-bootstrap.service';
 
 export const STORE_RUNTIME_CHECKS = {
   strictStateImmutability: true,
@@ -112,6 +117,12 @@ export function launchDarklyClientIdFactory(envConfig: EnvironmentConfig): strin
     MonitoringService,
     {
       provide: APP_INITIALIZER,
+      useFactory: initializeXuiTelemetry,
+      deps: [XuiTelemetryBootstrap],
+      multi: true,
+    },
+    {
+      provide: APP_INITIALIZER,
       useFactory: initializeHearingsPageTracking,
       deps: [HearingsPageTrackingService],
       multi: true,
@@ -135,7 +146,7 @@ export function launchDarklyClientIdFactory(envConfig: EnvironmentConfig): strin
     InitialisationSyncService,
     { provide: Window, useValue: window },
     provideHttpClient(
-      withInterceptors([hearingsJourneyInterceptor]),
+      withInterceptors([hearingsJourneyInterceptor, xuiTelemetryInterceptor]),
       withInterceptorsFromDi(),
       withXsrfConfiguration({
         cookieName: 'XSRF-TOKEN',

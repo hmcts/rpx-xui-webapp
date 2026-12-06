@@ -1,4 +1,5 @@
 import { DefaultErrorHandler } from './defaultErrorHandler';
+import { XuiTelemetry } from '../telemetry/xui-telemetry.service';
 import { HearingsTelemetryService } from '../../../hearings/services/hearings-telemetry.service';
 
 describe('Default Error Handler', () => {
@@ -18,6 +19,14 @@ describe('Default Error Handler', () => {
   it('Should call Default Error Handler and be returned a DEH instance', () => {
     const errorHandler = new DefaultErrorHandler(mockedLoggerService);
     expect(errorHandler).toBeTruthy();
+  });
+
+  it('records only the error name in browser telemetry when enabled', () => {
+    const xui = new XuiTelemetry();
+    xui.enable();
+    new DefaultErrorHandler(mockedLoggerService, undefined, xui).handleError(new TypeError('contains 1234567890123456'));
+    expect(xui.snapshot()[0]).toEqual(jasmine.objectContaining({ kind: 'exception', code: 'TypeError' }));
+    expect(JSON.stringify(xui.snapshot())).not.toContain('1234567890123456');
   });
 
   it('should be able to call error', () => {

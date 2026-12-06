@@ -139,6 +139,8 @@ nodejs:
     FEATURE_PROXY_ENABLED: false
     FEATURE_TERMS_AND_CONDITIONS_ENABLED: false
     FEATURE_HELMET_ENABLED: true
+    # Test-only log slice endpoint and browser telemetry buffer. Must stay false in every deployed environment.
+    TEST_TELEMETRY_ENABLED: false
     FEATURE_REDIS_ENABLED: true
     FEATURE_OIDC_ENABLED: false
     FEATURE_UPDATED_TASK_PERMISSIONS_ENABLED: true

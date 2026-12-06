@@ -35,8 +35,13 @@ export function findKnownAccessibilityFinding(
 const CCD_TOOLKIT_ERROR_MESSAGE_REASON =
   'ccd-case-ui-toolkit renders field error messages without an id or aria-describedby, so ExUI cannot associate them; to be fixed in the toolkit';
 
-/** The toolkit's field error: a span whose class is exactly "error-message" and which has no id. */
-const CCD_TOOLKIT_ERROR_MESSAGE_HTML = /^<span(?![^>]*\sid=)[^>]*\sclass="error-message"[^>]*>/;
+/**
+ * The toolkit's field error: a span with no id whose class is "error-message", optionally followed by the classes
+ * Angular adds itself (`ng-star-inserted` for an *ngIf, `ng-tns-c…` and `ng-trigger…` with animations). Any other
+ * author class, such as `govuk-error-message`, is a different component and does not match.
+ */
+const CCD_TOOLKIT_ERROR_MESSAGE_HTML =
+  /^<span(?![^>]*\sid=)[^>]*\sclass="error-message(?:\s+(?:ng-star-inserted|ng-animating|ng-tns-c\d+-\d+|ng-trigger(?:-[\w-]+)?))*"[^>]*>/;
 
 export const DEFAULT_KNOWN_ACCESSIBILITY_FINDINGS: KnownAccessibilityFinding[] = [
   {

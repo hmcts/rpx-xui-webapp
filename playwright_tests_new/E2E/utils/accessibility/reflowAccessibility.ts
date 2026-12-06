@@ -25,8 +25,9 @@ export type ReflowMeasurement = {
   documentScrollWidth: number;
   offenders: Array<{ selector: string; right: number; width: number; html: string }>;
   /**
-   * Set when the page still scrolls sideways with exempt content hidden but no element box reaches that far:
-   * typically unbroken text (a long filename or URL) overflowing its block. `selector` names the text's parent.
+   * Set when the page still scrolls sideways with exempt content hidden but no visible element box reaches that far.
+   * `selector` names the parent of visible text that overflows (a long filename or URL); without it the cause is not
+   * attributed, for example hidden or off-screen content that still widens the page.
    */
   unexplainedOverflow?: { documentScrollWidth: number; selector?: string; html?: string };
 };
@@ -87,7 +88,7 @@ export async function collectReflowAccessibilityFindings(page: Page): Promise<Re
       await page.setViewportSize({ width, height: REFLOW_HEIGHT });
       await waitForLayout(page, width);
       if (compareText) {
-        const comparison = await compareResizeTextWithBaseline(page, label, () => settleLayout(page));
+        const comparison = await compareResizeTextWithBaseline(page, label);
         findings.push(...comparison.findings);
         resizeText = comparison.evidence;
       }
@@ -102,11 +103,13 @@ export async function collectReflowAccessibilityFindings(page: Page): Promise<Re
         });
       }
       if (measurement.unexplainedOverflow) {
+        const { documentScrollWidth, selector, html } = measurement.unexplainedOverflow;
         findings.push({
           rule,
-          message: `At ${label} the page is ${Math.round(measurement.unexplainedOverflow.documentScrollWidth)}px wide but no element box reaches that far, so content such as unbroken text overflows its container and the page scrolls sideways.`,
-          selector: measurement.unexplainedOverflow.selector,
-          html: measurement.unexplainedOverflow.html,
+          message: selector
+            ? `At ${label} the page is ${Math.round(documentScrollWidth)}px wide but no element box reaches that far: this unbroken text overflows its container, so the page scrolls sideways.`
+            : `At ${label} the page scrolls sideways (${Math.round(documentScrollWidth)}px wide) but no single visible element explains it; check hidden or off-screen content and long unbroken text.`,
+          ...(selector ? { selector, html } : {}),
         });
       }
     }

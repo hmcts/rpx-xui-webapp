@@ -35,6 +35,7 @@ import {
   type KnownAccessibilityFinding,
 } from './accessibilityKnownFindings';
 import { attachInteractionEvidence } from './interactionEvidence';
+import { collectReviewHandover } from './accessibilityReviewHandover';
 import { collectKeyboardAccessibilityFindings, KEYBOARD_REVIEW_RULES } from './keyboardAccessibility';
 import { collectReflowAccessibilityFindings, REFLOW_REVIEW_RULES } from './reflowAccessibility';
 import { collectVisualStateFindings, VISUAL_STATE_REVIEW_RULES } from './visualStatesAccessibility';
@@ -170,6 +171,10 @@ export async function auditAccessibilityPage(page: Page, testInfo: TestInfo, opt
 
   setAccessibilityEvidenceContext(testInfo, options.context);
   setAccessibilityEvidencePage(testInfo, page);
+  // Engine entries published before this moment belong to an earlier attempt or run.
+  const auditStartedAt = new Date().toISOString();
+  // Read before engines and checks interact with the page, so the tree is the state that was scanned.
+  const handover = await collectReviewHandover(page);
   const runners: Record<AccessibilityEngine, () => Promise<EngineOutcome>> = {
     axe: () => runAxeEngine(page, testInfo, options),
     'wave-like': () => runWaveLikeEngine(page, testInfo, options, knownFindings),
@@ -225,6 +230,8 @@ export async function auditAccessibilityPage(page: Page, testInfo: TestInfo, opt
       outcomes,
       context: options.context,
       checks,
+      handover,
+      auditStartedAt,
     },
     auditedState
   );

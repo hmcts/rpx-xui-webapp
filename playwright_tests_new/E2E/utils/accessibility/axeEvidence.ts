@@ -30,6 +30,20 @@ export const AXE_STRUCTURAL_BEST_PRACTICE_RULES = [
   'aria-dialog-name',
 ];
 
+/**
+ * Rules axe ships disabled because they can give false positives: paragraphs styled as headings and fake table
+ * captions (1.3.1), data cells without headers, orientation locked by CSS (1.3.4) and focusable elements with no
+ * interactive role. `hidden-content` is left out because it lists every hidden element. Their violations are moved to
+ * the review list by {@link demoteExperimentalViolations}, so they never fail a run.
+ */
+export const AXE_EXPERIMENTAL_REVIEW_RULES = [
+  'p-as-heading',
+  'table-fake-caption',
+  'td-has-header',
+  'css-orientation-lock',
+  'focus-order-semantics',
+];
+
 interface AuditOptions {
   exclude?: string | string[];
   include?: string | string[];
@@ -130,7 +144,18 @@ export async function runAxeAudit(page: Page, options?: AuditOptions): Promise<A
     builder.include(selector);
   }
 
-  return builder.analyze();
+  return demoteExperimentalViolations(await builder.analyze());
+}
+
+/** Moves violations of experimental rules to `incomplete`, where they are counted for review and never fail. */
+export function demoteExperimentalViolations(results: AxeResults): AxeResults {
+  const experimental = results.violations.filter((violation) => violation.tags.includes('experimental'));
+  if (experimental.length === 0) return results;
+  return {
+    ...results,
+    violations: results.violations.filter((violation) => !violation.tags.includes('experimental')),
+    incomplete: [...(results.incomplete ?? []), ...experimental],
+  };
 }
 
 /**
@@ -142,7 +167,7 @@ export function buildAxeRunOptions(disabledRules: string[] = []): {
   rules: Record<string, { enabled: boolean }>;
 } {
   const rules: Record<string, { enabled: boolean }> = {};
-  for (const rule of AXE_STRUCTURAL_BEST_PRACTICE_RULES) {
+  for (const rule of [...AXE_STRUCTURAL_BEST_PRACTICE_RULES, ...AXE_EXPERIMENTAL_REVIEW_RULES]) {
     rules[rule] = { enabled: true };
   }
   for (const rule of disabledRules) {

@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { test } from '../../fixtures';
+import { test } from '../../utils/test-setup/accessibilityTestFixture';
 import {
   auditAccessibilityPage,
   isAccessibilityStrictMode,

@@ -1,4 +1,4 @@
-import { expect, test } from '../../fixtures';
+import { expect, test } from '../../utils/test-setup/accessibilityTestFixture';
 import { openEventBehaviourJourney } from '../../../integration/helpers/eventBehaviourMockRoutes.helper';
 import { buildRichTextAccessibilityTrigger } from '../../../integration/mocks/richTextAccessibility.mock';
 

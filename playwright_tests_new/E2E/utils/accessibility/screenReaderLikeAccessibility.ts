@@ -1,4 +1,5 @@
 import type { Page, TestInfo } from '@playwright/test';
+import type { ManualCheck, ReviewHandover } from './accessibilityReviewHandover';
 import {
   escapeHtml,
   escapeAttribute,
@@ -479,6 +480,8 @@ export async function attachAccessibilityPageSummaryEvidence(
     outcomes: EngineOutcomeSummary[];
     context?: AccessibilityContext;
     checks?: AccessibilityCheckOutcome[];
+    handover?: ReviewHandover;
+    auditStartedAt?: string;
   },
   capturedState?: AccessibilityPageSummaryState
 ): Promise<void> {
@@ -552,6 +555,11 @@ export async function attachAccessibilityPageSummaryEvidence(
       ...failedChecks.map((check) => `behavior:${check.name}`),
     ],
     targets: [summary.url],
+    engines: summary.outcomes.filter((outcome) => outcome.status !== 'error').map((outcome) => outcome.engine),
+    auditStartedAt: summary.auditStartedAt,
+    ...(summary.handover
+      ? { manualChecks: summary.handover.manualChecks, accessibilityTree: summary.handover.accessibilityTree }
+      : {}),
   });
 }
 
@@ -728,6 +736,7 @@ function buildPageSummaryHtml(
     context?: AccessibilityContext;
     checks?: AccessibilityCheckOutcome[];
     snapshot: ScreenReaderLikeSnapshot;
+    handover?: ReviewHandover;
   },
   screenshot: Buffer
 ): string {
@@ -761,8 +770,32 @@ function buildPageSummaryHtml(
         <p><strong>Strict mode:</strong> ${summary.strict ? 'on' : 'off'}</p>
         <div class="metrics">${outcomeCards}</div>
       </section>
+      ${buildHandoverHtml(summary.handover)}
     `,
   });
+}
+
+function buildHandoverHtml(handover: ReviewHandover | undefined): string {
+  if (!handover) return '';
+  const checks = handover.manualChecks
+    .map(
+      (check) =>
+        `<li><strong>${escapeHtml(check.criterion)} ${escapeHtml(check.title)}</strong>${check.count === undefined ? '' : ` (${check.count} on this page)`}: ${escapeHtml(check.prompt)}</li>`
+    )
+    .join('');
+  return `
+      <section class="summary-card">
+        <h2>Still needs a person</h2>
+        <p>No engine can decide these. They apply to this page state; the engines above have already covered what can be checked automatically.</p>
+        <ul>${checks}</ul>
+        <h2>Accessibility tree of the main content</h2>
+        ${
+          handover.accessibilityTree === undefined
+            ? '<p>The accessibility tree could not be read.</p>'
+            : `<p>Roles and names as assistive technology receives them, with numbers (other than heading levels) and UUIDs masked. Changes between runs are listed in the evidence index.</p><pre>${escapeHtml(handover.accessibilityTree)}</pre>`
+        }
+      </section>
+  `;
 }
 
 function buildEvidenceShell(context: {
@@ -1012,6 +1045,10 @@ async function writePublishedEvidence(
     rules: string[];
     targets: string[];
     findings?: PublishedFinding[];
+    manualChecks?: ManualCheck[];
+    accessibilityTree?: string;
+    engines?: string[];
+    auditStartedAt?: string;
   }
 ): Promise<void> {
   await publishAccessibilityEvidence(testInfo, {
@@ -1029,6 +1066,10 @@ async function writePublishedEvidence(
       rules: evidence.rules,
       targets: evidence.targets,
       ...(evidence.findings ? { findings: evidence.findings } : {}),
+      ...(evidence.engines ? { engines: evidence.engines } : {}),
+      ...(evidence.auditStartedAt ? { auditStartedAt: evidence.auditStartedAt } : {}),
+      ...(evidence.manualChecks ? { manualChecks: evidence.manualChecks } : {}),
+      ...(evidence.accessibilityTree === undefined ? {} : { accessibilityTree: evidence.accessibilityTree }),
       ...(evidence.metadata.pageTitle !== undefined ? { pageTitle: evidence.metadata.pageTitle } : {}),
       ...(evidence.metadata.url ? { url: evidence.metadata.url } : {}),
     },

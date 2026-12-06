@@ -49,19 +49,14 @@ export async function attachInteractionEvidence(
       reviewRules: Array.from(new Set(reviews.map((finding) => finding.rule))),
       rules: Array.from(new Set(issues.map((finding) => finding.rule))),
       targets: issues.map((finding) => finding.selector ?? options.url),
-      findings: options.findings.flatMap((finding, index) =>
-        finding.selector
-          ? [
-              {
-                rule: finding.rule,
-                targets: [finding.selector],
-                summary: finding.message,
-                anchor: `finding-${index + 1}`,
-                ...(reviewRules.has(finding.rule) ? { review: true } : {}),
-              },
-            ]
-          : []
-      ),
+      // Page-level findings (no selector) are kept with no targets so the baseline can still track them.
+      findings: options.findings.map((finding, index) => ({
+        rule: finding.rule,
+        targets: finding.selector ? [finding.selector] : [],
+        summary: finding.message,
+        anchor: `finding-${index + 1}`,
+        ...(reviewRules.has(finding.rule) ? { review: true } : {}),
+      })),
       url: options.url,
     },
     html,

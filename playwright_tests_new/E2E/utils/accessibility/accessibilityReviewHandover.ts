@@ -24,7 +24,7 @@ export type ManualCheck = {
 
 export type ReviewHandover = {
   manualChecks: ManualCheck[];
-  /** The main landmark's accessibility tree in Playwright's ARIA snapshot form, with numbers (other than heading levels) and UUIDs masked; undefined when it could not be read. */
+  /** The main landmark's accessibility tree in Playwright's ARIA snapshot form, with numbers (other than heading levels), month and weekday names and UUIDs masked; undefined when it could not be read. */
   accessibilityTree?: string;
 };
 
@@ -123,14 +123,19 @@ export function buildManualReviewChecklist(inventory: PageContentInventory): Man
   return checks;
 }
 
+/** Month and weekday names, full and abbreviated, as dates relative to today render them. */
+const DATE_WORDS =
+  /\b(?:January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|Mon|Tue|Tues|Wed|Thu|Thur|Thurs|Fri|Sat|Sun)\b/g;
+
 /**
- * Masks UUIDs and digit runs (case references, dates, counts) so the same screen with different data reads the same.
- * Heading levels stay, so a changed level shows as a change.
+ * Masks UUIDs, digit runs (case references, dates, counts) and month and weekday names so the same screen with
+ * different data, or on a different day, reads the same. Heading levels stay, so a changed level shows as a change.
  */
 export function normaliseAccessibilityTree(tree: string): string {
   const lines = tree
     .replace(/[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}/gi, '#')
     .replace(/(?<!\[level=)\d+/g, '#')
+    .replace(DATE_WORDS, '#')
     .split('\n');
   return lines.length > MAX_TREE_LINES
     ? [...lines.slice(0, MAX_TREE_LINES), `# ${lines.length - MAX_TREE_LINES} more lines not shown`].join('\n')

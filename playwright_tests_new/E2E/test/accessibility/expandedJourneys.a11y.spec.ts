@@ -1,4 +1,4 @@
-import { expect, test } from '../../fixtures';
+import { expect, test } from '../../utils/test-setup/accessibilityTestFixture';
 import {
   auditAccessibilityPage,
   INTERACTIVE_ACCESSIBILITY_ENGINES,

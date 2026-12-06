@@ -23,7 +23,10 @@ export type BaselineSourceEntry = {
   publishedAt?: string;
   /** Summary entries only: when the audit that produced this summary started. */
   auditStartedAt?: string;
-  /** Summary entries only: engines that completed for the page state. */
+  /**
+   * Engines that completed for the page state. Set on summary entries, and on any entry that records its own coverage
+   * (the real-login entries, which have no summary); entries without it say nothing about coverage.
+   */
   engines?: string[];
   /** Summary entries only. */
   accessibilityTree?: string;
@@ -46,11 +49,18 @@ export type FindingFingerprint = {
   anchor?: string;
 };
 
-type BaselineFinding = Pick<FindingFingerprint, 'key' | 'engine' | 'rule' | 'scope' | 'where' | 'review'>;
+export type BaselineFinding = Pick<FindingFingerprint, 'key' | 'engine' | 'rule' | 'scope' | 'where' | 'review'> & {
+  /** How many times the finding occurred when the baseline was taken. Missing in a version 1 baseline: unknown. */
+  occurrences?: number;
+};
 
-/** The file a team commits to say "these findings are known"; generated from a run, never edited by hand. */
+/**
+ * The file a team commits to say "these findings are known"; generated from a run, never edited by hand.
+ * Version 2 adds `occurrences` per finding. A version 1 file is still read: its findings are compared as before,
+ * but without occurrences nothing can be reported as increased.
+ */
 export type FindingsBaseline = {
-  version: 1;
+  version: 1 | 2;
   generatedAt: string;
   /** Engines that completed for each page state when the baseline was taken. */
   scopes: Record<string, string[]>;
@@ -71,6 +81,17 @@ export type TreeChange = {
   htmlFileName?: string;
 };
 
+/** A known finding that now occurs more often than in the baseline. */
+export type IncreasedFinding = FindingFingerprint & { baselineOccurrences: number };
+
+/** A page state, or engines on it, the comparison could not judge against the baseline. */
+export type NotCoveredScope = {
+  scope: string;
+  engines: string[];
+  /** True when findings were published for these engines but no entry recorded that the engines completed. */
+  noCoverageRecord?: boolean;
+};
+
 export type BaselineComparison =
   | { baselineFound: false; baselinePath: string; error?: string }
   | {
@@ -78,10 +99,17 @@ export type BaselineComparison =
       baselinePath: string;
       generatedAt: string;
       newFindings: FindingFingerprint[];
+      /** Known findings that occur more often than in the baseline (only when the baseline recorded occurrences). */
+      increasedFindings: IncreasedFinding[];
+      /** Known findings that were review items in the baseline and are now issues. */
+      escalatedFindings: FindingFingerprint[];
       resolvedFindings: BaselineFinding[];
       treeChanges: TreeChange[];
-      /** Page states, or engines on a page state, that the baseline did not cover; their findings are not called new. */
-      notInBaseline: Array<{ scope: string; engines: string[] }>;
+      /**
+       * Page states, or engines on a page state, that the baseline did not cover, or whose findings carry no record of
+       * which engines completed; their findings are not called new.
+       */
+      notInBaseline: NotCoveredScope[];
     };
 
 /**
@@ -102,10 +130,29 @@ export function scopeOf(entry: Pick<BaselineSourceEntry, 'feature' | 'pageState'
 }
 
 const UUID = /[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}/gi;
+/**
+ * Either an element name with digits (`h2`) at the start of a selector token, kept as it is, or any other digit run.
+ * A token starts at the beginning, after whitespace or a combinator, or inside `:is(`/`:not(`-style lists.
+ */
+const TAG_WITH_DIGITS_OR_DIGITS = /(^|[\s>+~,(])([a-z]+\d+)(?![\w-])|\d+/gi;
 
-/** Masks UUIDs and digit runs so generated ids (`#mat-input-12`, case references) do not make a known finding look new. */
+/**
+ * Masks UUIDs and digit runs in ids, classes, attribute values and `:nth-child()` so generated ids (`#mat-input-12`,
+ * case references) do not make a known finding look new. Element names such as `h2` stay, so findings on different
+ * heading levels keep different keys.
+ */
 export function normaliseTarget(target: string): string {
-  return target.replace(UUID, '#').replace(/\d+/g, '#');
+  return target
+    .replace(UUID, '#')
+    .replace(TAG_WITH_DIGITS_OR_DIGITS, (match, _lead: string | undefined, tag: string | undefined) => (tag ? match : '#'));
+}
+
+/**
+ * Page states on synthetic or mocked data hold no real case or person data, so their accessibility tree can be
+ * kept as text. A state with no data mode recorded is treated as real data.
+ */
+export function isSyntheticDataMode(dataMode: string | undefined): boolean {
+  return dataMode === 'synthetic' || Boolean(dataMode?.startsWith('mocked'));
 }
 
 /**
@@ -166,15 +213,36 @@ export function collectFingerprints(entries: BaselineSourceEntry[]): FindingFing
   return Array.from(byKey.values()).sort((a, b) => a.key.localeCompare(b.key));
 }
 
-/** Engines that completed per page state, read from the summary entries; page states that share a scope are merged. */
+/**
+ * Engines that completed per page state, read from every entry that records them (summary entries, and entries
+ * that carry their own coverage); page states that share a scope are merged.
+ */
 export function collectScopes(entries: BaselineSourceEntry[]): Record<string, string[]> {
   const scopes: Record<string, Set<string>> = {};
   for (const entry of entries) {
-    if (entry.engine !== 'summary' || !entry.engines) continue;
+    if (!entry.engines) continue;
     const engines = (scopes[scopeOf(entry)] ??= new Set());
     entry.engines.forEach((engine) => engines.add(engine));
   }
   return Object.fromEntries(Object.entries(scopes).map(([scope, engines]) => [scope, Array.from(engines).sort()]));
+}
+
+/**
+ * Engines with findings on a page state for which no entry recorded that the engine completed. Such findings cannot
+ * be compared (a missing finding there proves nothing), so they are reported as not covered instead of being dropped.
+ */
+export function collectUncoveredScopes(entries: BaselineSourceEntry[]): NotCoveredScope[] {
+  const scopes = collectScopes(entries);
+  const uncovered = new Map<string, Set<string>>();
+  for (const finding of collectFingerprints(entries)) {
+    if (scopes[finding.scope]?.includes(finding.engine)) continue;
+    const engines = uncovered.get(finding.scope) ?? new Set<string>();
+    engines.add(finding.engine);
+    uncovered.set(finding.scope, engines);
+  }
+  return Array.from(uncovered.entries())
+    .map(([scope, engines]) => ({ scope, engines: Array.from(engines).sort(), noCoverageRecord: true }))
+    .sort((a, b) => a.scope.localeCompare(b.scope));
 }
 
 const hashTree = (tree: string) => `${TREE_HASH_PREFIX}${createHash('sha256').update(tree).digest('hex')}`;
@@ -196,19 +264,20 @@ export function buildBaseline(entries: BaselineSourceEntry[], generatedAt = new 
   const trees: Record<string, string> = {};
   for (const [scope, entry] of treesByScope(entries)) {
     const tree = entry.accessibilityTree!;
-    trees[scope] = entry.context?.dataMode === 'synthetic' ? tree : hashTree(tree);
+    trees[scope] = isSyntheticDataMode(entry.context?.dataMode) ? tree : hashTree(tree);
   }
   return {
-    version: 1,
+    version: 2,
     generatedAt,
     scopes: collectScopes(entries),
-    findings: collectFingerprints(entries).map(({ key, engine, rule, scope, where, review }) => ({
+    findings: collectFingerprints(entries).map(({ key, engine, rule, scope, where, review, count }) => ({
       key,
       engine,
       rule,
       scope,
       where,
       review,
+      occurrences: count,
     })),
     trees,
   };
@@ -226,14 +295,32 @@ export function compareWithBaseline(
 ): BaselineComparison {
   const current = collectFingerprints(entries);
   const currentScopes = collectScopes(entries);
-  const baselineKeys = new Set(baseline.findings.map((finding) => finding.key));
+  const baselineByKey = new Map(baseline.findings.map((finding) => [finding.key, finding]));
   const currentKeys = new Set(current.map((finding) => finding.key));
   const coveredByBaseline = (scope: string, engine: string) => baseline.scopes[scope]?.includes(engine) ?? false;
   const ranNow = (scope: string, engine: string) => currentScopes[scope]?.includes(engine) ?? false;
+  // A finding is compared only where its engine completed in both runs; the rest is listed as not covered.
+  const compared = current.filter(
+    (finding) => coveredByBaseline(finding.scope, finding.engine) && ranNow(finding.scope, finding.engine)
+  );
 
-  const notInBaseline = Object.entries(currentScopes)
-    .map(([scope, engines]) => ({ scope, engines: engines.filter((engine) => !coveredByBaseline(scope, engine)) }))
-    .filter((item) => item.engines.length > 0);
+  const notInBaseline: NotCoveredScope[] = [
+    ...Object.entries(currentScopes)
+      .map(([scope, engines]) => ({ scope, engines: engines.filter((engine) => !coveredByBaseline(scope, engine)) }))
+      .filter((item) => item.engines.length > 0),
+    ...collectUncoveredScopes(entries),
+  ];
+
+  const increasedFindings: IncreasedFinding[] = [];
+  const escalatedFindings: FindingFingerprint[] = [];
+  for (const finding of compared) {
+    const known = baselineByKey.get(finding.key);
+    if (!known) continue;
+    if (typeof known.occurrences === 'number' && finding.count > known.occurrences) {
+      increasedFindings.push({ ...finding, baselineOccurrences: known.occurrences });
+    }
+    if (known.review === true && !finding.review) escalatedFindings.push(finding);
+  }
 
   const treeChanges: TreeChange[] = [];
   for (const [scope, entry] of treesByScope(entries)) {
@@ -253,7 +340,9 @@ export function compareWithBaseline(
     baselineFound: true,
     baselinePath,
     generatedAt: baseline.generatedAt,
-    newFindings: current.filter((finding) => !baselineKeys.has(finding.key) && coveredByBaseline(finding.scope, finding.engine)),
+    newFindings: compared.filter((finding) => !baselineByKey.has(finding.key)),
+    increasedFindings,
+    escalatedFindings,
     resolvedFindings: baseline.findings.filter(
       (finding) => !currentKeys.has(finding.key) && ranNow(finding.scope, finding.engine)
     ),
@@ -290,7 +379,7 @@ export function isFindingsBaseline(value: unknown): value is FindingsBaseline {
   if (!value || typeof value !== 'object') return false;
   const candidate = value as Record<string, unknown>;
   return (
-    candidate.version === 1 &&
+    (candidate.version === 1 || candidate.version === 2) &&
     typeof candidate.generatedAt === 'string' &&
     isRecordOf(candidate.scopes, isStringArray) &&
     isRecordOf(candidate.trees, (tree) => typeof tree === 'string') &&
@@ -301,12 +390,13 @@ export function isFindingsBaseline(value: unknown): value is FindingsBaseline {
         typeof finding === 'object' &&
         ['key', 'engine', 'rule', 'scope', 'where'].every(
           (field) => typeof (finding as Record<string, unknown>)[field] === 'string'
-        )
+        ) &&
+        ['undefined', 'number'].includes(typeof (finding as Record<string, unknown>).occurrences)
     )
   );
 }
 
-/** Reads the committed baseline; undefined when there is none or it is not a valid version 1 baseline. Never throws. */
+/** Reads the committed baseline; undefined when there is none or it is not a valid version 1 or 2 baseline. Never throws. */
 export async function readBaseline(baselinePath: string): Promise<FindingsBaseline | undefined> {
   try {
     const parsed: unknown = JSON.parse(await fs.readFile(baselinePath, 'utf8'));
@@ -318,16 +408,21 @@ export async function readBaseline(baselinePath: string): Promise<FindingsBaseli
 
 /**
  * One row per finding for a tracker import. Fields are quoted, and a cell that a spreadsheet would read as a formula
- * (including after leading whitespace) is prefixed with an apostrophe.
+ * (including after leading whitespace) is prefixed with an apostrophe. With a comparison, `newKeys` marks findings new
+ * since the baseline and `changes` names how a known finding changed (`increased`, `escalated`).
  */
-export function toFindingsCsv(fingerprints: FindingFingerprint[], newKeys?: Set<string>): string {
+export function toFindingsCsv(
+  fingerprints: FindingFingerprint[],
+  newKeys?: Set<string>,
+  changes?: Map<string, string[]>
+): string {
   const cell = (value: string | number | boolean) => {
     const text = String(value);
     const safe = /^[\s]*[=+\-@]|^[\t\r\n]/.test(text) ? `'${text}` : text;
     return `"${safe.replaceAll('"', '""')}"`;
   };
   const header = ['Engine', 'Rule', 'Type', 'Page state', 'Selector', 'Component', 'Occurrences', 'Evidence'];
-  if (newKeys) header.push('New since baseline');
+  if (newKeys) header.push('New since baseline', 'Change since baseline');
   const rows = fingerprints.map((finding) => {
     const row: Array<string | number | boolean> = [
       finding.engine,
@@ -339,7 +434,7 @@ export function toFindingsCsv(fingerprints: FindingFingerprint[], newKeys?: Set<
       finding.count,
       `${finding.htmlFileName}${finding.anchor ? `#${finding.anchor}` : ''}`,
     ];
-    if (newKeys) row.push(newKeys.has(finding.key) ? 'yes' : 'no');
+    if (newKeys) row.push(newKeys.has(finding.key) ? 'yes' : 'no', (changes?.get(finding.key) ?? []).join(' and '));
     return row.map(cell).join(',');
   });
   return [header.map(cell).join(','), ...rows].join('\n') + '\n';

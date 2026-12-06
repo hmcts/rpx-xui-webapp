@@ -1,4 +1,4 @@
-import { expect, test } from '../../fixtures';
+import { expect, test } from '../../utils/test-setup/accessibilityTestFixture';
 import { openSolicitorRaiseQueryFromNextStep } from '../../../integration/helpers';
 import { QUERY_MANAGEMENT_CASE_REFERENCE } from '../../../integration/mocks/queryManagement.mock';
 import { attachAccessibilityReachabilityFailureEvidence } from '../../utils/accessibility/screenReaderLikeAccessibility';

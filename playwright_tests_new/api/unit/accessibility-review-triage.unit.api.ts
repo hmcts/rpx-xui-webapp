@@ -1,12 +1,20 @@
+import { faker } from '@faker-js/faker';
 import { expect, test } from '@playwright/test';
 import type { AxeResults, Result } from 'axe-core';
 import { ESLint } from 'eslint';
 import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
+import * as prettier from 'prettier';
 import { summarizeAxeOutcome } from '../../E2E/utils/accessibility/accessibilityAudit';
 import {
+  releaseAccessibilityTestDataSeed,
+  seedAccessibilityTestData,
+} from '../../E2E/utils/accessibility/accessibilityDeterministicData';
+import {
   buildBaselineSectionHtml,
+  displayBaselinePath,
+  FINDINGS_COMPARISON_FILE,
   FINDINGS_CSV_FILE,
   FINDINGS_FINGERPRINTS_FILE,
   groupManualChecks,
@@ -16,10 +24,13 @@ import {
 import {
   buildBaseline,
   collectFingerprints,
+  collectUncoveredScopes,
   compareWithBaseline,
   currentEntries,
+  DEFAULT_BASELINE_FILE,
   diffLines,
   isFindingsBaseline,
+  isSyntheticDataMode,
   normaliseTarget,
   readBaseline,
   toFindingsCsv,
@@ -67,7 +78,16 @@ async function withEnv<T>(values: Record<string, string>, run: () => Promise<T>)
   }
 }
 
-const tempDir = () => fs.mkdtemp(path.join(os.tmpdir(), 'a11y-triage-'));
+const createdTempDirs: string[] = [];
+const tempDir = async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'a11y-triage-'));
+  createdTempDirs.push(dir);
+  return dir;
+};
+
+test.afterEach(async () => {
+  await Promise.all(createdTempDirs.splice(0).map((dir) => fs.rm(dir, { recursive: true, force: true })));
+});
 
 test.describe('axe experimental rules', { tag: '@svc-internal' }, () => {
   test('are enabled alongside the WCAG tags', () => {
@@ -157,6 +177,18 @@ test.describe('expert handover', { tag: '@svc-internal' }, () => {
     const lines = normaliseAccessibilityTree(tree).split('\n');
     expect(lines).toHaveLength(401);
     expect(lines.at(-1)).toBe('# 50 more lines not shown');
+  });
+
+  test('masks month and weekday names so relative dates do not change the tree', () => {
+    const monday = normaliseAccessibilityTree(
+      '- cell "Mon 7 Dec 2026"\n- cell "Tuesday, 15 September 2026"\n- heading "Hearings" [level=2]'
+    );
+    const friday = normaliseAccessibilityTree(
+      '- cell "Fri 4 Jun 2027"\n- cell "Saturday, 1 May 2027"\n- heading "Hearings" [level=2]'
+    );
+    expect(monday).toBe(friday);
+    expect(monday).toBe('- cell "# # # #"\n- cell "#, # # #"\n- heading "Hearings" [level=2]');
+    expect(normaliseAccessibilityTree('- button "Monitor"')).toBe('- button "Monitor"');
   });
 
   test('groups checks across page states', () => {
@@ -249,6 +281,130 @@ test.describe('findings baseline', { tag: '@svc-internal' }, () => {
 
   test('masks UUIDs in selectors', () => {
     expect(normaliseTarget('#doc-3f2504e0-4f89-11d3-9a0c-0305e82c3301')).toBe('#doc-#');
+  });
+
+  test('keeps element names with digits but masks ids, classes, attributes and nth-child', () => {
+    expect(normaliseTarget('h2')).toBe('h2');
+    expect(normaliseTarget('main > h3.govuk-heading-m')).toBe('main > h3.govuk-heading-m');
+    expect(normaliseTarget('div h4, section+h5 ~ h6')).toBe('div h4, section+h5 ~ h6');
+    expect(normaliseTarget(':is(h1, h2)')).toBe(':is(h1, h2)');
+    expect(normaliseTarget('#field-12 .col2[name="item3"] tr:nth-child(4)')).toBe('#field-# .col#[name="item#"] tr:nth-child(#)');
+    expect(normaliseTarget('#h2')).toBe('#h#');
+    expect(new Set(['h2', 'h3', 'h4'].map(normaliseTarget)).size).toBe(3);
+  });
+
+  test('stores occurrences and reports a known finding that occurs more often', () => {
+    const before = buildBaseline([
+      summaryEntry('Results', ['axe']),
+      engineEntry('axe', 'Results', [{ rule: 'label', targets: ['#field-1'] }]),
+    ]);
+    expect(before.version).toBe(2);
+    expect(before.findings[0]).toMatchObject({ where: '#field-#', occurrences: 1 });
+
+    const now = [
+      summaryEntry('Results', ['axe']),
+      engineEntry('axe', 'Results', [{ rule: 'label', targets: ['#field-1', '#field-12'] }]),
+    ];
+    const comparison = compareWithBaseline(now, before, 'b.json');
+
+    if (!comparison.baselineFound) throw new Error('expected a baseline');
+    expect(comparison.newFindings).toEqual([]);
+    expect(comparison.increasedFindings.map((finding) => [finding.where, finding.baselineOccurrences, finding.count])).toEqual([
+      ['#field-#', 1, 2],
+    ]);
+    const unchanged = [
+      summaryEntry('Results', ['axe']),
+      engineEntry('axe', 'Results', [{ rule: 'label', targets: ['#field-3'] }]),
+    ];
+    expect(compareWithBaseline(unchanged, before, 'b.json')).toMatchObject({ increasedFindings: [], newFindings: [] });
+  });
+
+  test('reports a review item in the baseline that is now an issue', () => {
+    const before = buildBaseline([
+      summaryEntry('Results', ['axe']),
+      engineEntry('axe', 'Results', [{ rule: 'color-contrast', targets: ['#name'], review: true }]),
+    ]);
+    const now = [
+      summaryEntry('Results', ['axe']),
+      engineEntry('axe', 'Results', [{ rule: 'color-contrast', targets: ['#name'] }]),
+    ];
+
+    const comparison = compareWithBaseline(now, before, 'b.json');
+
+    if (!comparison.baselineFound) throw new Error('expected a baseline');
+    expect(comparison.newFindings).toEqual([]);
+    expect(comparison.escalatedFindings.map((finding) => finding.rule)).toEqual(['color-contrast']);
+    const stillReview = compareWithBaseline(
+      [
+        summaryEntry('Results', ['axe']),
+        engineEntry('axe', 'Results', [{ rule: 'color-contrast', targets: ['#name'], review: true }]),
+      ],
+      before,
+      'b.json'
+    );
+    if (!stillReview.baselineFound) throw new Error('expected a baseline');
+    expect(stillReview.escalatedFindings).toEqual([]);
+  });
+
+  test('still reads a version 1 baseline without occurrences and reports no increase from it', async () => {
+    const dir = await tempDir();
+    const file = path.join(dir, 'v1.json');
+    const v2 = buildBaseline([
+      summaryEntry('Results', ['axe']),
+      engineEntry('axe', 'Results', [{ rule: 'label', targets: ['#f-1'] }]),
+    ]);
+    const v1 = {
+      ...v2,
+      version: 1,
+      findings: v2.findings.map((finding) => {
+        const withoutOccurrences: Record<string, unknown> = { ...finding };
+        delete withoutOccurrences.occurrences;
+        return withoutOccurrences;
+      }),
+    };
+    await fs.writeFile(file, JSON.stringify(v1));
+
+    const baseline = await readBaseline(file);
+    expect(baseline?.version).toBe(1);
+    const comparison = compareWithBaseline(
+      [summaryEntry('Results', ['axe']), engineEntry('axe', 'Results', [{ rule: 'label', targets: ['#f-1', '#f-2'] }])],
+      baseline!,
+      'v1.json'
+    );
+    if (!comparison.baselineFound) throw new Error('expected a baseline');
+    expect(comparison.increasedFindings).toEqual([]);
+    expect(comparison.newFindings).toEqual([]);
+    expect(isFindingsBaseline({ ...v2, findings: [{ ...v2.findings[0], occurrences: 'many' }] })).toBe(false);
+  });
+
+  test('lists findings without a record of completed engines as not covered instead of dropping them', () => {
+    const entries = [
+      engineEntry('axe', 'Login', [{ rule: 'label', targets: [] }]),
+      summaryEntry('Results', ['axe']),
+      engineEntry('axe', 'Results', [{ rule: 'label', targets: ['#a'] }]),
+    ];
+    expect(collectUncoveredScopes(entries)).toEqual([{ scope: 'Case list / Login', engines: ['axe'], noCoverageRecord: true }]);
+
+    const before = buildBaseline(entries);
+    const comparison = compareWithBaseline(entries, before, 'b.json');
+    if (!comparison.baselineFound) throw new Error('expected a baseline');
+    expect(comparison.notInBaseline).toEqual([{ scope: 'Case list / Login', engines: ['axe'], noCoverageRecord: true }]);
+    expect(buildBaselineSectionHtml(comparison)).toContain('without a record of which engines completed');
+  });
+
+  test('reads coverage from any entry that records its engines', () => {
+    const login: BaselineSourceEntry = { ...engineEntry('axe', 'Login', [{ rule: 'label', targets: [] }]), engines: ['axe'] };
+    expect(collectUncoveredScopes([login])).toEqual([]);
+    const before = buildBaseline([login]);
+    expect(before.scopes).toEqual({ 'Case list / Login': ['axe'] });
+    const comparison = compareWithBaseline(
+      [{ ...engineEntry('axe', 'Login', [{ rule: 'region', targets: [] }]), engines: ['axe'] }],
+      before,
+      'b.json'
+    );
+    if (!comparison.baselineFound) throw new Error('expected a baseline');
+    expect(comparison.newFindings.map((finding) => finding.rule)).toEqual(['region']);
+    expect(comparison.resolvedFindings.map((finding) => finding.rule)).toEqual(['label']);
   });
 
   test('ignores engine entries left from an earlier attempt of the same test', () => {
@@ -369,6 +525,26 @@ test.describe('findings baseline', { tag: '@svc-internal' }, () => {
     ]);
   });
 
+  test('keeps the tree as text for mocked data modes and hashes it when no data mode is recorded', () => {
+    expect(['synthetic', 'mocked-backend', 'mocked-case-data-and-welsh-translations'].every(isSyntheticDataMode)).toBe(true);
+    expect([undefined, 'live', 'real', 'synthetic-ish'].some(isSyntheticDataMode)).toBe(false);
+    const withMode = (pageState: string, dataMode?: string): BaselineSourceEntry => ({
+      ...summaryEntry(pageState, ['axe'], `- heading "${pageState}"`),
+      ...(dataMode ? { context: { dataMode } } : {}),
+    });
+    const baseline = buildBaseline([withMode('Mocked', 'mocked-backend'), withMode('Unknown')]);
+    expect(baseline.trees['Case list / Mocked (dataMode=mocked-backend)']).toBe('- heading "Mocked"');
+    expect(baseline.trees['Case list / Unknown']).toMatch(/^sha256:/);
+  });
+
+  test('marks increased and escalated findings in the CSV', () => {
+    const fingerprints = collectFingerprints([engineEntry('axe', 'Results', [{ rule: 'label', targets: ['#a', '#b'] }])]);
+    const csv = toFindingsCsv(fingerprints, new Set(), new Map([[fingerprints[0].key, ['increased', 'escalated']]]));
+    const [header, row] = csv.trim().split('\n');
+    expect(header.endsWith('"New since baseline","Change since baseline"')).toBe(true);
+    expect(row.endsWith('"no","increased and escalated"')).toBe(true);
+  });
+
   test('writes a CSV that a spreadsheet cannot run as a formula', () => {
     const csv = toFindingsCsv(
       collectFingerprints([engineEntry('axe', 'Results', [{ rule: 'label', targets: ['=HYPERLINK("x")'] }])]),
@@ -377,7 +553,7 @@ test.describe('findings baseline', { tag: '@svc-internal' }, () => {
     const [header, row] = csv.trim().split('\n');
     expect(header).toContain('"New since baseline"');
     expect(row).toContain(`"'=HYPERLINK(""x"")"`);
-    expect(row.endsWith('"no"')).toBe(true);
+    expect(row.endsWith('"no",""')).toBe(true);
     const padded = toFindingsCsv(collectFingerprints([engineEntry('axe', 'Results', [{ rule: 'label', targets: [' =1+1'] }])]));
     expect(padded).toContain(`"' =#+#"`);
   });
@@ -388,6 +564,8 @@ test.describe('findings baseline', { tag: '@svc-internal' }, () => {
       baselinePath: '/b.json',
       generatedAt: 'then',
       newFindings: collectFingerprints([engineEntry('axe', '<script>', [{ rule: 'label', targets: ['<b>'] }])]),
+      increasedFindings: [],
+      escalatedFindings: [],
       resolvedFindings: [],
       treeChanges: [],
       notInBaseline: [],
@@ -395,6 +573,53 @@ test.describe('findings baseline', { tag: '@svc-internal' }, () => {
     expect(html).toContain('New since baseline (1)');
     expect(html).not.toContain('<script>');
     expect(html).not.toContain('<b>');
+  });
+
+  test('shows increased and escalated findings in the index section', () => {
+    const [finding] = collectFingerprints([engineEntry('axe', 'Results', [{ rule: 'label', targets: ['#f-1', '#f-2'] }])]);
+    const html = buildBaselineSectionHtml({
+      baselineFound: true,
+      baselinePath: 'b.json',
+      generatedAt: 'then',
+      newFindings: [],
+      increasedFindings: [{ ...finding, baselineOccurrences: 1 }],
+      escalatedFindings: [finding],
+      resolvedFindings: [],
+      treeChanges: [],
+      notInBaseline: [],
+    });
+    expect(html).toContain('Occurring more often than in the baseline (1)');
+    expect(html).toContain('1 then, 2 now');
+    expect(html).toContain('Review items that are now issues (1)');
+  });
+});
+
+test.describe('deterministic accessibility test data', { tag: '@svc-internal' }, () => {
+  test.afterEach(() => releaseAccessibilityTestDataSeed());
+
+  const sample = (titlePath: string[]) => {
+    seedAccessibilityTestData(titlePath);
+    return [faker.person.fullName(), faker.lorem.word(), faker.number.int({ min: 1000, max: 9999 })];
+  };
+
+  test('gives the same faker output for the same test and different output for another', () => {
+    const caseList = ['accessibility/webapp.a11y.spec.ts', 'webapp unified accessibility audit', 'case list - results'];
+    const taskList = ['accessibility/webapp.a11y.spec.ts', 'webapp unified accessibility audit', 'task list - results'];
+    const first = sample(caseList);
+    const again = sample(caseList);
+    const other = sample(taskList);
+    expect(again).toEqual(first);
+    expect(other).not.toEqual(first);
+  });
+
+  test('gives faker a random seed again when released', () => {
+    const title = ['a.spec.ts', 'seeded'];
+    const seeded = sample(title);
+    releaseAccessibilityTestDataSeed();
+    const released = [faker.person.fullName(), faker.lorem.word(), faker.number.int({ min: 1000, max: 9999 })];
+    releaseAccessibilityTestDataSeed();
+    const releasedAgain = [faker.person.fullName(), faker.lorem.word(), faker.number.int({ min: 1000, max: 9999 })];
+    expect([released, releasedAgain].some((value) => JSON.stringify(value) !== JSON.stringify(seeded))).toBe(true);
   });
 });
 
@@ -447,6 +672,74 @@ test.describe('evidence index with a baseline', { tag: '@svc-internal' }, () => 
       expect(index).toContain('Accessibility tree changed (1)');
       expect(index).toContain('Gone since baseline (0)');
     });
+  });
+});
+
+test.describe('adoptable fingerprints file', { tag: '@svc-internal' }, () => {
+  test('is written as the repository Prettier config formats it at the baseline path', async () => {
+    const testInfo = test.info();
+    const evidenceDir = await tempDir();
+    await withEnv({ PW_A11Y_EVIDENCE_DIR: evidenceDir, PW_A11Y_BASELINE_FILE: path.join(evidenceDir, 'none.json') }, async () => {
+      await publishAccessibilityEvidence(testInfo, {
+        attachmentPrefix: 'summary',
+        entry: {
+          engine: 'summary',
+          feature: 'F',
+          pageState: 'S',
+          violationCount: 0,
+          rules: [],
+          targets: [],
+          engines: ['axe', 'keyboard'],
+          accessibilityTree: '- heading "S"',
+          context: { dataMode: 'mocked-backend' },
+        },
+        html: '<p>x</p>',
+        json: {},
+      });
+      await publishAccessibilityEvidence(testInfo, {
+        attachmentPrefix: 'axe',
+        entry: {
+          engine: 'axe',
+          feature: 'F',
+          pageState: 'S',
+          violationCount: 1,
+          rules: ['label'],
+          targets: ['#name'],
+          findings: [{ rule: 'label', targets: ['#name'] }],
+          context: { dataMode: 'mocked-backend' },
+        },
+        html: '<p>x</p>',
+        json: {},
+      });
+    });
+
+    const written = await fs.readFile(path.join(evidenceDir, FINDINGS_FINGERPRINTS_FILE), 'utf8');
+    const target = path.resolve(DEFAULT_BASELINE_FILE);
+    const options = (await prettier.resolveConfig(target)) ?? {};
+    expect(await prettier.check(written, { ...options, filepath: target })).toBe(true);
+    expect(JSON.parse(written).scopes).toEqual({ 'F / S (dataMode=mocked-backend)': ['axe', 'keyboard'] });
+  });
+
+  test('names the adoption target relative to the repository', async () => {
+    const testInfo = test.info();
+    expect(displayBaselinePath(path.resolve(DEFAULT_BASELINE_FILE))).toBe(DEFAULT_BASELINE_FILE);
+    expect(displayBaselinePath('/elsewhere/baseline.json', '/repo')).toBe('/elsewhere/baseline.json');
+
+    const evidenceDir = await tempDir();
+    const relativeMissing = 'playwright_tests_new/E2E/testData/accessibility/missing-for-unit-test.json';
+    await withEnv({ PW_A11Y_EVIDENCE_DIR: evidenceDir, PW_A11Y_BASELINE_FILE: relativeMissing }, () =>
+      publishAccessibilityEvidence(testInfo, {
+        attachmentPrefix: 'axe',
+        entry: { engine: 'axe', feature: 'F', pageState: 'S', violationCount: 0, rules: [], targets: [] },
+        html: '<p>x</p>',
+        json: {},
+      })
+    );
+    const index = await fs.readFile(path.join(evidenceDir, 'index.html'), 'utf8');
+    expect(index).toContain(`<code>${relativeMissing}</code>`);
+    expect(index).not.toContain(process.cwd());
+    const comparison = JSON.parse(await fs.readFile(path.join(evidenceDir, FINDINGS_COMPARISON_FILE), 'utf8'));
+    expect(comparison.baselinePath).toBe(relativeMissing);
   });
 });
 

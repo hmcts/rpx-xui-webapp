@@ -65,7 +65,10 @@ export type PublishedAccessibilityEvidenceEntry = {
   url?: string;
   /** Document title of the scanned state (summary entries only). */
   pageTitle?: string;
-  /** Engines that completed without an execution error (summary entries only); the baseline compares only these. */
+  /**
+   * Engines that completed without an execution error; the baseline compares only these. Set on summary entries and
+   * on entries that have no summary and record their own coverage (real login).
+   */
   engines?: string[];
   /** Judgement-only checks left for the expert (summary entries only). */
   manualChecks?: ManualCheck[];
@@ -391,29 +394,67 @@ export function groupManualChecks(
 }
 
 const baselineCache = new Map<string, ReturnType<typeof readBaseline>>();
+let prettierModule: Promise<typeof import('prettier') | undefined> | undefined;
+
+/**
+ * The baseline path as people should read it: relative to the repository (the working directory of the run) when it
+ * is inside it, so the index and the comparison file never carry a workspace path.
+ */
+export function displayBaselinePath(baselinePath: string, root = process.cwd()): string {
+  const relative = path.relative(root, baselinePath);
+  return relative && !relative.startsWith('..') && !path.isAbsolute(relative) ? relative.split(path.sep).join('/') : baselinePath;
+}
+
+/**
+ * Serialises JSON the way the repository's Prettier config would write it at `targetPath`, so a file copied there
+ * passes `prettier -c`. Falls back to plain JSON when Prettier cannot be loaded or fails.
+ */
+export async function formatJsonForRepository(value: unknown, targetPath: string): Promise<string> {
+  const json = JSON.stringify(value, null, 2);
+  try {
+    prettierModule ??= import('prettier').catch(() => undefined);
+    const prettier = await prettierModule;
+    if (!prettier) return `${json}\n`;
+    const options = (await prettier.resolveConfig(targetPath)) ?? {};
+    return await prettier.format(json, { ...options, filepath: targetPath, parser: 'json' });
+  } catch {
+    return `${json}\n`;
+  }
+}
 
 async function writeBaselineFiles(
   evidenceDir: string,
   entries: PublishedAccessibilityEvidenceEntry[]
 ): Promise<BaselineComparison> {
   const baselinePath = resolveBaselinePath();
+  const shownPath = displayBaselinePath(baselinePath);
   // Reporting only: a problem here is shown in the index and must never fail the audit that is publishing.
   try {
     if (!baselineCache.has(baselinePath)) baselineCache.set(baselinePath, readBaseline(baselinePath));
     const baseline = await baselineCache.get(baselinePath);
     const comparison: BaselineComparison = baseline
-      ? compareWithBaseline(entries, baseline, baselinePath)
-      : { baselineFound: false, baselinePath };
+      ? compareWithBaseline(entries, baseline, shownPath)
+      : { baselineFound: false, baselinePath: shownPath };
     const newKeys = comparison.baselineFound ? new Set(comparison.newFindings.map((finding) => finding.key)) : undefined;
+    const changes = new Map<string, string[]>();
+    if (comparison.baselineFound) {
+      const mark = (key: string, change: string) => changes.set(key, [...(changes.get(key) ?? []), change]);
+      comparison.increasedFindings.forEach((finding) => mark(finding.key, 'increased'));
+      comparison.escalatedFindings.forEach((finding) => mark(finding.key, 'escalated'));
+    }
+    // Formatted as the repository's Prettier would, so the file can be adopted as the baseline and still pass lint.
     await writeFileAtomically(
       path.join(evidenceDir, FINDINGS_FINGERPRINTS_FILE),
-      JSON.stringify(buildBaseline(entries), null, 2)
+      await formatJsonForRepository(buildBaseline(entries), baselinePath)
     );
     await writeFileAtomically(path.join(evidenceDir, FINDINGS_COMPARISON_FILE), JSON.stringify(comparison, null, 2));
-    await writeFileAtomically(path.join(evidenceDir, FINDINGS_CSV_FILE), toFindingsCsv(collectFingerprints(entries), newKeys));
+    await writeFileAtomically(
+      path.join(evidenceDir, FINDINGS_CSV_FILE),
+      toFindingsCsv(collectFingerprints(entries), newKeys, changes)
+    );
     return comparison;
   } catch (error) {
-    return { baselineFound: false, baselinePath, error: error instanceof Error ? error.message : String(error) };
+    return { baselineFound: false, baselinePath: shownPath, error: error instanceof Error ? error.message : String(error) };
   }
 }
 
@@ -458,12 +499,26 @@ export function buildBaselineSectionHtml(comparison: BaselineComparison): string
         `${evidenceLink(finding.htmlFileName, finding.anchor, `${finding.engine}: ${finding.rule}`)}${finding.review ? ' (review)' : ''} on <strong>${escapeHtml(finding.scope)}</strong> at <code>${escapeHtml(finding.where)}</code>${finding.component ? ` in <code>${escapeHtml(finding.component)}</code>` : ''}`,
       'Nothing new on the page states and engines the baseline covers.'
     )}
+    <h3>Occurring more often than in the baseline (${comparison.increasedFindings.length})</h3>
+    ${list(
+      comparison.increasedFindings,
+      (finding) =>
+        `${evidenceLink(finding.htmlFileName, finding.anchor, `${finding.engine}: ${finding.rule}`)} on <strong>${escapeHtml(finding.scope)}</strong> at <code>${escapeHtml(finding.where)}</code>: ${finding.baselineOccurrences} then, ${finding.count} now`,
+      'No known finding occurs more often (a version 1 baseline records no occurrences, so it cannot show this).'
+    )}
+    <h3>Review items that are now issues (${comparison.escalatedFindings.length})</h3>
+    ${list(
+      comparison.escalatedFindings,
+      (finding) =>
+        `${evidenceLink(finding.htmlFileName, finding.anchor, `${finding.engine}: ${finding.rule}`)} on <strong>${escapeHtml(finding.scope)}</strong> at <code>${escapeHtml(finding.where)}</code>`,
+      'No known review item has become an issue.'
+    )}
     <h3>Accessibility tree changed (${comparison.treeChanges.length})</h3>
     ${list(
       comparison.treeChanges,
       (change) =>
         change.hashedOnly
-          ? `${evidenceLink(change.htmlFileName, undefined, change.scope)}: changed (the baseline keeps only a hash for page states not on synthetic data; compare with the page summary)`
+          ? `${evidenceLink(change.htmlFileName, undefined, change.scope)}: changed (the baseline keeps only a hash for page states not on synthetic or mocked data; compare with the page summary)`
           : `${evidenceLink(change.htmlFileName, undefined, change.scope)}<details><summary>${change.added.length} line(s) added, ${change.removed.length} removed</summary><pre>${escapeHtml(
               [...change.removed.map((line) => `- ${line}`), ...change.added.map((line) => `+ ${line}`)].join('\n')
             )}</pre></details>`,
@@ -479,7 +534,12 @@ export function buildBaselineSectionHtml(comparison: BaselineComparison): string
     <h3>Not covered by the baseline (${comparison.notInBaseline.length})</h3>
     ${list(
       comparison.notInBaseline,
-      (item) => `<strong>${escapeHtml(item.scope)}</strong>: ${escapeHtml(item.engines.join(', '))}`,
+      (item) =>
+        `<strong>${escapeHtml(item.scope)}</strong>: ${escapeHtml(item.engines.join(', '))}${
+          item.noCoverageRecord
+            ? ' (findings published without a record of which engines completed, so they are not compared)'
+            : ''
+        }`,
       'Every page state and engine in this run is in the baseline.'
     )}
   `;

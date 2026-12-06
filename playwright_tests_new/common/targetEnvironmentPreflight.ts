@@ -1,5 +1,6 @@
 import { lookup } from 'node:dns/promises';
 import type { FullConfig } from '@playwright/test';
+import { recordServiceFailure } from './analytics/serviceFailure';
 
 // Opt-in run-level check that the target environment exists before any test
 // starts. Without it a missing preview deployment fails every test separately
@@ -109,13 +110,18 @@ async function probeOnce(
   timeoutMs: number
 ): Promise<{ message: string; retryable: boolean } | null> {
   let status: number;
+  const startedAt = Date.now();
   try {
     ({ status } = await withTimeout(deps.httpGet(probeUrl, timeoutMs), timeoutMs));
   } catch (error) {
+    recordServiceFailure({ url: probeUrl, method: 'GET', status: 0, durationMs: Date.now() - startedAt });
     if (isTimeout(error)) {
       return { message: `${prefix} did not respond on ${TARGET_PREFLIGHT_PROBE_PATH} within ${timeoutMs}ms`, retryable: true };
     }
     return { message: `${prefix} request to ${TARGET_PREFLIGHT_PROBE_PATH} failed (${errorCode(error)})`, retryable: true };
+  }
+  if (status >= 400) {
+    recordServiceFailure({ url: probeUrl, method: 'GET', status, durationMs: Date.now() - startedAt });
   }
   // A 404 proves only that this route is unavailable; it does not establish why.
   if (status === 404) {

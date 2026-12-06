@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { installColourHelpers, type IndicatorSnapshot, type SettleStats } from './colourContrast';
 
 export type KeyboardFinding = {
   rule:
@@ -8,7 +9,9 @@ export type KeyboardFinding = {
     | 'focus-obscured'
     | 'skip-link-not-working'
     | 'keyboard-focus-lost'
-    | 'keyboard-traversal-limit';
+    | 'keyboard-traversal-limit'
+    | 'focus-text-low-contrast'
+    | 'focus-indicator-low-contrast';
   message: string;
   selector?: string;
   html?: string;
@@ -20,6 +23,10 @@ export type KeyboardEvidence = {
   url: string;
   tabStops: KeyboardTabStop[];
   completedCycle: boolean;
+  /** The total wait for focus transitions ran out, so later stops were judged without waiting for them to finish. */
+  settleBudgetSpent: boolean;
+  /** How many stops waited for focus transitions, and how many infinite animations (spinners) were not waited for. */
+  settle: SettleStats;
   findings: KeyboardFinding[];
 };
 
@@ -31,6 +38,9 @@ type StopState = KeyboardTabStop & {
   focusChanged: boolean;
   obscured: boolean;
   html: string;
+  /** Focused text contrast, reported only when the unfocused text met its threshold. */
+  focusTextContrast?: { ratio: number; required: number };
+  indicatorContrast?: number;
 };
 
 declare global {
@@ -38,6 +48,8 @@ declare global {
     __a11yKeyboard?: {
       keys: WeakMap<Element, string>;
       base: WeakMap<Element, string>;
+      indicatorBase: WeakMap<Element, IndicatorSnapshot>;
+      textBase: WeakMap<Element, boolean>;
       next: number;
       last?: Element;
     };
@@ -49,30 +61,47 @@ export const DEFAULT_MAX_TAB_STOPS = 150;
 /** Rules that record a gap in what was checked rather than a defect; reported for review, not as failures. */
 export const KEYBOARD_COVERAGE_RULES: ReadonlySet<string> = new Set(['keyboard-traversal-limit']);
 
+/** Coverage gaps plus heuristics whose background estimate needs a person to confirm. */
+export const KEYBOARD_REVIEW_RULES: ReadonlySet<string> = new Set([...KEYBOARD_COVERAGE_RULES, 'focus-indicator-low-contrast']);
+
+export type KeyboardTraversalOptions = {
+  maxTabStops?: number;
+  /**
+   * Only judge whether focus is visible at each stop. Used for the forced-colours pass, where reachability, traps
+   * and the skip link were already checked by the full traversal and colours are replaced by system colours.
+   */
+  focusOnly?: boolean;
+};
+
 /**
  * Presses Tab through the page from the top and records where focus goes. Covers what a DOM-order snapshot
  * cannot: 2.1.1 reachability, 2.1.2 traps, 2.4.7 visible focus, 2.4.11 focus not entirely hidden, and 2.4.1
- * skip-link activation. Restores focus, scroll position and the URL fragment afterwards.
+ * skip-link activation, plus 1.4.3 text contrast and 1.4.11 indicator contrast in the focused state.
+ * Restores focus, scroll position and the URL fragment afterwards.
  */
 export async function collectKeyboardAccessibilityFindings(
   page: Page,
-  options: { maxTabStops?: number } = {}
+  options: KeyboardTraversalOptions = {}
 ): Promise<KeyboardEvidence> {
   const maxTabStops = options.maxTabStops ?? DEFAULT_MAX_TAB_STOPS;
+  const focusOnly = options.focusOnly ?? false;
   const start = await page.evaluate(() => ({ x: window.scrollX, y: window.scrollY, hash: window.location.hash }));
-  await prepareTraversal(page);
+  await installColourHelpers(page);
+  await prepareTraversal(page, focusOnly);
 
   const findings: KeyboardFinding[] = [];
   const stops: StopState[] = [];
   const seen = new Set<string>();
   let completedCycle = false;
+  let settleBudgetSpent = false;
+  let settle: SettleStats = { waits: 0, infiniteAnimationsIgnored: 0 };
   let previousKey = '';
   let repeats = 0;
 
   try {
     for (let press = 0; press < maxTabStops; press += 1) {
       await page.keyboard.press('Tab');
-      const stop = await readFocusedStop(page, stops.length);
+      const stop = await readFocusedStop(page, stops.length, focusOnly);
       if (stop.isBody && !stop.lastStopConnected) {
         // The focused element was removed (for example by a re-render), so focus fell back to the page.
         findings.push({
@@ -129,6 +158,23 @@ export async function collectKeyboardAccessibilityFindings(
           html: stop.html,
         });
       }
+      if (focusOnly) continue;
+      if (stop.focusTextContrast) {
+        findings.push({
+          rule: 'focus-text-low-contrast',
+          message: `Focused text contrast is ${stop.focusTextContrast.ratio.toFixed(2)}:1, below ${stop.focusTextContrast.required}:1; the unfocused text meets it.`,
+          selector: stop.selector,
+          html: stop.html,
+        });
+      }
+      if (stop.focusChanged && stop.indicatorContrast !== undefined && stop.indicatorContrast < 3) {
+        findings.push({
+          rule: 'focus-indicator-low-contrast',
+          message: `Review: the strongest part of the focus indicator has ${stop.indicatorContrast.toFixed(2)}:1 contrast, below 3:1, against what is behind it or the unfocused state.`,
+          selector: stop.selector,
+          html: stop.html,
+        });
+      }
       if (stop.obscured) {
         findings.push({
           rule: 'focus-obscured',
@@ -139,6 +185,10 @@ export async function collectKeyboardAccessibilityFindings(
       }
     }
 
+    ({ settleBudgetSpent, settle } = await page.evaluate(() => ({
+      settleBudgetSpent: window.__a11yColour!.settleBudgetSpent(),
+      settle: window.__a11yColour!.settleStats(),
+    })));
     const stoppedByFinding = findings.some(
       (finding) => finding.rule === 'keyboard-trap' || finding.rule === 'keyboard-focus-lost'
     );
@@ -149,10 +199,10 @@ export async function collectKeyboardAccessibilityFindings(
       });
     }
 
-    if (completedCycle) {
+    if (completedCycle && !focusOnly) {
       findings.push(...(await findUnreachableElements(page, seen)));
     }
-    findings.push(...(await checkSkipLink(page)));
+    if (!focusOnly) findings.push(...(await checkSkipLink(page)));
   } finally {
     await finishTraversal(page, start);
   }
@@ -161,31 +211,56 @@ export async function collectKeyboardAccessibilityFindings(
     url: page.url(),
     tabStops: stops.map(({ index, selector, name, tag }) => ({ index, selector, name, tag })),
     completedCycle,
+    settleBudgetSpent,
+    settle,
     findings,
   };
 }
 
-async function prepareTraversal(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    const state = { keys: new WeakMap<Element, string>(), base: new WeakMap<Element, string>(), next: 0 };
+async function prepareTraversal(page: Page, focusOnly: boolean): Promise<void> {
+  await page.evaluate((skipContrast) => {
+    const colour = window.__a11yColour!;
+    const state = {
+      keys: new WeakMap<Element, string>(),
+      base: new WeakMap<Element, string>(),
+      indicatorBase: new WeakMap<Element, IndicatorSnapshot>(),
+      textBase: new WeakMap<Element, boolean>(),
+      next: 0,
+    };
     window.__a11yKeyboard = state;
     const active = document.activeElement;
     if (active instanceof HTMLElement) active.blur();
+    // Only what paints: an outline colour without an outline style, a border colour on a zero-width border, a
+    // fully transparent outline, border or shadow, or a transparent background turning into the same colour as what
+    // is behind it changes nothing on screen (forced colours does exactly this to background-only focus styles, and
+    // makes a transparent outline opaque, so that one counts there).
     const styleKey = (element: Element | null, pseudo?: string): string => {
       if (!element) return '';
       const style = window.getComputedStyle(element, pseudo);
+      const ownBackground = `${colour.paints(style.backgroundColor) ? style.backgroundColor : 'transparent'} ${style.backgroundImage}`;
+      const painted = pseudo ? 'unknown' : colour.paintedBackground(element);
+      // With a background image on the way up the composited colour is unknown, so compare the element's own layers.
+      const background = painted === 'unknown' ? ownBackground : painted;
+      const outline =
+        style.outlineStyle === 'none' || Number.parseFloat(style.outlineWidth) === 0 || !colour.paints(style.outlineColor)
+          ? 'none'
+          : [style.outlineStyle, style.outlineWidth, style.outlineColor, style.outlineOffset].join(' ');
+      const border = (side: 'top' | 'bottom') =>
+        style.getPropertyValue(`border-${side}-style`) === 'none' ||
+        Number.parseFloat(style.getPropertyValue(`border-${side}-width`)) === 0 ||
+        !colour.paints(style.getPropertyValue(`border-${side}-color`))
+          ? 'none'
+          : `${style.getPropertyValue(`border-${side}-width`)} ${style.getPropertyValue(`border-${side}-color`)}`;
+      const shadowColours = colour.coloursIn(style.boxShadow);
+      const boxShadow =
+        shadowColours.length > 0 && !shadowColours.some((value) => colour.paints(value)) ? 'none' : style.boxShadow;
       return [
-        style.outlineStyle,
-        style.outlineWidth,
-        style.outlineColor,
-        style.outlineOffset,
-        style.boxShadow,
-        style.backgroundColor,
+        outline,
+        boxShadow,
+        background,
         style.color,
-        style.borderTopColor,
-        style.borderBottomColor,
-        style.borderTopWidth,
-        style.borderBottomWidth,
+        border('top'),
+        border('bottom'),
         style.textDecorationLine,
         style.textDecorationThickness,
       ].join('|');
@@ -213,6 +288,10 @@ async function prepareTraversal(page: Page): Promise<void> {
       )
     )) {
       state.base.set(element, appearance(element));
+      if (skipContrast) continue;
+      state.indicatorBase.set(element, colour.snapshot(element));
+      const text = colour.textContrast(element);
+      state.textBase.set(element, Boolean(text && text.ratio >= text.required));
     }
     (window as unknown as { __a11yAppearance: (element: Element) => string }).__a11yAppearance = appearance;
 
@@ -225,70 +304,82 @@ async function prepareTraversal(page: Page): Promise<void> {
     document.body.prepend(sentinel);
     window.scrollTo(0, 0);
     sentinel.focus({ preventScroll: true });
-  });
+  }, focusOnly);
 }
 
-async function readFocusedStop(page: Page, index: number): Promise<StopState> {
-  return page.evaluate((stopIndex) => {
-    const state = window.__a11yKeyboard!;
-    const appearance = (window as unknown as { __a11yAppearance: (element: Element) => string }).__a11yAppearance;
-    let active: Element | null = document.activeElement;
-    while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
-    const element = active ?? document.body;
-    const isBody = element === document.body || element === document.documentElement;
-    const lastStopConnected = state.last ? state.last.isConnected : true;
-    if (!isBody) state.last = element;
-    let key = state.keys.get(element);
-    if (!key) {
-      key = `stop-${state.next++}`;
-      state.keys.set(element, key);
-    }
-    const selectorFor = (target: Element): string => {
-      if (target.id) return `#${CSS.escape(target.id)}`;
-      const testId = target.getAttribute('data-testid') ?? target.getAttribute('data-test-id');
-      if (testId) return `[data-testid="${testId}"]`;
-      const name = target.getAttribute('name');
-      return name ? `${target.tagName.toLowerCase()}[name="${name}"]` : target.tagName.toLowerCase();
-    };
-    const name =
-      element.getAttribute('aria-label') ||
-      (element instanceof HTMLInputElement && element.labels?.[0]?.textContent) ||
-      element.textContent ||
-      element.getAttribute('title') ||
-      '';
-    const rect = element.getBoundingClientRect();
-    const label = element instanceof HTMLInputElement ? element.labels?.[0] : undefined;
-    const inSubtree = (hit: Element | null): boolean =>
-      Boolean(hit && (element.contains(hit) || hit.contains(element) || (label && (label.contains(hit) || hit.contains(label)))));
-    const probeRect = rect.width * rect.height < 4 && label ? label.getBoundingClientRect() : rect;
-    const points = [
-      [probeRect.left + probeRect.width / 2, probeRect.top + probeRect.height / 2],
-      [probeRect.left + 2, probeRect.top + 2],
-      [probeRect.right - 2, probeRect.top + 2],
-      [probeRect.left + 2, probeRect.bottom - 2],
-      [probeRect.right - 2, probeRect.bottom - 2],
-    ].filter(([x, y]) => x >= 0 && y >= 0 && x <= window.innerWidth && y <= window.innerHeight);
-    const isIframe = element.tagName === 'IFRAME';
-    const obscured =
-      !isIframe && probeRect.width * probeRect.height >= 4
-        ? points.length === 0 || points.every(([x, y]) => !inSubtree(document.elementFromPoint(x, y)))
-        : false;
-    const base = state.base.get(element);
-    return {
-      index: stopIndex,
-      key,
-      selector: selectorFor(element),
-      name: name.replace(/\s+/g, ' ').trim().slice(0, 160),
-      tag: element.tagName.toLowerCase(),
-      isStartSentinel: element.hasAttribute('data-a11y-keyboard-start'),
-      isBody,
-      lastStopConnected,
-      // An element with no recorded base appearance appeared during traversal; it is not judged.
-      focusChanged: isIframe || base === undefined || base !== appearance(element),
-      obscured,
-      html: element.outerHTML.slice(0, 500),
-    };
-  }, index);
+async function readFocusedStop(page: Page, index: number, focusOnly: boolean): Promise<StopState> {
+  return page.evaluate(
+    async ({ stopIndex, skipContrast }) => {
+      const state = window.__a11yKeyboard!;
+      const appearance = (window as unknown as { __a11yAppearance: (element: Element) => string }).__a11yAppearance;
+      let active: Element | null = document.activeElement;
+      while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+      const element = active ?? document.body;
+      const isBody = element === document.body || element === document.documentElement;
+      const lastStopConnected = state.last ? state.last.isConnected : true;
+      if (!isBody) state.last = element;
+      // Focus styles that transition are judged at their end state, not mid-animation.
+      if (!isBody) await window.__a11yColour!.settle(element);
+      let key = state.keys.get(element);
+      if (!key) {
+        key = `stop-${state.next++}`;
+        state.keys.set(element, key);
+      }
+      const selectorFor = (target: Element): string => {
+        if (target.id) return `#${CSS.escape(target.id)}`;
+        const testId = target.getAttribute('data-testid') ?? target.getAttribute('data-test-id');
+        if (testId) return `[data-testid="${testId}"]`;
+        const name = target.getAttribute('name');
+        return name ? `${target.tagName.toLowerCase()}[name="${name}"]` : target.tagName.toLowerCase();
+      };
+      const name =
+        element.getAttribute('aria-label') ||
+        (element instanceof HTMLInputElement && element.labels?.[0]?.textContent) ||
+        element.textContent ||
+        element.getAttribute('title') ||
+        '';
+      const rect = element.getBoundingClientRect();
+      const label = element instanceof HTMLInputElement ? element.labels?.[0] : undefined;
+      const inSubtree = (hit: Element | null): boolean =>
+        Boolean(
+          hit && (element.contains(hit) || hit.contains(element) || (label && (label.contains(hit) || hit.contains(label))))
+        );
+      const probeRect = rect.width * rect.height < 4 && label ? label.getBoundingClientRect() : rect;
+      const points = [
+        [probeRect.left + probeRect.width / 2, probeRect.top + probeRect.height / 2],
+        [probeRect.left + 2, probeRect.top + 2],
+        [probeRect.right - 2, probeRect.top + 2],
+        [probeRect.left + 2, probeRect.bottom - 2],
+        [probeRect.right - 2, probeRect.bottom - 2],
+      ].filter(([x, y]) => x >= 0 && y >= 0 && x <= window.innerWidth && y <= window.innerHeight);
+      const isIframe = element.tagName === 'IFRAME';
+      const obscured =
+        !isIframe && probeRect.width * probeRect.height >= 4
+          ? points.length === 0 || points.every(([x, y]) => !inSubtree(document.elementFromPoint(x, y)))
+          : false;
+      const base = state.base.get(element);
+      const colour = window.__a11yColour!;
+      const indicatorBase = state.indicatorBase.get(element);
+      const focusedText = !skipContrast && state.textBase.get(element) ? colour.textContrast(element) : undefined;
+      return {
+        index: stopIndex,
+        key,
+        selector: selectorFor(element),
+        name: name.replace(/\s+/g, ' ').trim().slice(0, 160),
+        tag: element.tagName.toLowerCase(),
+        isStartSentinel: element.hasAttribute('data-a11y-keyboard-start'),
+        isBody,
+        lastStopConnected,
+        // An element with no recorded base appearance appeared during traversal; it is not judged.
+        focusChanged: isIframe || base === undefined || base !== appearance(element),
+        obscured,
+        html: element.outerHTML.slice(0, 500),
+        ...(focusedText && focusedText.ratio < focusedText.required ? { focusTextContrast: focusedText } : {}),
+        ...(indicatorBase && !isIframe ? { indicatorContrast: colour.indicatorContrast(element, indicatorBase) } : {}),
+      };
+    },
+    { stopIndex: index, skipContrast: focusOnly }
+  );
 }
 
 async function findUnreachableElements(page: Page, seenKeys: Set<string>): Promise<KeyboardFinding[]> {
@@ -352,7 +443,7 @@ async function findUnreachableElements(page: Page, seenKeys: Set<string>): Promi
   }, Array.from(seenKeys));
 }
 
-const SKIP_LINK_SELECTOR = 'a.govuk-skip-link, a[href$="#content"], a[href$="#main-content"]';
+export const SKIP_LINK_SELECTOR = 'a.govuk-skip-link, a[href$="#content"], a[href$="#main-content"]';
 
 /**
  * Activates the skip link with Enter. It works when focus lands in main, or when focus stays on the link but
@@ -425,6 +516,7 @@ async function finishTraversal(page: Page, start: { x: number; y: number; hash: 
       const active = document.activeElement;
       if (active instanceof HTMLElement) active.blur();
       delete window.__a11yKeyboard;
+      delete window.__a11yColour;
       delete (window as unknown as { __a11yAppearance?: unknown }).__a11yAppearance;
       if (window.location.hash !== position.hash) {
         // Drop the fragment the skip link added without notifying the router, so later checks see the same state.

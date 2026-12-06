@@ -56,7 +56,7 @@ import {
 import { TEST_USERS } from '../../../integration/testData';
 import { buildRichTextAccessibilityTrigger, RICH_TEXT_READ_VALUE } from '../../../integration/mocks/richTextAccessibility.mock';
 import { buildMyTaskListMock } from '../../../integration/mocks/taskList.mock';
-import { errorFlowChecks, type AccessibilityBehaviourCheck } from './accessibilityAssertions';
+import { errorFlowChecks, routeChangeChecks, type AccessibilityBehaviourCheck } from './accessibilityAssertions';
 import type { AccessibilityEngine } from './accessibilityAudit';
 import { KNOWN_FINDING_REVIEW_BY } from './accessibilityKnownFindings';
 import { setupAccessibilityMockSession } from './accessibilityMockSession';
@@ -273,6 +273,16 @@ export const accessibilityPageStates: AccessibilityPageState[] = [
       await caseListPage.navigateTo();
       await expect(caseListPage.container).toBeVisible();
     },
+    // The case search route uses the same case list mocks, so the menu link can be followed without a live backend.
+    checks: ({ page, findCasePage }) =>
+      routeChangeChecks(page, {
+        navigate: () => findCasePage.findCaseLinkOnMenu.click(),
+        ready: async () => {
+          await expect(page).toHaveURL(routeUrl('/cases/case-search'));
+          // The filter layout is shared with the case list; the search filters wrapper exists only on case search.
+          await expect(findCasePage.workBasketFilterPanel).toBeVisible();
+        },
+      }),
   },
   {
     title: 'case list empty state',

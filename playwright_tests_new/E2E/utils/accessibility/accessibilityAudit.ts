@@ -13,6 +13,7 @@ import {
   escapeHtml,
   sanitiseFileName,
   setAccessibilityEvidenceContext,
+  setAccessibilityEvidencePage,
   formatAccessibilityContext,
   type AccessibilityContext,
 } from './accessibilityEvidencePublisher';
@@ -34,15 +35,16 @@ import {
   type KnownAccessibilityFinding,
 } from './accessibilityKnownFindings';
 import { attachInteractionEvidence } from './interactionEvidence';
-import { collectKeyboardAccessibilityFindings, KEYBOARD_COVERAGE_RULES } from './keyboardAccessibility';
+import { collectKeyboardAccessibilityFindings, KEYBOARD_REVIEW_RULES } from './keyboardAccessibility';
 import { collectReflowAccessibilityFindings, REFLOW_REVIEW_RULES } from './reflowAccessibility';
+import { collectVisualStateFindings, VISUAL_STATE_REVIEW_RULES } from './visualStatesAccessibility';
 import {
   attachWaveLikeAccessibilityEvidence,
   collectWaveLikeAccessibilityViolations,
   type WaveLikeViolation,
 } from './waveLikeAccessibility';
 
-export type AccessibilityEngine = 'axe' | 'wave-like' | 'screen-reader' | 'lighthouse' | 'keyboard' | 'reflow';
+export type AccessibilityEngine = 'axe' | 'wave-like' | 'screen-reader' | 'lighthouse' | 'keyboard' | 'reflow' | 'visual-states';
 
 /** The static engines plus the interaction engines; used by suites whose page states stay put while scanned. */
 export const INTERACTIVE_ACCESSIBILITY_ENGINES: AccessibilityEngine[] = [
@@ -50,14 +52,24 @@ export const INTERACTIVE_ACCESSIBILITY_ENGINES: AccessibilityEngine[] = [
   'wave-like',
   'screen-reader',
   'reflow',
+  'visual-states',
   'keyboard',
 ];
 
 /**
- * Static engines read the page as it was reached. Reflow resizes the viewport and keyboard moves focus and may
- * follow the skip link, so they run after every static engine whatever order a suite lists them in.
+ * Static engines read the page as it was reached. Reflow resizes the viewport, visual states emulate forced colours
+ * and move the pointer, and keyboard moves focus and may follow the skip link, so they run after every static engine
+ * whatever order a suite lists them in.
  */
-const ENGINE_RUN_ORDER: AccessibilityEngine[] = ['axe', 'wave-like', 'screen-reader', 'lighthouse', 'reflow', 'keyboard'];
+const ENGINE_RUN_ORDER: AccessibilityEngine[] = [
+  'axe',
+  'wave-like',
+  'screen-reader',
+  'lighthouse',
+  'reflow',
+  'visual-states',
+  'keyboard',
+];
 
 export type { AccessibilityCheckOutcome } from './accessibilityChecks';
 
@@ -104,6 +116,10 @@ const engineAliases: Record<string, AccessibilityEngine> = {
   kbd: 'keyboard',
   reflow: 'reflow',
   zoom: 'reflow',
+  'visual-states': 'visual-states',
+  states: 'visual-states',
+  'forced-colors': 'visual-states',
+  hover: 'visual-states',
 };
 
 export function resolveAccessibilityEngines(defaultEngines: AccessibilityEngine[]): AccessibilityEngine[] {
@@ -153,6 +169,7 @@ export async function auditAccessibilityPage(page: Page, testInfo: TestInfo, opt
   const outcomes: EngineOutcome[] = [];
 
   setAccessibilityEvidenceContext(testInfo, options.context);
+  setAccessibilityEvidencePage(testInfo, page);
   const runners: Record<AccessibilityEngine, () => Promise<EngineOutcome>> = {
     axe: () => runAxeEngine(page, testInfo, options),
     'wave-like': () => runWaveLikeEngine(page, testInfo, options, knownFindings),
@@ -163,6 +180,7 @@ export async function auditAccessibilityPage(page: Page, testInfo: TestInfo, opt
     },
     reflow: () => runReflowEngine(page, testInfo, options),
     keyboard: () => runKeyboardEngine(page, testInfo, options),
+    'visual-states': () => runVisualStatesEngine(page, testInfo, options),
   };
   for (const engine of engines) {
     try {
@@ -360,10 +378,34 @@ async function runKeyboardEngine(page: Page, testInfo: TestInfo, options: Access
     pageState: options.pageState,
     url: evidence.url,
     findings: evidence.findings,
-    details: { completedCycle: evidence.completedCycle, tabStops: evidence.tabStops },
-    reviewRules: KEYBOARD_COVERAGE_RULES,
+    reviewRules: KEYBOARD_REVIEW_RULES,
+    details: {
+      completedCycle: evidence.completedCycle,
+      settleBudgetSpent: evidence.settleBudgetSpent,
+      tabStops: evidence.tabStops,
+    },
   });
-  return findingsOutcome('keyboard', evidence.findings, KEYBOARD_COVERAGE_RULES);
+  return findingsOutcome('keyboard', evidence.findings, KEYBOARD_REVIEW_RULES);
+}
+
+async function runVisualStatesEngine(page: Page, testInfo: TestInfo, options: AccessibilityAuditOptions): Promise<EngineOutcome> {
+  const evidence = await collectVisualStateFindings(page);
+  await attachInteractionEvidence(testInfo, {
+    engine: 'visual-states',
+    attachmentPrefix: `${evidencePrefix(options)}-visual-states`,
+    feature: options.feature,
+    pageState: options.pageState,
+    url: evidence.url,
+    findings: evidence.findings,
+    reviewRules: VISUAL_STATE_REVIEW_RULES,
+    details: {
+      forcedColoursTabStops: evidence.forcedColoursTabStops,
+      hoveredElements: evidence.hoveredElements,
+      hoverCoverage: evidence.hoverCoverage,
+      settleBudgetSpent: evidence.settleBudgetSpent,
+    },
+  });
+  return findingsOutcome('visual-states', evidence.findings, VISUAL_STATE_REVIEW_RULES);
 }
 
 /** `reviewRules` record a gap in what was checked, not a defect, so they are counted for review only. */

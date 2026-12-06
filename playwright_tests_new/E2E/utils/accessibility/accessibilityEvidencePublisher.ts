@@ -1,4 +1,4 @@
-import type { TestInfo } from '@playwright/test';
+import type { Page, TestInfo } from '@playwright/test';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { createHash } from 'node:crypto';
@@ -13,6 +13,13 @@ export type AccessibilityContext = {
 };
 
 const contexts = new WeakMap<TestInfo, AccessibilityContext>();
+const pages = new WeakMap<TestInfo, Page>();
+
+/** Registers the page whose DOM finding selectors refer to, so findings can be grouped by owning component. */
+export function setAccessibilityEvidencePage(testInfo: TestInfo, page?: Page): void {
+  if (page) pages.set(testInfo, page);
+  else pages.delete(testInfo);
+}
 
 export function setAccessibilityEvidenceContext(testInfo: TestInfo, context?: AccessibilityContext): void {
   if (context) contexts.set(testInfo, context);
@@ -42,7 +49,7 @@ export type PublishedAccessibilityEvidenceEntry = {
   summary?: string;
   rules: string[];
   targets: string[];
-  findings?: Array<{ rule: string; targets: string[]; summary?: string; anchor?: string }>;
+  findings?: PublishedFinding[];
   summaryFileName?: string;
   reportFileName?: string;
   url?: string;
@@ -83,6 +90,114 @@ export function findSharedPageTitles(
     .sort((a, b) => b.screens.length - a.screens.length || a.title.localeCompare(b.title));
 }
 
+export type PublishedFinding = {
+  rule: string;
+  targets: string[];
+  summary?: string;
+  anchor?: string;
+  /** A review item rather than a failure. */
+  review?: boolean;
+  /** Owning component for each target, in the same order; null when the target could not be resolved. */
+  components?: Array<string | null>;
+};
+
+/** Generic wrappers that own every element on the page and so say nothing about where a finding comes from. */
+const APP_SHELL_COMPONENTS = ['exui-root', 'app-root'];
+
+/**
+ * Names the component that owns each target: the nearest custom element (an Angular component host such as
+ * `ccd-write-date-field`), or a tag-and-class signature when no component encloses it. Targets that do not match
+ * exactly one element (ambiguous selectors, iframe paths, removed nodes, invalid selectors) are null. Never throws; findings are returned unchanged on error.
+ */
+export async function resolveFindingComponents(
+  page: Page | undefined,
+  findings: PublishedFinding[]
+): Promise<PublishedFinding[]> {
+  const targets = Array.from(new Set(findings.flatMap((finding) => finding.targets)));
+  if (!page || targets.length === 0) return findings;
+  try {
+    const resolved = await page.evaluate(
+      ({ selectors, shell }) =>
+        selectors.map((selector) => {
+          let matches: NodeListOf<Element>;
+          try {
+            matches = document.querySelectorAll(selector);
+          } catch {
+            return null;
+          }
+          // A selector that matches several elements (a bare tag name, say) cannot say which one the finding is about.
+          if (matches.length !== 1) return null;
+          const element = matches[0];
+          for (let node: Element | null = element; node;) {
+            const tag = node.tagName.toLowerCase();
+            if (tag.includes('-') && !shell.includes(tag)) return tag;
+            const parent: Element | null = node.parentElement;
+            const root = node.getRootNode();
+            node = parent ?? (root instanceof ShadowRoot ? root.host : null);
+          }
+          const classes = Array.from(element.classList)
+            .filter((value) => !/^(ng-|cdk-)/.test(value))
+            .slice(0, 2);
+          return `${element.tagName.toLowerCase()}${classes.map((value) => `.${value}`).join('')}`;
+        }),
+      { selectors: targets, shell: APP_SHELL_COMPONENTS }
+    );
+    const byTarget = new Map(targets.map((target, index) => [target, resolved[index]]));
+    return findings.map((finding) => ({ ...finding, components: finding.targets.map((target) => byTarget.get(target) ?? null) }));
+  } catch {
+    return findings;
+  }
+}
+
+export type ComponentFindingGroup = {
+  component: string;
+  engine: string;
+  rule: string;
+  review: boolean;
+  occurrences: number;
+  screens: Array<{ testTitle: string; htmlFileName: string; anchor?: string }>;
+};
+
+/**
+ * Groups findings by engine, rule and owning component across every page state, so one defect in a shared
+ * component reads as one item with many places rather than many separate items. Groups seen on the most
+ * screens come first.
+ */
+export function groupFindingsByComponent(entries: PublishedAccessibilityEvidenceEntry[]): ComponentFindingGroup[] {
+  const groups = new Map<string, ComponentFindingGroup>();
+  for (const entry of entries) {
+    for (const finding of entry.findings ?? []) {
+      finding.targets.forEach((_, index) => {
+        const component = finding.components?.[index];
+        if (!component) return;
+        const review = Boolean(finding.review);
+        const key = [entry.engine, finding.rule, component, review].join('|');
+        const group = groups.get(key) ?? {
+          component,
+          engine: entry.engine,
+          rule: finding.rule,
+          review,
+          occurrences: 0,
+          screens: [],
+        };
+        group.occurrences += 1;
+        if (!group.screens.some((screen) => screen.htmlFileName === entry.htmlFileName)) {
+          group.screens.push({ testTitle: entry.testTitle, htmlFileName: entry.htmlFileName, anchor: finding.anchor });
+        }
+        groups.set(key, group);
+      });
+    }
+  }
+  return Array.from(groups.values()).sort(
+    (a, b) =>
+      Number(a.review) - Number(b.review) ||
+      b.screens.length - a.screens.length ||
+      b.occurrences - a.occurrences ||
+      a.component.localeCompare(b.component) ||
+      a.rule.localeCompare(b.rule)
+  );
+}
+
 const EVIDENCE_MANIFEST_FILE = 'manifest.json';
 const EVIDENCE_ENTRY_PREFIX = 'manifest-entry-';
 
@@ -109,8 +224,12 @@ export async function publishAccessibilityEvidence(
   const htmlFileName = `${baseName}.html`;
   const jsonFileName = `${baseName}.json`;
   const screenshotFileName = evidence.screenshot ? `${baseName}${evidence.screenshotSuffix ?? '-screenshot.png'}` : '';
+  const findings = evidence.entry.findings
+    ? await resolveFindingComponents(pages.get(testInfo), evidence.entry.findings)
+    : undefined;
   const entry: PublishedAccessibilityEvidenceEntry = {
     ...evidence.entry,
+    ...(findings ? { findings } : {}),
     ...(context ? { context } : {}),
     testTitle: testInfo.title,
     attachmentPrefix: evidence.attachmentPrefix,
@@ -232,6 +351,25 @@ async function writeEvidenceIndex(evidenceDir: string): Promise<void> {
       `
     )
     .join('');
+  const componentRows = groupFindingsByComponent(entries)
+    .map(
+      (group) => `
+        <tr>
+          <td><code>${escapeHtml(group.component)}</code></td>
+          <td>${escapeHtml(group.engine)}: ${escapeHtml(group.rule)}${group.review ? ' (review)' : ''}</td>
+          <td>${group.screens.length}</td>
+          <td>${group.occurrences}</td>
+          <td>${group.screens
+            .slice(0, 10)
+            .map(
+              (screen) =>
+                `<a href="./${escapeAttribute(screen.htmlFileName)}${screen.anchor ? `#${escapeAttribute(screen.anchor)}` : ''}">${escapeHtml(screen.testTitle)}</a>`
+            )
+            .join('<br />')}${group.screens.length > 10 ? `<br />and ${group.screens.length - 10} more` : ''}</td>
+        </tr>
+      `
+    )
+    .join('');
   const rows = entries
     .sort((a, b) => a.testTitle.localeCompare(b.testTitle) || a.attachmentPrefix.localeCompare(b.attachmentPrefix))
     .map(
@@ -262,6 +400,9 @@ async function writeEvidenceIndex(evidenceDir: string): Promise<void> {
             .banner { background: #1d70b8; color: #fff; padding: 16px; margin-bottom: 24px; }
             .issue-link { font-weight: bold; font-size: 18px; }
             li { margin-bottom: 16px; }
+            table { border-collapse: collapse; width: 100%; margin-bottom: 24px; }
+            th, td { border: 1px solid #b1b4b6; padding: 8px; text-align: left; vertical-align: top; }
+            th { background: #f3f2f1; }
           </style>
         </head>
         <body>
@@ -271,6 +412,13 @@ async function writeEvidenceIndex(evidenceDir: string): Promise<void> {
           </div>
           <h2>Page titles shared by different screens (WCAG 2.4.2)</h2>
           ${sharedTitles ? `<ul>${sharedTitles}</ul>` : '<p>No title is shared by screens with different paths.</p>'}
+          <h2>Findings grouped by component</h2>
+          <p>One row per rule and owning component across all page states. Fix a shared component once instead of reading the same finding on every screen. Review items are listed after failures.</p>
+          ${
+            componentRows
+              ? `<table><thead><tr><th>Component</th><th>Engine: rule</th><th>Screens</th><th>Occurrences</th><th>Where</th></tr></thead><tbody>${componentRows}</tbody></table>`
+              : '<p>No findings with a resolvable target.</p>'
+          }
           <h2>Evidence by page state</h2>
           <ol>${rows}</ol>
         </body>

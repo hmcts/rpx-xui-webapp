@@ -307,13 +307,20 @@ async function writePublishedEvidence(
       pageState: metadata?.pageState,
       violationCount: results.violations.length,
       rules: results.violations.map((violation) => violation.id),
-      findings: results.violations.map((violation, index) => ({
-        rule: violation.id,
-        targets: violation.nodes.flatMap((node) =>
-          node.target.map((target) => (typeof target === 'string' ? target : JSON.stringify(target)))
+      // Incomplete results and best-practice-only rules are review items for the audit, so they group as review too.
+      // A target with more than one part is an iframe or shadow-DOM path and is kept whole so it never resolves in
+      // the top document.
+      findings: [...results.violations, ...(results.incomplete ?? [])].map((result, index) => ({
+        rule: result.id,
+        targets: result.nodes.map((node) =>
+          node.target.length === 1 && typeof node.target[0] === 'string' ? node.target[0] : JSON.stringify(node.target)
         ),
-        summary: violation.help,
+        summary: result.help,
         anchor: `issue-${index + 1}`,
+        ...(index >= results.violations.length ||
+        (result.tags.includes('best-practice') && !result.tags.some((tag) => tag.startsWith('wcag')))
+          ? { review: true }
+          : {}),
       })),
       targets: [...results.violations, ...(results.incomplete ?? [])].flatMap((violation) =>
         violation.nodes.flatMap((node) =>

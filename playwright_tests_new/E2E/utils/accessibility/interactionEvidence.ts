@@ -8,6 +8,8 @@ const ENGINE_DESCRIPTIONS = {
     'Focus was moved with real Tab and Enter key presses. Each stop is checked for visible focus and whether other content covers it; the controls Tab never reached are listed, and the skip link is activated.',
   reflow:
     'The viewport was resized to 640 CSS px (200% zoom of a 1280 px screen) and 320 CSS px (400% zoom). At 640 px, text sizes and controls are compared with the default layout (1.4.4 resize text); a control shown only after one menu toggle is a review item. Elements that make the page scroll sideways are listed (partial 1.4.10 reflow coverage at 320 px); data tables, media and preformatted text are exempt.',
+  'visual-states':
+    'Focus was moved with Tab while forced colours (Windows High Contrast) were emulated, and the pointer was moved over links and buttons. Focus that disappears with forced colours and text contrast that drops while hovered are listed; links and buttons the hover scan could not reach or measure are listed for review.',
 } as const;
 
 export async function attachInteractionEvidence(
@@ -47,6 +49,19 @@ export async function attachInteractionEvidence(
       reviewRules: Array.from(new Set(reviews.map((finding) => finding.rule))),
       rules: Array.from(new Set(issues.map((finding) => finding.rule))),
       targets: issues.map((finding) => finding.selector ?? options.url),
+      findings: options.findings.flatMap((finding, index) =>
+        finding.selector
+          ? [
+              {
+                rule: finding.rule,
+                targets: [finding.selector],
+                summary: finding.message,
+                anchor: `finding-${index + 1}`,
+                ...(reviewRules.has(finding.rule) ? { review: true } : {}),
+              },
+            ]
+          : []
+      ),
       url: options.url,
     },
     html,
@@ -63,7 +78,7 @@ function buildInteractionEvidenceHtml(
   const cards = findings
     .map(
       (finding, index) => `
-        <section class="issue">
+        <section class="issue" id="finding-${index + 1}">
           <h2>${index + 1}. ${escapeHtml(finding.rule)}</h2>
           <p>${escapeHtml(finding.message)}</p>
           <p><strong>Selector:</strong> <code>${escapeHtml(finding.selector ?? 'page')}</code></p>

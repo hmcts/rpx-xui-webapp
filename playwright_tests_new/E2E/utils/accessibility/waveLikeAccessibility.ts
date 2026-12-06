@@ -765,6 +765,11 @@ async function writePublishedEvidence(
       reviewRules: Array.from(new Set(alerts.map((alert) => alert.rule))),
       rules: errors.map((violation) => violation.rule),
       targets: errors.map((violation) => violation.selector ?? url),
+      findings: violations.flatMap((violation) =>
+        violation.selector
+          ? [{ rule: violation.rule, targets: [violation.selector], ...(violation.level === 'alert' ? { review: true } : {}) }]
+          : []
+      ),
     },
     html: buildIssueSummaryHtml(url, violations, pageSnapshot, screenshot),
     json: { url, violationCount: violations.length, pageSnapshot, violations },

@@ -5,6 +5,8 @@ import { ApiClient as PlaywrightApiClient, type ApiClientError, type ApiLogEntry
 import { test as base, request, type TestInfo } from '@playwright/test';
 import { attachServiceFailure, flushPendingServiceFailures } from '../common/analytics/serviceFailure';
 import { withPhase } from '../common/analytics/phase';
+import { analyticsFixtures } from '../common/analytics/attemptFixture';
+import { type AttemptTelemetry, notePhase, traceHeadersFor } from '../common/analytics/attemptTelemetry';
 import { isNetworkTransportError as hasNetworkTransportError } from '../common/failureClassification.js';
 
 export { expect } from '@playwright/test';
@@ -22,6 +24,8 @@ export interface ApiFixtures {
   apiClientFor: (role: ApiUserRole) => Promise<PlaywrightApiClient>;
   apiLogs: ApiLogEntry[];
   logger: LoggerInstance;
+  /** Per-attempt trace; `traceId` is the W3C trace id sent as `traceparent` to the target environment. */
+  analyticsAttempt: AttemptTelemetry | undefined;
 }
 
 type FailureType =
@@ -171,6 +175,7 @@ function annotateApiIdentity(testInfo: TestInfo, role: ApiUserRole): void {
 }
 
 export const test = base.extend<ApiFixtures>({
+  ...analyticsFixtures,
   logger: async ({ browserName: _browserName }, use, workerInfo) => {
     void _browserName;
     const logger = createLogger({
@@ -185,6 +190,7 @@ export const test = base.extend<ApiFixtures>({
     const entries: ApiLogEntry[] = [];
     await flushPendingServiceFailures(testInfo);
     await use(entries);
+    notePhase(testInfo, 'teardown');
     if (['failed', 'timedOut', 'interrupted'].includes(testInfo.status ?? '')) {
       await attachApiServiceFailures(testInfo, entries);
     }
@@ -425,7 +431,7 @@ async function buildRequestContext(
       baseURL: baseUrl,
       storageState: statePath,
       ignoreHTTPSErrors: true,
-      extraHTTPHeaders: defaultHeaders,
+      extraHTTPHeaders: { ...defaultHeaders, ...traceHeadersFor(baseUrl) },
     });
 
   let context;

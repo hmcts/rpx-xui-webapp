@@ -18,6 +18,15 @@ import type { IdentityCompatibilityRequirements } from '../common/identityPoolRe
 import { annotatePhase, derivePhase, FrameworkError, inPhase, PHASE_ANNOTATION_TYPE } from './utils/frameworkError.js';
 import { annotateIdentityLeaseWait, attachServiceFailures } from './utils/evidenceMarkers.js';
 import { flushPendingServiceFailures, listenForBrowserServiceFailures } from '../common/analytics/serviceFailure';
+import { analyticsFixtures } from '../common/analytics/attemptFixture';
+import {
+  type AttemptTelemetry,
+  attemptFor,
+  collectTestTelemetry,
+  installTraceHeaderRoute,
+  listenForBrowserSignals,
+  notePhase,
+} from '../common/analytics/attemptTelemetry';
 
 const require = createRequire(import.meta.url);
 const { buildFailureContext, redactText, redactUrl, redactValue } = require('../common/reporters/failure-context.cjs') as {
@@ -1339,6 +1348,8 @@ async function attachFailureDiagnosisIfNeeded(
 // Gather all fixture types into a common type
 export type CustomFixtures = PageFixtures & UtilsFixtures;
 export interface TestFixtures extends CustomFixtures {
+  /** Per-attempt trace; `traceId` is the W3C trace id sent as `traceparent` to the target environment. */
+  analyticsAttempt: AttemptTelemetry | undefined;
   benignApiErrorRuleRegistry: BenignApiErrorRuleRegistry;
   registerBenignApiErrorRule: BenignApiErrorRuleRegistry['registerBenignApiErrorRule'];
   identityLease: {
@@ -1354,6 +1365,7 @@ interface WorkerFixtures {
 export const test = baseTest.extend<TestFixtures, WorkerFixtures>({
   ...pageFixtures,
   ...utilsFixtures,
+  ...analyticsFixtures,
 
   // Playwright fixture functions must use object destructuring here.
   // eslint-disable-next-line no-empty-pattern
@@ -1385,6 +1397,12 @@ export const test = baseTest.extend<TestFixtures, WorkerFixtures>({
         timing
       ).afterAcquireMs;
       testInfo.setTimeout(afterAcquireMs);
+      attemptFor(testInfo)?.recordIdentityUse({
+        pool: lease.identity?.pool,
+        role: lease.identity?.role,
+        identity: lease.identity?.userIdentifier,
+        waitMs: Date.now() - acquireStartedAt,
+      });
       annotateIdentityLeaseWait(testInfo, Date.now() - acquireStartedAt, afterAcquireMs, Boolean(process.env.PW_CAPACITY_REPORT));
       return lease;
     };
@@ -1468,11 +1486,15 @@ export const test = baseTest.extend<TestFixtures, WorkerFixtures>({
     page.on('requestfailed', createRequestFailedHandler(failedRequests, maxTracked, networkTimeoutRef));
     const browserServiceFailures = listenForBrowserServiceFailures(page);
     await flushPendingServiceFailures(testInfo);
+    const attempt = attemptFor(testInfo);
+    await installTraceHeaderRoute(page.context(), attempt);
+    listenForBrowserSignals(page, attempt);
 
     annotatePhase(testInfo, 'test');
     try {
       await use(page);
     } finally {
+      notePhase(testInfo, 'teardown');
       if (liveTimerHandle) {
         clearInterval(liveTimerHandle);
       }
@@ -1517,6 +1539,8 @@ export const test = baseTest.extend<TestFixtures, WorkerFixtures>({
 
     if (shouldAttachFailureDiagnosis(testInfo.status)) {
       await browserServiceFailures.flush(testInfo);
+      // Optional (PW_TEST_TELEMETRY): drain the client buffer and fetch the server slice while the page is still open.
+      await collectTestTelemetry(attempt, { page });
     }
 
     if (liveTimerEnabled) {

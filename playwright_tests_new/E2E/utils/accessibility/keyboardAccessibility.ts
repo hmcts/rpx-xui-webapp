@@ -456,18 +456,29 @@ async function checkSkipLink(page: Page): Promise<KeyboardFinding[]> {
     // A missing skip link is reported by the screen-reader-like engine.
     return [];
   }
-  const startPath = new URL(page.url()).pathname;
+  const startUrl = new URL(page.url());
+  const leftPage = (url: URL) =>
+    url.origin !== startUrl.origin || url.pathname !== startUrl.pathname || url.search !== startUrl.search;
   await skipLink.focus();
   await page.keyboard.press('Enter');
-  const afterEnter = await readSkipLinkFocus(page, startPath);
-  if (afterEnter.pathChanged) {
+  const afterEnter = await readSkipLinkFocus(page).catch(async (error: unknown) => {
+    if (!(error instanceof Error) || !error.message.includes('Execution context was destroyed')) throw error;
+    await page.waitForURL(leftPage, { waitUntil: 'commit', timeout: 2_000 }).catch(() => {
+      throw error;
+    });
+    return null;
+  });
+  if (!afterEnter || leftPage(new URL(page.url()))) {
+    await page.goto(startUrl.href);
+    await page.waitForURL((url) => !leftPage(url));
+    await page.locator('main, [role="main"]').first().waitFor({ state: 'visible' });
     return [{ rule: 'skip-link-not-working', message: 'Activating the skip link navigated to a different page.' }];
   }
   if (afterEnter.focusInMain) {
     return [];
   }
   await page.keyboard.press('Tab');
-  const afterTab = await readSkipLinkFocus(page, startPath);
+  const afterTab = await readSkipLinkFocus(page);
   if (afterTab.focusInMain) {
     return [];
   }
@@ -480,32 +491,25 @@ async function checkSkipLink(page: Page): Promise<KeyboardFinding[]> {
   ];
 }
 
-async function readSkipLinkFocus(
-  page: Page,
-  startPath: string
-): Promise<{ pathChanged: boolean; focusInMain: boolean; activeHtml: string }> {
-  return page.evaluate(
-    ({ path, selector }) => {
-      const active = document.activeElement;
-      const main = document.querySelector('main, [role="main"]');
-      let target: Element | null = null;
-      try {
-        const href = document.querySelector(selector)?.getAttribute('href') ?? '';
-        const hash = new URL(href, window.location.href).hash.slice(1);
-        target = hash ? document.getElementById(decodeURIComponent(hash)) : null;
-      } catch {
-        target = null;
-      }
-      const within = (container: Element | null) =>
-        Boolean(container && active && (container === active || container.contains(active)));
-      return {
-        pathChanged: window.location.pathname !== path,
-        focusInMain: within(main) || within(target),
-        activeHtml: active instanceof HTMLElement ? active.outerHTML.slice(0, 300) : String(active?.nodeName ?? ''),
-      };
-    },
-    { path: startPath, selector: SKIP_LINK_SELECTOR }
-  );
+async function readSkipLinkFocus(page: Page): Promise<{ focusInMain: boolean; activeHtml: string }> {
+  return page.evaluate((selector) => {
+    const active = document.activeElement;
+    const main = document.querySelector('main, [role="main"]');
+    let target: Element | null = null;
+    try {
+      const href = document.querySelector(selector)?.getAttribute('href') ?? '';
+      const hash = new URL(href, window.location.href).hash.slice(1);
+      target = hash ? document.getElementById(decodeURIComponent(hash)) : null;
+    } catch {
+      target = null;
+    }
+    const within = (container: Element | null) =>
+      Boolean(container && active && (container === active || container.contains(active)));
+    return {
+      focusInMain: within(main) || within(target),
+      activeHtml: active instanceof HTMLElement ? active.outerHTML.slice(0, 300) : String(active?.nodeName ?? ''),
+    };
+  }, SKIP_LINK_SELECTOR);
 }
 
 async function finishTraversal(page: Page, start: { x: number; y: number; hash: string }): Promise<void> {

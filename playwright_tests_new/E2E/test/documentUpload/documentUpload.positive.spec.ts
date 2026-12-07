@@ -188,6 +188,9 @@ test.describe('Document upload V2', { tag: ['@e2e', '@e2e-document-upload'] }, (
                   ]);
                   expect(response.status(), 'Keyboard chooser upload response').toBe(200);
                   await expect(page).toHaveURL(uploadFormUrl);
+                  await expect(createCasePage.fileUploadCancelButton).toBeDisabled({
+                    timeout: EXUI_TIMEOUTS.UPLOAD_STATUS_SETTLE,
+                  });
                 }
               );
               await recordAccessibilityCheck(
@@ -196,7 +199,7 @@ test.describe('Document upload V2', { tag: ['@e2e', '@e2e-document-upload'] }, (
                 'ATCE-8',
                 'upload confirmation shows the filename',
                 () =>
-                  expect(createCasePage.fileUploadComponent).toContainText(TEST_DATA.V2.FILE_NAME, {
+                  expect.soft(createCasePage.fileUploadComponent).toContainText(TEST_DATA.V2.FILE_NAME, {
                     timeout: EXUI_TIMEOUTS.UPLOAD_STATUS_SETTLE,
                   })
               );

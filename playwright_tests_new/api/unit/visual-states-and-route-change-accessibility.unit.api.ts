@@ -177,6 +177,27 @@ async function serve(browserPage: Page, html: string, path: string): Promise<voi
   await browserPage.goto(`${APP_ORIGIN}${path}`);
 }
 
+test(
+  'reports a skip link that leaves the page and restores the audited route',
+  { tag: '@svc-internal' },
+  async ({ page: browserPage }) => {
+    await serve(
+      browserPage,
+      page('<a class="govuk-skip-link" href="/wrong-page#main-content">Skip to main content</a>'),
+      '/signed-out'
+    );
+
+    const evidence = await collectKeyboardAccessibilityFindings(browserPage);
+
+    expect(evidence.findings).toContainEqual({
+      rule: 'skip-link-not-working',
+      message: 'Activating the skip link navigated to a different page.',
+    });
+    expect(evidence.url).toBe(`${APP_ORIGIN}/signed-out`);
+    await expect(browserPage).toHaveURL(`${APP_ORIGIN}/signed-out`);
+  }
+);
+
 /** A minimal single-page app: the link swaps the main content, optionally retitles the page and moves focus. */
 async function singlePageApp(browserPage: Page, behaviour: { retitle: boolean; focusHeading: boolean }): Promise<void> {
   await serve(

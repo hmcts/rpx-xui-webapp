@@ -80,7 +80,7 @@ test.describe(
         'Italic',
         'Underline',
         'Paragraph',
-        'Ordered List',
+        'Numbered List',
         'Bullet List',
         'Decrease Indent',
         'Increase Indent',
@@ -139,7 +139,7 @@ test.describe(
 
       await expect(toolbar.getByRole('button', { name: 'Italic' })).toHaveAttribute('aria-pressed', 'true');
       await expect(toolbar.getByRole('button', { name: 'Underline' })).toHaveAttribute('aria-pressed', 'true');
-      await expect(editor.locator('em')).toContainText('Emphasised and underlined');
+      await expect(editor.locator('i, em')).toContainText('Emphasised and underlined');
       await expect(editor.locator('u')).toContainText('Emphasised and underlined');
     });
 
@@ -148,9 +148,9 @@ test.describe(
       const toolbar = page.getByRole('toolbar', { name: 'Outcome note formatting options' });
 
       await editor.focus();
-      await toolbar.getByRole('button', { name: 'Ordered List' }).click();
+      await toolbar.getByRole('button', { name: 'Numbered List' }).click();
       await editor.pressSequentially('Ordered item');
-      await expect(toolbar.getByRole('button', { name: 'Ordered List' })).toHaveAttribute('aria-pressed', 'true');
+      await expect(toolbar.getByRole('button', { name: 'Numbered List' })).toHaveAttribute('aria-pressed', 'true');
       await expect(editor.locator('ol')).toContainText('Ordered item');
 
       await editor.press('Enter');
@@ -161,16 +161,18 @@ test.describe(
     });
 
     test('keeps the editor and toolbar keyboard reachable', async ({ page }) => {
+      const editor = page.getByRole('textbox', { name: 'Outcome note' });
       const toolbar = page.getByRole('toolbar', { name: 'Outcome note formatting options' });
       const undo = toolbar.getByRole('button', { name: 'Undo' });
       const redo = toolbar.getByRole('button', { name: 'Redo' });
       const bold = toolbar.getByRole('button', { name: 'Bold' });
 
-      await undo.focus();
+      await editor.focus();
+      await page.keyboard.press('Escape');
       await expect(undo).toBeFocused();
-      await page.keyboard.press('Tab');
+      await page.keyboard.press('ArrowRight');
       await expect(redo).toBeFocused();
-      await page.keyboard.press('Tab');
+      await page.keyboard.press('ArrowRight');
       await expect(bold).toBeFocused();
     });
   }

@@ -1,3 +1,5 @@
+@use 'govuk-frontend/dist/govuk/settings/colours-applied' as govuk;
+
 h1 {
   display: inline-block;
 }
@@ -11,17 +13,23 @@ span.align-right {
 }
 
 .listing-info {
+  --hearing-day-label-inset: 0px;
+
+  @media (min-width: 40.0625em) {
+    --hearing-day-label-inset: 150px;
+  }
+
   .govuk-summary-list {
     // background-color: #f3f2f1;
     .govuk-summary-list__key {
       width: 275px;
       position: relative;
-      left: 150px;
+      left: var(--hearing-day-label-inset);
     }
 
     .govuk-summary-list__value {
       position: relative;
-      left: 150px;
+      left: var(--hearing-day-label-inset);
     }
 
     .govuk-summary-list__actions {
@@ -45,8 +53,15 @@ span.align-right {
       border-bottom: none;
     }
   }
-  .hearing-table-row {
-    display: table-row-group;
+  .hearing-day-section-heading {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding-block: 10px;
+    padding-left: var(--hearing-day-label-inset);
+    border-bottom: 1px solid govuk.$govuk-border-colour;
   }
   .error {
     border-left-color: #d4351c;

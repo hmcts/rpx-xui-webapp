@@ -651,12 +651,6 @@ export class CaseDetailsPage extends Base {
     await this.submitButton.click();
   }
 
-  async selectFirstRadioOption() {
-    await this.commonRadioButtons.first().getByRole('radio').check();
-    await this.submitCaseFlagButton.click();
-    await this.waitForSpinnerToComplete('after selecting first radio option');
-  }
-
   async todaysDateFormatted(): Promise<string> {
     return new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
   }
@@ -667,7 +661,7 @@ export class CaseDetailsPage extends Base {
     await this.submitCaseFlagButton.click();
   }
 
-  async selectPartyFlagTarget(target: string, flagType: string) {
+  async selectPartyFlagTarget(target: string, flagType: string, flagOption: string) {
     if (await this.hasCallbackValidationErrorAlert()) {
       throw new Error('Callback data failed validation before selecting party flag target.');
     }
@@ -678,7 +672,13 @@ export class CaseDetailsPage extends Base {
     await this.commonRadioButtons.getByLabel(flagType).check();
     await this.submitCaseFlagButton.click();
     await this.waitForSpinnerToComplete('after selecting party flag type');
-    await this.selectFirstRadioOption();
+    const languageInput = this.page.getByRole('combobox', { name: 'Language search box' });
+    await languageInput.fill(flagOption);
+    const languageOption = this.page.getByRole('option', { name: flagOption, exact: true });
+    await languageOption.waitFor({ state: 'visible', timeout: 15_000 });
+    await languageOption.click();
+    await this.submitCaseFlagButton.click();
+    await this.waitForSpinnerToComplete('after selecting party flag option');
     await this.addFlagComment(`${flagType} ${target}`);
     await this.submitCaseFlagButton.click();
     await this.waitForSpinnerToComplete('after submitting party flag');

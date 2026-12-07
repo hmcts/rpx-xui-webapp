@@ -70,10 +70,7 @@ export function buildAtceCoverage(scanners: ScannerResult[], recordedChecks: Cri
 
   return manualChecks.map((manual, index) => {
     const key = index + 1;
-    const evidence =
-      key === 2
-        ? checks.map((check) => ({ ...check, name: `ATCE-${check.criterion} ${check.name}` }))
-        : checks.filter((check) => check.criterion === key);
+    const evidence = checks.filter((check) => check.criterion === key);
     const status: Result = evidence.some((check) => check.status === 'failed')
       ? 'failed'
       : evidence.some((check) => check.status === 'blocked')

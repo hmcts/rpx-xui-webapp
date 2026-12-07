@@ -4,6 +4,8 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 
+import { buildAtceCoverage } from '../../E2E/utils/accessibility/atceCoverage';
+
 import {
   auditAccessibilityPage,
   isAccessibilityStrictMode,
@@ -19,6 +21,16 @@ import {
 const defaultEngines: AccessibilityEngine[] = ['axe', 'wave-like', 'screen-reader', 'lighthouse'];
 
 test.describe('Unified accessibility audit contract', { tag: '@svc-internal' }, () => {
+  test('keeps checks with their own ATCE criterion', () => {
+    const cases = buildAtceCoverage(
+      [],
+      [
+        { criterion: 2, name: 'Date of birth hint', status: 'passed' },
+        { criterion: 3, name: 'Validation error', status: 'passed' },
+      ]
+    );
+    expect(cases.find((item) => item.criterion === 'ATCE-2')?.checks.map(({ name }) => name)).toEqual(['Date of birth hint']);
+  });
   const previousEngines = process.env.A11Y_ENGINES;
   const previousPlaywrightEngines = process.env.PLAYWRIGHT_A11Y_ENGINES;
   const previousStrict = process.env.A11Y_STRICT;

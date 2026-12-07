@@ -135,7 +135,7 @@ export async function expectNarrowViewportReflow(page: Page): Promise<void> {
           (!headingBounds || (headingBounds.width > 0 && headingBounds.right > 0 && headingBounds.left < window.innerWidth)) &&
           (!primaryControl ||
             Boolean(
-              controlBounds && controlBounds.width > 0 && controlBounds.right > 0 && controlBounds.left < window.innerWidth
+              controlBounds && controlBounds.width > 0 && controlBounds.left >= -1 && controlBounds.right <= window.innerWidth + 1
             )),
         overflowDetails: `viewport=${window.innerWidth}px, document=${document.documentElement.scrollWidth}px, main=${main.clientWidth}/${main.scrollWidth}px; overflowing elements: ${overflowingElements.join(', ') || 'none identified'}`,
       };

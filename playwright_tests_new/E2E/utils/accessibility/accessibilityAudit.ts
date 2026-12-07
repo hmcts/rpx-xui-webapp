@@ -270,6 +270,7 @@ export function summarizeAxeOutcome(results: AxeResults, knownViolations: KnownA
 
 async function runWaveLikeEngine(page: Page, testInfo: TestInfo, options: AccessibilityAuditOptions): Promise<EngineOutcome> {
   const violations = await collectWaveLikeAccessibilityViolations(page);
+  const reviewSignals = violations.reviewSignals ?? [];
   await attachWaveLikeAccessibilityEvidence(page, testInfo, violations, `${evidencePrefix(options)}-wave-like`, {
     engine: 'wave-like',
     feature: options.feature,
@@ -278,9 +279,15 @@ async function runWaveLikeEngine(page: Page, testInfo: TestInfo, options: Access
 
   return {
     engine: 'wave-like',
-    status: violations.length > 0 ? 'issues-found' : 'passed',
+    status: violations.length > 0 ? 'issues-found' : reviewSignals.length > 0 ? 'needs-review' : 'passed',
     issueCount: violations.length,
     unexpectedIssueCount: violations.length,
+    ...(reviewSignals.length > 0
+      ? {
+          reviewCount: reviewSignals.length,
+          reviewRules: Array.from(new Set(reviewSignals.map((signal) => signal.rule))),
+        }
+      : {}),
     rules: Array.from(new Set(violations.map((violation) => violation.rule))),
   };
 }

@@ -32,6 +32,57 @@ test.describe('Unified accessibility audit contract', { tag: '@svc-internal' }, 
     );
     expect(cases.find((item) => item.criterion === 'ATCE-2')?.checks.map(({ name }) => name)).toEqual(['Date of birth hint']);
   });
+
+  test('reports generic link review signals as needs-manual in the audit and ATCE-9 coverage', async ({ page }) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'a11y-link-review-'));
+    const previousDir = process.env.PW_A11Y_EVIDENCE_DIR;
+    const previousEngines = process.env.A11Y_ENGINES;
+    const previousPlaywrightEngines = process.env.PLAYWRIGHT_A11Y_ENGINES;
+    process.env.PW_A11Y_EVIDENCE_DIR = dir;
+    delete process.env.A11Y_ENGINES;
+    delete process.env.PLAYWRIGHT_A11Y_ENGINES;
+    const attachments = new Map<string, string>();
+    const info = {
+      title: 'generic link review signal',
+      attach: async (name: string, attachment: { body: string | Buffer }) => {
+        attachments.set(name, String(attachment.body));
+      },
+    } as unknown as TestInfo;
+
+    try {
+      await page.setContent(
+        '<html lang="en"><head><title>Links</title></head><body><main><h1>Links</h1><p><a href="/one">Click here</a></p></main></body></html>'
+      );
+      await auditAccessibilityPage(page, info, {
+        defaultEngines: ['axe', 'wave-like'],
+        requiredEngines: [],
+        feature: 'links',
+        pageState: 'generic-link',
+        strict: false,
+      });
+
+      const summary = JSON.parse(attachments.get('accessibility-audit-summary.json')!);
+      expect(summary.outcomes).toContainEqual(
+        expect.objectContaining({
+          engine: 'wave-like',
+          status: 'needs-review',
+          issueCount: 0,
+          reviewCount: 1,
+          reviewRules: ['link-purpose'],
+          rules: [],
+        })
+      );
+      const coverage = JSON.parse(attachments.get('atce-screen-coverage.json')!);
+      expect(coverage.cases.find((entry: { criterion: string }) => entry.criterion === 'ATCE-9')).toMatchObject({
+        status: 'needs-manual',
+      });
+    } finally {
+      restoreEnv('PW_A11Y_EVIDENCE_DIR', previousDir);
+      restoreEnv('A11Y_ENGINES', previousEngines);
+      restoreEnv('PLAYWRIGHT_A11Y_ENGINES', previousPlaywrightEngines);
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
   const previousEngines = process.env.A11Y_ENGINES;
   const previousPlaywrightEngines = process.env.PLAYWRIGHT_A11Y_ENGINES;
   const previousStrict = process.env.A11Y_STRICT;

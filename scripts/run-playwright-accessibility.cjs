@@ -2,6 +2,7 @@
 /* global module, process, require */
 /* eslint-disable @typescript-eslint/no-require-imports */
 
+const { randomUUID } = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const { enhanceGeneratedReport } = require('../playwright_tests_new/common/reporters/odhin-report-enhancer.cjs');
 
@@ -47,7 +48,7 @@ function buildAccessibilityEnvironment(sourceEnv = process.env, args = process.a
 
 function runAccessibility(args = process.argv.slice(2), sourceEnv = process.env) {
   const extraArgs = normaliseExtraArgs(args);
-  const env = buildAccessibilityEnvironment(sourceEnv, args);
+  const env = { ...buildAccessibilityEnvironment(sourceEnv, args), PW_A11Y_EVIDENCE_RUN_ID: randomUUID() };
   const strictMode = ['1', 'true', 'yes', 'on'].includes((env.A11Y_STRICT || '').trim().toLowerCase());
   const result = spawnSync(
     'npx',

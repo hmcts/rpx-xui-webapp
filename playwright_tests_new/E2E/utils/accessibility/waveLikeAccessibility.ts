@@ -1,10 +1,14 @@
 import type { Page, TestInfo } from '@playwright/test';
+import { collectPurposeAndOperationFindings, type WaveLikeFindingLevel } from './purposeAndOperationRules';
 import { collectTextSpacingClipping } from './textSpacingAccessibility';
 import { guidanceForRule } from './waveLikeGuidance';
 import { escapeAttribute, escapeHtml, publishAccessibilityEvidence } from './accessibilityEvidencePublisher';
 
 export const WAVE_LIKE_A11Y_TAG = '@wave-a11y';
-export const waveLikeA11ySpecPattern = '**/*.wave-a11y.spec.ts';
+
+export function isGenericLinkPurpose(name: string): boolean {
+  return /^(here|click here|read more|more|learn more|more information|link)$/i.test(name.trim().replace(/\s+/g, ' '));
+}
 
 const splitTags = (raw: string | undefined): string[] =>
   (raw ?? '')
@@ -16,8 +20,10 @@ export const includesWaveLikeA11y = (env: NodeJS.ProcessEnv): boolean =>
   env.PLAYWRIGHT_INCLUDE_WAVE_A11Y === 'true' ||
   [...splitTags(env.E2E_PW_INCLUDE_TAGS), ...splitTags(env.PLAYWRIGHT_TAGS)].includes(WAVE_LIKE_A11Y_TAG);
 
-type WaveLikeViolation = {
+export type WaveLikeViolation = {
   rule: string;
+  /** Missing means `error`. */
+  level?: WaveLikeFindingLevel;
   message: string;
   advice?: string;
   selector?: string;
@@ -33,6 +39,8 @@ type WaveLikeViolation = {
     nearestHeading?: string;
     nearestLandmark?: string;
   };
+  /** Set when the error matches an active known finding: still reported, but not counted as unexpected. */
+  knownFinding?: { reason: string; reviewBy: string };
 };
 
 type PublishedEvidenceMetadata = {
@@ -65,6 +73,17 @@ export async function collectWaveLikeAccessibilityViolations(page: Page): Promis
     };
 
     const text = (element: Element | null): string => element?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+    const hasGenericLinkPurpose = (name: string, element: Element): boolean => {
+      if (!/^(?:here|click here|read more|more|learn more|more information|link)$/i.test(name.trim().replace(/\s+/g, ' '))) {
+        return false;
+      }
+      const parent = element.parentElement;
+      if (!parent) return true;
+      const context = parent.cloneNode(true) as HTMLElement;
+      const linkIndex = Array.from(parent.querySelectorAll('a[href]')).indexOf(element as HTMLAnchorElement);
+      context.querySelectorAll('a[href]')[linkIndex]?.remove();
+      return !text(context);
+    };
     const selectorFor = (element: Element): string => {
       const id = element.getAttribute('id');
       if (id) {
@@ -197,6 +216,20 @@ export async function collectWaveLikeAccessibilityViolations(page: Page): Promis
       add(violations, 'main-landmark', `Expected exactly one visible main landmark, found ${mainLandmarks.length}.`);
     }
 
+    const navigationLandmarks = Array.from(document.querySelectorAll('nav, [role="navigation"]')).filter(
+      (element) => visible(element) && (!element.hasAttribute('role') || element.getAttribute('role') === 'navigation')
+    );
+    if (navigationLandmarks.length > 1) {
+      const names = navigationLandmarks.map((element) =>
+        (labelledByText(element) || element.getAttribute('aria-label') || '').trim().replace(/\s+/g, ' ').toLowerCase()
+      );
+      navigationLandmarks.forEach((element, index) => {
+        if (!names[index] || names.indexOf(names[index]) !== names.lastIndexOf(names[index])) {
+          add(violations, 'navigation-landmark-name', 'Give repeated navigation landmarks distinct labels (ATCE-7).', element);
+        }
+      });
+    }
+
     const headings = Array.from(document.querySelectorAll('h1, h2, h3, h4, h5, h6')).filter(visible);
     const h1s = headings.filter((heading) => heading.tagName.toLowerCase() === 'h1');
     if (h1s.length !== 1) {
@@ -227,6 +260,25 @@ export async function collectWaveLikeAccessibilityViolations(page: Page): Promis
       .forEach((element) =>
         add(violations, 'accessible-name', 'Interactive controls and links should expose an accessible name.', element)
       );
+
+    Array.from(document.querySelectorAll('a[href]'))
+      .filter(visible)
+      .filter((element) => hasGenericLinkPurpose(accessibleName(element), element))
+      .forEach((element) => add(violations, 'link-purpose', 'Link text should describe its destination or purpose.', element));
+
+    const contextWarning = /\b(?:new\s+(?:tab|window)|(?:tab|ffenestr)\s+newydd)\b/i;
+    Array.from(document.querySelectorAll('a[href][target="_blank" i]'))
+      .filter(visible)
+      .forEach((link) => {
+        const description = (link.getAttribute('aria-describedby') || '')
+          .split(/\s+/)
+          .map((id) => text(document.getElementById(id)))
+          .join(' ');
+        const name = labelledByText(link) || link.getAttribute('aria-label') || text(link);
+        if (!contextWarning.test([name, description, link.getAttribute('aria-description')].filter(Boolean).join(' '))) {
+          add(violations, 'link-new-context-warning', 'Warn users when a link opens a new tab or window (ATCE-9).', link);
+        }
+      });
 
     Array.from(document.querySelectorAll('img'))
       .filter(visible)
@@ -260,7 +312,7 @@ export async function collectWaveLikeAccessibilityViolations(page: Page): Promis
 
     return violations;
   });
-  return [...violations, ...(await collectTextSpacingClipping(page))];
+  return [...violations, ...(await collectTextSpacingClipping(page)), ...(await collectPurposeAndOperationFindings(page))];
 }
 
 export async function attachWaveLikeAccessibilityEvidence(
@@ -417,7 +469,10 @@ function buildIssueSummaryHtml(
   const odhinReportHref = `../${escapeAttribute(odhinIndexFileName)}`;
   const rules = new Set(violations.map((violation) => violation.rule));
   const ruleRows = violations
-    .map((violation, index) => `<li><a href="#issue-${index + 1}">${index + 1}. ${escapeHtml(violation.rule)}</a></li>`)
+    .map(
+      (violation, index) =>
+        `<li><a href="#issue-${index + 1}">${index + 1}. ${escapeHtml(violation.rule)}${violation.level === 'alert' ? ' (review)' : violation.knownFinding ? ' (known)' : ''}</a></li>`
+    )
     .join('');
   const orderRows = pageSnapshot.order
     .map(
@@ -444,8 +499,9 @@ function buildIssueSummaryHtml(
     .map(
       (violation, index) => `
         <section class="issue" id="issue-${index + 1}" tabindex="-1">
-          <h2>${index + 1}. ${escapeHtml(violation.rule)}</h2>
+          <h2>${index + 1}. ${escapeHtml(violation.rule)}${violation.level === 'alert' ? ' (review item, not a failure)' : violation.knownFinding ? ' (known finding, not unexpected)' : ''}</h2>
           <p><strong>${escapeHtml(violation.message)}</strong></p>
+          ${violation.knownFinding ? `<p><strong>Known finding:</strong> ${escapeHtml(violation.knownFinding.reason)} (review by ${escapeHtml(violation.knownFinding.reviewBy)})</p>` : ''}
           <p><strong>Selector:</strong> <code>${escapeHtml(violation.selector ?? 'page')}</code></p>
           ${buildDeveloperAdviceHtml(url, violation)}
           <details><summary>Captured DOM excerpt</summary><pre>${escapeHtml(violation.html ?? 'No element excerpt was captured for this page-level finding.')}</pre></details>
@@ -735,15 +791,33 @@ async function writePublishedEvidence(
   attachmentPrefix: string,
   metadata?: PublishedEvidenceMetadata
 ): Promise<void> {
+  const errors = violations.filter((violation) => violation.level !== 'alert');
+  const alerts = violations.filter((violation) => violation.level === 'alert');
+  const unexpected = errors.filter((violation) => !violation.knownFinding);
   await publishAccessibilityEvidence(testInfo, {
     attachmentPrefix,
     entry: {
       engine: 'wave-like',
       feature: metadata?.feature,
       pageState: metadata?.pageState,
-      violationCount: violations.length,
-      rules: violations.map((violation) => violation.rule),
-      targets: violations.map((violation) => violation.selector ?? url),
+      status:
+        unexpected.length > 0
+          ? 'issues-found'
+          : errors.length > 0
+            ? 'known-findings'
+            : alerts.length > 0
+              ? 'needs-review'
+              : 'passed',
+      violationCount: errors.length,
+      reviewCount: alerts.length,
+      reviewRules: Array.from(new Set(alerts.map((alert) => alert.rule))),
+      rules: errors.map((violation) => violation.rule),
+      targets: errors.map((violation) => violation.selector ?? url),
+      findings: violations.flatMap((violation) =>
+        violation.selector
+          ? [{ rule: violation.rule, targets: [violation.selector], ...(violation.level === 'alert' ? { review: true } : {}) }]
+          : []
+      ),
     },
     html: buildIssueSummaryHtml(url, violations, pageSnapshot, screenshot),
     json: { url, violationCount: violations.length, pageSnapshot, violations },

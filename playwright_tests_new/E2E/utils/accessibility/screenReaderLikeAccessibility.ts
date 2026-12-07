@@ -1,11 +1,14 @@
 import type { Page, TestInfo } from '@playwright/test';
+import type { ManualCheck, ReviewHandover } from './accessibilityReviewHandover';
 import {
+  allowsRawAccessibilityEvidence,
   escapeHtml,
   escapeAttribute,
   publishAccessibilityEvidence,
   sanitiseFileName,
   formatAccessibilityContext,
   type AccessibilityContext,
+  type PublishedFinding,
 } from './accessibilityEvidencePublisher';
 import type { AccessibilityEngine, AccessibilityCheckOutcome } from './accessibilityAudit';
 
@@ -34,6 +37,9 @@ export type ScreenReaderLikeEvidence = {
 
 type EvidenceMetadata = {
   context?: AccessibilityContext;
+  /** Document title and URL of the scanned state; summary entries use them for the duplicate-title report. */
+  pageTitle?: string;
+  url?: string;
   engine: AccessibilityEngine | 'summary';
   feature: string;
   pageState: string;
@@ -264,6 +270,19 @@ export async function collectScreenReaderLikeAccessibilityViolations(page: Page)
           });
       });
 
+    Array.from(document.querySelectorAll('.validation-error'))
+      .filter(visible)
+      .forEach((error) => {
+        if (!text(error)) {
+          add(
+            violations,
+            'error-not-color-alone',
+            'Validation errors need visible text so error state is not conveyed by colour alone.',
+            error
+          );
+        }
+      });
+
     Array.from(document.querySelectorAll('table'))
       .filter(visible)
       .filter((table) => table.querySelectorAll('td').length > 0)
@@ -438,7 +457,30 @@ export async function attachScreenReaderLikeAccessibilityEvidence(
     violationCount: evidence.violations.length,
     rules: evidence.violations.map((violation) => violation.rule),
     targets: evidence.violations.map((violation) => violation.selector ?? evidence.url),
+    findings: evidence.violations.flatMap((violation) =>
+      violation.selector ? [{ rule: violation.rule, targets: [violation.selector] }] : []
+    ),
   });
+}
+
+export type AccessibilityPageSummaryState = { snapshot: ScreenReaderLikeSnapshot; screenshot: Buffer };
+
+/**
+ * Captures the page snapshot and screenshot the page summary describes. The audit calls it before the behavioural
+ * checks, which can move focus, submit the form or navigate away.
+ */
+export async function captureAccessibilityPageSummaryState(
+  page: Page,
+  summary: { feature: string; pageState: string; outcomes: EngineOutcomeSummary[] }
+): Promise<AccessibilityPageSummaryState> {
+  const snapshot = await collectOptionalPageSnapshot(page, summary);
+  const pageLevelFindings = summary.outcomes
+    .filter((outcome) => (outcome.unexpectedIssueCount ?? outcome.issueCount) > 0)
+    .map(
+      (outcome) =>
+        `${outcome.engine}: ${outcome.unexpectedIssueCount ?? outcome.issueCount} unexpected (${outcome.rules.join(', ')})`
+    );
+  return { snapshot, screenshot: await captureOptionalScreenshot(page, pageLevelFindings) };
 }
 
 export async function attachAccessibilityPageSummaryEvidence(
@@ -452,35 +494,37 @@ export async function attachAccessibilityPageSummaryEvidence(
     outcomes: EngineOutcomeSummary[];
     context?: AccessibilityContext;
     checks?: AccessibilityCheckOutcome[];
-  }
+    handover?: ReviewHandover;
+    auditStartedAt?: string;
+  },
+  capturedState?: AccessibilityPageSummaryState
 ): Promise<void> {
   if (!testInfo) {
     return;
   }
 
-  const snapshot = await collectOptionalPageSnapshot(page, summary);
-  const failedChecks = (summary.checks ?? []).filter((check) => check.status === 'failed');
-  const reviewCount = summary.outcomes.reduce((count, outcome) => count + (outcome.reviewCount ?? 0), 0);
-  const reviewRules = summary.outcomes.flatMap((outcome) => outcome.reviewRules ?? []);
-  const knownCount = summary.outcomes.reduce((count, outcome) => count + (outcome.knownIssueCount ?? 0), 0);
+  const { snapshot, screenshot } = capturedState ?? (await captureAccessibilityPageSummaryState(page, summary));
+  const checks = summary.checks ?? [];
+  const failedChecks = checks.filter((check) => check.status === 'failed');
+  const knownChecks = checks.filter((check) => check.status === 'known');
+  const reviewChecks = checks.filter((check) => check.status === 'needs-review');
+  const reviewCount = summary.outcomes.reduce((count, outcome) => count + (outcome.reviewCount ?? 0), reviewChecks.length);
+  const reviewRules = [
+    ...summary.outcomes.flatMap((outcome) => outcome.reviewRules ?? []),
+    ...reviewChecks.map((check) => `behavior:${check.name}`),
+  ];
+  const knownCount = summary.outcomes.reduce((count, outcome) => count + (outcome.knownIssueCount ?? 0), knownChecks.length);
   const unexpectedCount = summary.outcomes.reduce(
     (count, outcome) => count + (outcome.unexpectedIssueCount ?? outcome.issueCount),
     failedChecks.length
   );
-  const screenshot =
-    unexpectedCount > 0
-      ? await captureOptionalScreenshot(
-          page,
-          summary.outcomes
-            .filter((outcome) => (outcome.unexpectedIssueCount ?? outcome.issueCount) > 0)
-            .map(
-              (outcome) =>
-                `${outcome.engine}: ${outcome.unexpectedIssueCount ?? outcome.issueCount} unexpected (${outcome.rules.join(', ')})`
-            )
-        )
-      : await captureOptionalScreenshot(page);
+  const handover =
+    summary.handover && allowsRawAccessibilityEvidence(testInfo, summary.context)
+      ? summary.handover
+      : summary.handover && { manualChecks: summary.handover.manualChecks };
   const summaryEvidence = {
     ...summary,
+    handover,
     snapshot,
   };
   const html = buildPageSummaryHtml(summaryEvidence, screenshot);
@@ -506,6 +550,8 @@ export async function attachAccessibilityPageSummaryEvidence(
       feature: summary.feature,
       pageState: summary.pageState,
       context: summary.context,
+      pageTitle: snapshot.title,
+      url: summary.url,
       status: summary.outcomes.some((outcome) => outcome.status === 'error')
         ? 'error'
         : unexpectedCount > 0 || failedChecks.length > 0
@@ -528,6 +574,9 @@ export async function attachAccessibilityPageSummaryEvidence(
       ...failedChecks.map((check) => `behavior:${check.name}`),
     ],
     targets: [summary.url],
+    engines: summary.outcomes.filter((outcome) => outcome.status !== 'error').map((outcome) => outcome.engine),
+    auditStartedAt: summary.auditStartedAt,
+    ...(handover ? { manualChecks: handover.manualChecks, accessibilityTree: handover.accessibilityTree } : {}),
   });
 }
 
@@ -704,6 +753,7 @@ function buildPageSummaryHtml(
     context?: AccessibilityContext;
     checks?: AccessibilityCheckOutcome[];
     snapshot: ScreenReaderLikeSnapshot;
+    handover?: ReviewHandover;
   },
   screenshot: Buffer
 ): string {
@@ -729,16 +779,40 @@ function buildPageSummaryHtml(
     body: `
       <section class="summary-card">
         <p>${escapeHtml(formatAccessibilityContext(summary.context))}</p>
-        <p>Page summary snapshot captured after behavioral checks; engine evidence records the scanned state.</p>
+        <p>Page summary snapshot captured before behavioral checks, so it shows the audited state.</p>
         <h2>Behavioral checks</h2>
-        <ul>${(summary.checks ?? []).map((check) => `<li>${escapeHtml(check.name)}: ${escapeHtml(check.status)} ${escapeHtml(check.message ?? '')}</li>`).join('') || '<li>No behavioral checks requested.</li>'}</ul>
+        <ul>${(summary.checks ?? []).map((check) => `<li><strong>${escapeHtml(check.status)}</strong>: ${escapeHtml(check.name)} ${escapeHtml(check.message ?? '')}</li>`).join('') || '<li>No behavioral checks requested.</li>'}</ul>
         <h2>Engine summary</h2>
         <p><strong>URL:</strong> <code>${escapeHtml(summary.url)}</code></p>
         <p><strong>Strict mode:</strong> ${summary.strict ? 'on' : 'off'}</p>
         <div class="metrics">${outcomeCards}</div>
       </section>
+      ${buildHandoverHtml(summary.handover)}
     `,
   });
+}
+
+function buildHandoverHtml(handover: ReviewHandover | undefined): string {
+  if (!handover) return '';
+  const checks = handover.manualChecks
+    .map(
+      (check) =>
+        `<li><strong>${escapeHtml(check.criterion)} ${escapeHtml(check.title)}</strong>${check.count === undefined ? '' : ` (${check.count} on this page)`}: ${escapeHtml(check.prompt)}</li>`
+    )
+    .join('');
+  return `
+      <section class="summary-card">
+        <h2>Still needs a person</h2>
+        <p>No engine can decide these. They apply to this page state; the engines above have already covered what can be checked automatically.</p>
+        <ul>${checks}</ul>
+        <h2>Accessibility tree of the main content</h2>
+        ${
+          handover.accessibilityTree === undefined
+            ? '<p>The accessibility tree could not be read.</p>'
+            : `<p>Roles and names as assistive technology receives them, with numbers (other than heading levels) and UUIDs masked. Changes between runs are listed in the evidence index.</p><pre>${escapeHtml(handover.accessibilityTree)}</pre>`
+        }
+      </section>
+  `;
 }
 
 function buildEvidenceShell(context: {
@@ -987,6 +1061,11 @@ async function writePublishedEvidence(
     reviewRules?: string[];
     rules: string[];
     targets: string[];
+    findings?: PublishedFinding[];
+    manualChecks?: ManualCheck[];
+    accessibilityTree?: string;
+    engines?: string[];
+    auditStartedAt?: string;
   }
 ): Promise<void> {
   await publishAccessibilityEvidence(testInfo, {
@@ -1003,6 +1082,13 @@ async function writePublishedEvidence(
       summary: evidence.metadata.summary,
       rules: evidence.rules,
       targets: evidence.targets,
+      ...(evidence.findings ? { findings: evidence.findings } : {}),
+      ...(evidence.engines ? { engines: evidence.engines } : {}),
+      ...(evidence.auditStartedAt ? { auditStartedAt: evidence.auditStartedAt } : {}),
+      ...(evidence.manualChecks ? { manualChecks: evidence.manualChecks } : {}),
+      ...(evidence.accessibilityTree === undefined ? {} : { accessibilityTree: evidence.accessibilityTree }),
+      ...(evidence.metadata.pageTitle !== undefined ? { pageTitle: evidence.metadata.pageTitle } : {}),
+      ...(evidence.metadata.url ? { url: evidence.metadata.url } : {}),
     },
     html: evidence.html,
     json: evidence.json,

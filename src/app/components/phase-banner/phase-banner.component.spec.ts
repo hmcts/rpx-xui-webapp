@@ -1,3 +1,4 @@
+import { DOCUMENT } from '@angular/common';
 import { NO_ERRORS_SCHEMA, Pipe, PipeTransform } from '@angular/core';
 import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
@@ -158,6 +159,22 @@ describe('PhaseBannerComponent additional tests', () => {
     langService.language = 'cy';
     component.ngOnInit();
     expect(component.bannerPresent).toBeTrue();
+  });
+
+  it('should update the document language when the selected language changes', () => {
+    const document = TestBed.inject(DOCUMENT);
+    const originalLanguage = document.documentElement.lang;
+    const langService = TestBed.inject(RpxTranslationService);
+
+    try {
+      expect(document.documentElement.lang).toBe('en');
+      langService.language = 'cy';
+      expect(document.documentElement.lang).toBe('cy');
+      langService.language = 'en';
+      expect(document.documentElement.lang).toBe('en');
+    } finally {
+      document.documentElement.lang = originalLanguage;
+    }
   });
 
   it('should not show banner on init when banner previously closed in Welsh', () => {

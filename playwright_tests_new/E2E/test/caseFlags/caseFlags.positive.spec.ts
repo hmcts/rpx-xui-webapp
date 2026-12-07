@@ -176,7 +176,7 @@ test.describe('Party level case flags', { tag: ['@e2e', '@e2e-case-flags', '@nig
       await caseDetailsPage.selectCaseAction('Create case flag', {
         expectedLocator: caseDetailsPage.partyFlagTarget(testValue),
       });
-      await caseDetailsPage.selectPartyFlagTarget(testValue, 'Welsh');
+      await caseDetailsPage.selectPartyFlagTarget(testValue, 'Language Interpreter', 'Welsh', `Welsh ${testValue}`);
     });
 
     await test.step('Check the case flag creation messages are seen', async () => {

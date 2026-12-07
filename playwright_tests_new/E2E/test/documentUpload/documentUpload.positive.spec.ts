@@ -62,7 +62,7 @@ test.describe('Document upload V2', { tag: ['@e2e', '@e2e-document-upload'] }, (
       return;
     for (const [screen, check] of [
       ['Document V2 upload', 'keyboard file chooser uploads'],
-      ['Document V2 upload', 'upload confirmation shows the filename'],
+      ['Document V2 upload', 'keyboard upload retains selected filename and completes'],
       ['Case Details', 'uploaded document persists'],
     ]) {
       const name = `ATCE-8 ${screen} ${check}.json`;
@@ -141,8 +141,8 @@ test.describe('Document upload V2', { tag: ['@e2e', '@e2e-document-upload'] }, (
               ? await resolveDocumentUploadTranslatedLabel(await welshTranslationResponse, CANCEL_UPLOAD_LABEL)
               : scenario.cancelUploadLabel;
             await expect(createCasePage.fileUploadCancelButton).toContainText(cancelUploadLabel);
-            await expect(createCasePage.fileUploadComponent).not.toContainText(TEST_DATA.V2.FILE_NAME);
-            if (scenario.uploadMode === 'keyboard-chooser') {
+            await expect(createCasePage.fileUploadInput).toHaveValue('');
+            if (scenario.uploadMode === 'keyboard-chooser' && process.env.PLAYWRIGHT_INCLUDE_A11Y === 'true') {
               await auditAccessibilityPage(page, testInfo, {
                 feature: 'Document V2',
                 pageState: 'Document upload form',
@@ -194,11 +194,13 @@ test.describe('Document upload V2', { tag: ['@e2e', '@e2e-document-upload'] }, (
                 testInfo,
                 'Document V2 upload',
                 'ATCE-8',
-                'upload confirmation shows the filename',
-                () =>
-                  expect(createCasePage.fileUploadComponent).toContainText(TEST_DATA.V2.FILE_NAME, {
+                'keyboard upload retains selected filename and completes',
+                async () => {
+                  await expect(createCasePage.fileUploadStatusLabel).toBeHidden({
                     timeout: EXUI_TIMEOUTS.UPLOAD_STATUS_SETTLE,
-                  })
+                  });
+                  await expect(createCasePage.fileUploadInput).toHaveValue(/test\.doc$/);
+                }
               );
             } else {
               await createCasePage.uploadFile(

@@ -1015,7 +1015,7 @@ function buildTestEvidencePanel(entries, navigation = {}) {
       <h2>Accessibility findings for this test</h2>
       ${buildTestEvidenceNavigation(navigation)}
       <p><strong>Pipeline non-blocking:</strong> Playwright can mark this test red, but the accessibility wrapper exits successfully unless <code>A11Y_STRICT</code> is enabled.</p>
-      <h3>Unique issue groups</h3>
+      <h3>Grouped findings (not defect counts)</h3>
       <ul>${engineSummaries}</ul>
       <p><strong>DOM target(s):</strong> <code>${escapeHtml(targetSummary)}</code></p>
       <h3>Developer hints</h3>
@@ -1153,7 +1153,7 @@ function buildIssueSummaryBlock(evidenceEntries) {
 
   return `
     <section class="odhin-a11y-issue-summary">
-      <h2>Issue Summary</h2>
+      <h2>Grouped signals (not unique defects or a conformance score)</h2>
       <table class="table table-sm">
         <thead>
           <tr>

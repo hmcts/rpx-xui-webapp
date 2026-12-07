@@ -667,7 +667,7 @@ export class CaseDetailsPage extends Base {
     await this.submitCaseFlagButton.click();
   }
 
-  async selectPartyFlagTarget(target: string, flagType: string) {
+  async selectPartyFlagTarget(target: string, flagType: string, flagOption?: string, comment = `${flagType} ${target}`) {
     if (await this.hasCallbackValidationErrorAlert()) {
       throw new Error('Callback data failed validation before selecting party flag target.');
     }
@@ -678,8 +678,18 @@ export class CaseDetailsPage extends Base {
     await this.commonRadioButtons.getByLabel(flagType).check();
     await this.submitCaseFlagButton.click();
     await this.waitForSpinnerToComplete('after selecting party flag type');
-    await this.selectFirstRadioOption();
-    await this.addFlagComment(`${flagType} ${target}`);
+    if (flagOption) {
+      const languageSearchBox = this.page.getByRole('combobox', { name: 'Language search box' });
+      await languageSearchBox.fill(flagOption);
+      const languageOption = this.page.getByRole('option', { name: flagOption, exact: true });
+      await languageOption.waitFor({ state: 'visible', timeout: 15_000 });
+      await languageOption.click();
+      await this.submitCaseFlagButton.click();
+      await this.waitForSpinnerToComplete('after selecting party flag option');
+    } else {
+      await this.selectFirstRadioOption();
+    }
+    await this.addFlagComment(comment);
     await this.submitCaseFlagButton.click();
     await this.waitForSpinnerToComplete('after submitting party flag');
   }

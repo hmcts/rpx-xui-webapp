@@ -9,6 +9,7 @@ import { buildAtceCoverage } from '../../E2E/utils/accessibility/atceCoverage';
 import {
   auditAccessibilityPage,
   isAccessibilityStrictMode,
+  REQUIRED_PAGE_STATE_ENGINES,
   resolveAccessibilityEngines,
   type AccessibilityEngine,
 } from '../../E2E/utils/accessibility/accessibilityAudit';
@@ -298,6 +299,10 @@ test.describe('Unified accessibility audit contract', { tag: '@svc-internal' }, 
     process.env.A11Y_ENGINES = 'lighthouse';
     expect(resolveAccessibilityEngines(['axe', 'wave-like', 'screen-reader'])).toEqual([]);
     expect(resolveAccessibilityEngines(['lighthouse'])).toEqual(['lighthouse']);
+    expect(resolveAccessibilityEngines(['lighthouse'], REQUIRED_PAGE_STATE_ENGINES)).toEqual([
+      'lighthouse',
+      ...REQUIRED_PAGE_STATE_ENGINES,
+    ]);
   });
 
   test('rejects unknown engine names instead of silently running no audits', () => {

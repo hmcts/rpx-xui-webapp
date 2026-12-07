@@ -233,8 +233,8 @@ test.describe('Party level case flags', { tag: ['@e2e', '@e2e-case-flags', '@nig
               await partyFlagsTable.waitFor({ state: 'visible' });
               const flagRow = partyFlagsTable
                 .getByRole('row')
-                .filter({ hasText: expectedFlag.name })
-                .filter({ hasText: expectedFlag.comments });
+                .filter({ has: caseDetailsPage.page.getByRole('cell', { name: expectedFlag.name, exact: true }) })
+                .filter({ has: caseDetailsPage.page.getByRole('cell', { name: expectedFlag.comments, exact: true }) });
               if (!(await flagRow.isVisible())) {
                 return false;
               }

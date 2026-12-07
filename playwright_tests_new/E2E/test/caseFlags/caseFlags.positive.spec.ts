@@ -208,19 +208,48 @@ test.describe('Party level case flags', { tag: ['@e2e', '@e2e-case-flags', '@nig
 
     await test.step('Verify the party level case flag is shown in the flags tab', async () => {
       await caseDetailsPage.selectCaseDetailsTab('Flags');
-      const partyFlagsTable = caseDetailsPage.getTableByName(testValue);
-      const flagRow = partyFlagsTable.getByRole('row').filter({
-        has: caseDetailsPage.page.getByRole('cell', { name: `${flagType} ${testValue}`, exact: true }),
-      });
-      const cells = flagRow.getByRole('cell');
-      const creationDate = (await caseDetailsPage.todaysDateFormatted()).replace('Sept', 'Sep');
-      const timeout = 60_000;
-
-      await expect(flagRow).toBeVisible({ timeout });
-      await expect(cells.first().getByText(flagType, { exact: true })).toBeVisible({ timeout });
-      await expect(cells.first().getByText(flagOption, { exact: true })).toBeVisible({ timeout });
-      await expect(cells.nth(2)).toHaveText(creationDate, { timeout });
-      await expect(cells.last()).toHaveText('Active', { timeout });
+      const expectedFlag = {
+        name: `${flagType} ${flagOption}`,
+        comments: `${flagType} ${testValue}`,
+        creationDate: (await caseDetailsPage.todaysDateFormatted()).replace('Sept', 'Sep'),
+        status: 'ACTIVE',
+      };
+      await expect
+        .poll(
+          async () => {
+            if (caseDetailsPage.page.isClosed()) {
+              return false;
+            }
+            if (await caseDetailsPage.hasCallbackValidationErrorAlert()) {
+              throw new Error('Callback data failed validation while creating party-level case flag.');
+            }
+            if (await caseDetailsPage.eventCreationErrorHeading.isVisible().catch(() => false)) {
+              throw new Error('CCD event creation failed while creating party-level case flag.');
+            }
+            try {
+              const partyFlagsTable = await caseDetailsPage.waitForTableByName(testValue, {
+                timeoutMs: 15_000,
+              });
+              await partyFlagsTable.waitFor({ state: 'visible' });
+              const flagRow = partyFlagsTable
+                .getByRole('row')
+                .filter({ hasText: expectedFlag.name })
+                .filter({ hasText: expectedFlag.comments });
+              if (!(await flagRow.isVisible())) {
+                return false;
+              }
+              const rowText = await flagRow.innerText();
+              return [expectedFlag.creationDate, expectedFlag.status].every((value) => rowText.includes(value));
+            } catch (error) {
+              if (isPageClosingError(error)) {
+                return false;
+              }
+              throw error;
+            }
+          },
+          { timeout: 60_000, intervals: [1000, 2000, 3000] }
+        )
+        .toBe(true);
     });
   });
 });

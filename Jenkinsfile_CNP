@@ -703,6 +703,7 @@ withPipeline(type, product, component) {
     env.MICROSERVICE = env.MICROSERVICE ?: 'xui_webapp'
     env.S2S_MICROSERVICE_NAME = env.S2S_MICROSERVICE_NAME ?: env.MICROSERVICE
     enableAksStagingDeployment()
+    enableParallelTestTrack()
     disableLegacyDeployment()
     syncBranchesWithMaster(branchesToSync)
 

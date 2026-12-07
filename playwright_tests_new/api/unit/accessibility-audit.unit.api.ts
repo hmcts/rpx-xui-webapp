@@ -31,6 +31,17 @@ test.describe('Unified accessibility audit contract', { tag: '@svc-internal' }, 
     );
     expect(cases.find((item) => item.criterion === 'ATCE-2')?.checks.map(({ name }) => name)).toEqual(['Date of birth hint']);
   });
+  test('marks a title and heading mismatch for ATCE-16 review', () => {
+    const cases = buildAtceCoverage(
+      [{ engine: 'wave-like', status: 'needs-review', rules: [], reviewRules: ['title-h1-mismatch'] }],
+      []
+    );
+    expect(cases.find((item) => item.criterion === 'ATCE-16')).toMatchObject({
+      status: 'needs-manual',
+      checks: [{ status: 'needs-manual', rules: ['title-h1-mismatch'] }],
+    });
+  });
+
   const previousEngines = process.env.A11Y_ENGINES;
   const previousPlaywrightEngines = process.env.PLAYWRIGHT_A11Y_ENGINES;
   const previousStrict = process.env.A11Y_STRICT;

@@ -13,8 +13,8 @@ import {
   FilterSetting,
 } from '@hmcts/rpx-xui-common-lib';
 import { Store, select } from '@ngrx/store';
-import { Subscription, combineLatest } from 'rxjs';
-import { filter, map } from 'rxjs/operators';
+import { EMPTY, Subscription, combineLatest, throwError } from 'rxjs';
+import { catchError, filter, finalize, map, take } from 'rxjs/operators';
 import * as _ from 'underscore';
 import { ErrorMessage } from '../../../app/models';
 import * as fromAppStore from '../../../app/store';
@@ -22,12 +22,18 @@ import { Location, LocationByEpimmsModel } from '../../models/dtos';
 import Task from '../../models/tasks/task.model';
 import { LocationDataService, WASupportedJurisdictionsService, WorkAllocationTaskService } from '../../services';
 import { TaskTypesService } from '../../services/task-types.service';
-import { locationWithinRegion, servicesMap } from '../../utils';
+import { handleFatalErrors, locationWithinRegion, servicesMap } from '../../utils';
 
 export const LOCATION_ERROR: ErrorMessage = {
   title: 'There is a problem',
   description: 'At least one location is required',
   fieldId: 'myWork',
+};
+
+export const BOOKING_LOCATION_ERROR: ErrorMessage = {
+  title: 'There is a problem',
+  description: 'We could not load all your booking locations. Try again.',
+  fieldId: 'booking-location-retry',
 };
 
 @Component({
@@ -46,6 +52,9 @@ export class MyWorkFilterComponent implements OnInit, OnDestroy {
   public showFilteredText = false;
   public noDefaultLocationMessage = 'Use the work filter to show tasks and cases based on service, work type and location';
   public error: ErrorMessage;
+  public bookingLocationLookupFailed = false;
+  public bookingLocationRetryPending = false;
+  public filterOptionsReady = false;
   public fieldsConfig: FilterConfig = {
     persistence: 'session',
     id: MyWorkFilterComponent.FILTER_NAME,
@@ -70,6 +79,8 @@ export class MyWorkFilterComponent implements OnInit, OnDestroy {
   public bookingLocations: string[] = [];
   public toggleFilter = false;
   public errorSubscription: Subscription;
+  private readonly bookingFilterApplied: boolean;
+  private readonly bookingHandoffKey: string;
   private routeSubscription: Subscription;
   private subscription: Subscription;
   private selectedLocationsSubscription: Subscription;
@@ -91,8 +102,19 @@ export class MyWorkFilterComponent implements OnInit, OnDestroy {
     private readonly appStore: Store<fromAppStore.State>,
     private readonly featureToggleService: FeatureToggleService
   ) {
-    if (this.router.getCurrentNavigation()?.extras?.state?.location) {
-      this.bookingLocations = this.router.getCurrentNavigation().extras.state.location.ids;
+    // The filter can be created after NavigationEnd, when there is no current navigation.
+    const navigationState = this.router.getCurrentNavigation()?.extras?.state ?? history.state;
+    this.bookingLocations = navigationState?.location?.ids ?? [];
+    this.bookingFilterApplied = false;
+    if (this.bookingLocations.length) {
+      const handoffId = navigationState?.bookingHandoffId ?? crypto.randomUUID();
+      this.bookingHandoffKey = `booking-filter-applied:${handoffId}`;
+      this.bookingFilterApplied = this.sessionStorageService.getItem(this.bookingHandoffKey) === 'true';
+      if (!navigationState?.bookingHandoffId) {
+        // Identify the originating entry before asynchronous initialization or a tab change.
+        // Completion is stored separately only after the booking filter is persisted.
+        history.replaceState({ ...history.state, ...navigationState, bookingHandoffId: handoffId }, '');
+      }
     }
     this.router.events
       .pipe(
@@ -148,31 +170,8 @@ export class MyWorkFilterComponent implements OnInit, OnDestroy {
     this.fieldsConfig.fields = [];
 
     this.setPersistenceAndDefaultLocations();
-    // TODO: CAM_BOOKING - are both subscriptions still needed, check this
-    // EXUI-3967 - ticket needs to be made to combine subscriptions if possible
-    this.subscription = combineLatest([
-      this.taskTypesService.getTypesOfWork(),
-      this.service.getWASupportedJurisdictions(),
-      this.taskService.getUsersAssignedTasks(),
-      this.locationService.getSpecificLocations(this.defaultLocations, this.baseLocationServices),
-      this.featureToggleService.getValue('ServiceNames', servicesMap),
-    ]).subscribe(
-      ([typesOfWork, services, assignedTasks, locations, serviceNamesMap]: [
-        any[],
-        string[],
-        Task[],
-        LocationByEpimmsModel[],
-        any,
-      ]) => {
-        this.setUpServicesFilter(services, serviceNamesMap);
-        this.setUpLocationFilter(locations);
-        this.setUpTypesOfWorkFilter(typesOfWork);
-        this.persistFirstSetting();
-        this.subscribeToFilters(assignedTasks);
-      }
-    );
-
     this.setErrors();
+    this.loadFilterOptions();
     this.setAllowTypesOfWorkFilter(this.router.url);
     this.routeSubscription = this.router.events.subscribe((event) => {
       if (event instanceof NavigationEnd) {
@@ -180,6 +179,106 @@ export class MyWorkFilterComponent implements OnInit, OnDestroy {
         this.toggleFilter = false;
       }
     });
+  }
+
+  public retryBookingLocations(): void {
+    if (!this.bookingLocationLookupFailed || this.bookingLocationRetryPending) {
+      return;
+    }
+    this.bookingLocationRetryPending = true;
+    this.loadFilterOptions();
+  }
+
+  private loadFilterOptions(): void {
+    const applyingBookingAtStart =
+      this.bookingLocations.length > 0 &&
+      (!this.bookingFilterApplied || !this.filterService.get(MyWorkFilterComponent.FILTER_NAME));
+    const recoveringBooking = applyingBookingAtStart || this.bookingLocationRetryPending;
+    let locationLookupFailed = false;
+    if (applyingBookingAtStart) {
+      this.defaultLocations = this.bookingLocations;
+    } else if (this.bookingLocations.length && this.bookingFilterApplied) {
+      this.defaultLocations = null;
+    }
+    // TODO: CAM_BOOKING - are both subscriptions still needed, check this
+    // EXUI-3967 - ticket needs to be made to combine subscriptions if possible
+    this.subscription = combineLatest([
+      this.taskTypesService.getTypesOfWork(),
+      this.service.getWASupportedJurisdictions(),
+      this.taskService.getUsersAssignedTasks(),
+      this.locationService.getSpecificLocations(this.defaultLocations, this.baseLocationServices).pipe(
+        catchError((error) => {
+          locationLookupFailed = true;
+          return throwError(() => error);
+        })
+      ),
+      this.featureToggleService.getValue('ServiceNames', servicesMap),
+    ])
+      .pipe(
+        take(1),
+        catchError((error) => {
+          if (
+            recoveringBooking &&
+            (error?.status === 401 ||
+              error?.status === 403 ||
+              (!locationLookupFailed && (error?.status === 500 || error?.status === 503)))
+          ) {
+            handleFatalErrors(error.status, this.router);
+            return EMPTY;
+          }
+          if (!recoveringBooking || !locationLookupFailed) {
+            return throwError(() => error);
+          }
+          this.bookingLocationLookupFailed = true;
+          this.error = { ...BOOKING_LOCATION_ERROR };
+          this.errorChanged.emit(this.error);
+          return EMPTY;
+        }),
+        finalize(() => (this.bookingLocationRetryPending = false))
+      )
+      .subscribe(
+        ([typesOfWork, services, assignedTasks, locations, serviceNamesMap]: [
+          any[],
+          string[],
+          Task[],
+          LocationByEpimmsModel[],
+          any,
+        ]) => {
+          const savedFilter = this.filterService.get(MyWorkFilterComponent.FILTER_NAME);
+          const applyingBooking = this.bookingLocations.length > 0 && (!this.bookingFilterApplied || !savedFilter);
+          const resolvedIds = new Set(locations.map((location) => location.epimms_id));
+          if (applyingBooking && this.bookingLocations.some((id) => !resolvedIds.has(id))) {
+            this.bookingLocationLookupFailed = true;
+            this.error = { ...BOOKING_LOCATION_ERROR };
+            this.errorChanged.emit(this.error);
+            return;
+          }
+          const savedDuringLookup = this.bookingFilterApplied && applyingBookingAtStart && !applyingBooking;
+          if (savedDuringLookup) {
+            this.defaultLocations = null;
+          }
+          this.setUpServicesFilter(services, serviceNamesMap);
+          this.setUpLocationFilter(savedDuringLookup ? [] : locations);
+          this.setUpTypesOfWorkFilter(typesOfWork);
+          if (
+            savedFilter &&
+            this.bookingFilterApplied &&
+            !applyingBooking &&
+            (savedDuringLookup || this.bookingLocationLookupFailed)
+          ) {
+            this.filterService.persist(savedFilter, 'memory');
+          } else {
+            this.persistFirstSetting();
+          }
+          this.subscribeToFilters(assignedTasks);
+          this.filterOptionsReady = true;
+          if (this.bookingLocationLookupFailed) {
+            this.bookingLocationLookupFailed = false;
+            this.error = null;
+            this.errorChanged.emit(null);
+          }
+        }
+      );
   }
 
   public ngOnDestroy(): void {
@@ -243,7 +342,7 @@ export class MyWorkFilterComponent implements OnInit, OnDestroy {
     const regionLocations = safeJsonParse<any[]>(this.sessionStorageService.getItem('regionLocations'), []);
     const bookableServices = safeJsonParse<string[]>(this.sessionStorageService.getItem('bookableServices'), []);
     // get booking locations
-    if (this.bookingLocations && this.bookingLocations.length > 0) {
+    if (this.bookingLocations.length > 0 && (!this.bookingFilterApplied || !filterService)) {
       this.defaultLocations = this.bookingLocations;
     } else if (history.state?.location?.id) {
       const location: Location = history.state.location;
@@ -255,7 +354,7 @@ export class MyWorkFilterComponent implements OnInit, OnDestroy {
         !userDetails.roleAssignmentInfo?.some((p) => p.roleType && p.roleType === 'ORGANISATION' && !p.bookable);
       if (isFeePaidJudgeWithNoBooking) {
         localStorage.removeItem(MyWorkFilterComponent.FILTER_NAME);
-      } else if (!isLocationsAvailable) {
+      } else if (!filterService && !isLocationsAvailable) {
         const baseLocations: string[] = [];
         userDetails.roleAssignmentInfo.forEach((roleAssignment) => {
           const roleJurisdiction = roleAssignment.jurisdiction;
@@ -288,12 +387,18 @@ export class MyWorkFilterComponent implements OnInit, OnDestroy {
     // if there are bookings we have been led to this by or if there is no saved filter
     if ((this.defaultLocations && this.defaultLocations.length > 0) || !savedFilterSetting) {
       this.filterService.persist(this.fieldsSettings, this.fieldsConfig.persistence);
+      if (this.bookingLocations.length && this.bookingHandoffKey) {
+        this.sessionStorageService.setItem(this.bookingHandoffKey, 'true');
+      }
       this.filterService.isInitialSetting = true;
     }
   }
 
   private setErrors(): void {
     this.errorSubscription = this.filterService.givenErrors.subscribe((errors: FilterError[]) => {
+      if (this.bookingLocationLookupFailed) {
+        return;
+      }
       if (errors) {
         this.error = LOCATION_ERROR;
         this.error.multiple = true;

@@ -12,7 +12,6 @@ const { like } = MatchersV3;
 const pactSetUp = new PactV3TestSetup({ provider: 'referenceData_location', port: 8000 });
 
 const searchTerm = 'cen';
-const strCourtTypeIds = '10';
 
 // TEMPORARY: Remove this skip when the CME-1079 PR is introduced.
 xdescribe('Locations ref data api, get matching location for search term', () => {
@@ -74,7 +73,6 @@ xdescribe('Locations ref data api, get matching location for search term', () =>
           path: '/refdata/location/court-venues/venue-search',
           query: {
             'search-string': searchTerm,
-            'court-type-id': strCourtTypeIds,
             service_code: like('AAA6,AAA7'),
           },
           headers: {

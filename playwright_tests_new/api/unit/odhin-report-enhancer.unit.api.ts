@@ -719,7 +719,7 @@ test.describe('odhin report enhancer', { tag: '@svc-internal' }, () => {
     expect(nextHtml).toContain('1 of 1 accessibility findings');
     expect(nextHtml).toContain('id="odhin-a11y-modal-nav-script"');
     expect(nextHtml).toContain('data-odhin-a11y-back-title=');
-    expect(nextHtml).toContain('Unique issue groups');
+    expect(nextHtml).toContain('Grouped findings (not defect counts)');
     expect(nextHtml).toContain('language: cy');
     expect(nextHtml).toContain('persona: &lt;staff&gt;');
     expect(nextHtml).toContain('behavior:focus returns');
@@ -729,7 +729,7 @@ test.describe('odhin report enhancer', { tag: '@svc-internal' }, () => {
     expect(nextHtml).toContain('1 WAVE-like issue(s):</strong> link-name');
     expect(nextHtml).toContain('<th class="odhin-a11y-issues-header">Issue groups</th>');
     expect(nextHtml).toContain('<th class="odhin-a11y-issues-header">Fix hint</th>');
-    expect(nextHtml).toContain('Issue Summary');
+    expect(nextHtml).toContain('Grouped signals (not unique defects or a conformance score)');
     const disclosure = parse(nextHtml).querySelector('details.odhin-a11y-summary-disclosure');
     expect(disclosure).not.toBeNull();
     expect(disclosure.hasAttribute('open')).toBe(false);
@@ -771,6 +771,7 @@ test.describe('odhin report enhancer', { tag: '@svc-internal' }, () => {
 
     const summaryHtml = enhancerTest.buildIssueSummaryBlock(entries);
 
+    expect(summaryHtml).toContain('Grouped signals (not unique defects or a conformance score)');
     expect(summaryHtml).toContain('custom-rule-1');
     expect(summaryHtml).toContain('custom-rule-13');
     expect(summaryHtml.match(/custom-rule-/g)).toHaveLength(13);

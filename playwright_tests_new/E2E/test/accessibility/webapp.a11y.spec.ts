@@ -128,7 +128,7 @@ test.describe('webapp scoped Lighthouse accessibility audit @accessibility @a11y
           const lighthouseScreenshot = await lighthousePage.screenshot({ fullPage: true });
           await auditAccessibilityPage(lighthousePage, testInfo, {
             defaultEngines: pageState.engines ?? defaultLighthouseEngines,
-            requiredEngines: [],
+            requiredEngines: REQUIRED_PAGE_STATE_ENGINES,
             feature: pageState.feature,
             pageState: pageState.title,
             runLighthouse: () =>

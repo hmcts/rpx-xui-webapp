@@ -36,6 +36,8 @@ const richTextAccessibilityStates = [
     },
   },
 ];
+const initialEditorState = richTextAccessibilityStates[0];
+const requiredFieldErrorState = richTextAccessibilityStates[1];
 assertAccessibilityStateCoverage(richTextAccessibilityStates);
 test.describe(
   'rich text editor accessibility interactions @accessibility @a11y @wave-a11y',
@@ -47,17 +49,17 @@ test.describe(
   },
   () => {
     test.beforeEach(async ({ page, caseDetailsPage }) => {
-      await richTextAccessibilityStates[0].setup({ page, caseDetailsPage });
+      await initialEditorState.setup({ page, caseDetailsPage });
     });
 
     test('audits the initial editor state', async ({ page }, testInfo) => {
       await auditAccessibilityPage(page, testInfo, {
-        defaultEngines: REQUIRED_PAGE_STATE_ENGINES,
-        requiredEngines: REQUIRED_PAGE_STATE_ENGINES,
+        defaultEngines: initialEditorState.engines,
+        requiredEngines: initialEditorState.engines,
         checkSkipLink: true,
         checkNarrowViewport: true,
-        feature: richTextAccessibilityStates[0].feature,
-        pageState: richTextAccessibilityStates[0].title,
+        feature: initialEditorState.feature,
+        pageState: initialEditorState.title,
         continueAfterFindings: true,
       });
     });
@@ -80,7 +82,7 @@ test.describe(
         'Italic',
         'Underline',
         'Paragraph',
-        'Ordered List',
+        'Numbered List',
         'Bullet List',
         'Decrease Indent',
         'Increase Indent',
@@ -114,16 +116,16 @@ test.describe(
       async ({ page, caseDetailsPage }, testInfo) => {
         const editor = page.getByRole('textbox', { name: 'Outcome note' });
 
-        await richTextAccessibilityStates[1].setup({ page, caseDetailsPage });
+        await requiredFieldErrorState.setup({ page, caseDetailsPage });
 
         await expect(editor).toHaveAttribute('aria-invalid', 'true');
         await expect(editor).toHaveAttribute('aria-describedby', /OutcomeNote_error/);
         await expect(page.getByText('Outcome note is required')).toBeVisible();
         await auditAccessibilityPage(page, testInfo, {
-          defaultEngines: REQUIRED_PAGE_STATE_ENGINES,
-          requiredEngines: REQUIRED_PAGE_STATE_ENGINES,
-          feature: richTextAccessibilityStates[1].feature,
-          pageState: richTextAccessibilityStates[1].title,
+          defaultEngines: requiredFieldErrorState.engines,
+          requiredEngines: requiredFieldErrorState.engines,
+          feature: requiredFieldErrorState.feature,
+          pageState: requiredFieldErrorState.title,
         });
       }
     );
@@ -139,7 +141,7 @@ test.describe(
 
       await expect(toolbar.getByRole('button', { name: 'Italic' })).toHaveAttribute('aria-pressed', 'true');
       await expect(toolbar.getByRole('button', { name: 'Underline' })).toHaveAttribute('aria-pressed', 'true');
-      await expect(editor.locator('em')).toContainText('Emphasised and underlined');
+      await expect(editor.locator('em, i')).toContainText('Emphasised and underlined');
       await expect(editor.locator('u')).toContainText('Emphasised and underlined');
     });
 
@@ -148,9 +150,9 @@ test.describe(
       const toolbar = page.getByRole('toolbar', { name: 'Outcome note formatting options' });
 
       await editor.focus();
-      await toolbar.getByRole('button', { name: 'Ordered List' }).click();
+      await toolbar.getByRole('button', { name: 'Numbered List' }).click();
       await editor.pressSequentially('Ordered item');
-      await expect(toolbar.getByRole('button', { name: 'Ordered List' })).toHaveAttribute('aria-pressed', 'true');
+      await expect(toolbar.getByRole('button', { name: 'Numbered List' })).toHaveAttribute('aria-pressed', 'true');
       await expect(editor.locator('ol')).toContainText('Ordered item');
 
       await editor.press('Enter');
@@ -161,17 +163,25 @@ test.describe(
     });
 
     test('keeps the editor and toolbar keyboard reachable', async ({ page }) => {
+      const editor = page.getByRole('textbox', { name: 'Outcome note' });
       const toolbar = page.getByRole('toolbar', { name: 'Outcome note formatting options' });
       const undo = toolbar.getByRole('button', { name: 'Undo' });
       const redo = toolbar.getByRole('button', { name: 'Redo' });
       const bold = toolbar.getByRole('button', { name: 'Bold' });
 
-      await undo.focus();
+      await editor.focus();
+      await page.keyboard.press('Shift+Tab');
       await expect(undo).toBeFocused();
-      await page.keyboard.press('Tab');
+      await page.keyboard.press('ArrowRight');
       await expect(redo).toBeFocused();
-      await page.keyboard.press('Tab');
+      await page.keyboard.press('ArrowRight');
       await expect(bold).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(editor).toBeFocused();
+      await page.keyboard.press('Shift+Tab');
+      await expect(bold).toBeFocused();
+      await page.keyboard.press('ArrowLeft');
+      await expect(redo).toBeFocused();
     });
   }
 );

@@ -33,7 +33,7 @@ test.describe('WAVE-like accessibility tag contract', { tag: '@svc-internal' }, 
     expect(isGenericLinkPurpose('Read more')).toBe(true);
     expect(isGenericLinkPurpose('Search cases')).toBe(false);
   });
-  test('applies link-purpose detection to collected DOM and respects sentence context', async () => {
+  test('records generic link labels for review without reporting violations', async () => {
     const html = `
       <!doctype html><html lang="en"><head><title>Links</title></head><body>
         <main><h1>Links</h1>
@@ -42,9 +42,11 @@ test.describe('WAVE-like accessibility tag contract', { tag: '@svc-internal' }, 
           <p><a href="/cases">Search cases</a></p>
         </main>
       </body></html>`;
-    const violations = await collectFromHtml(html);
-    expect(violations.filter(({ rule }) => rule === 'link-purpose')).toEqual([
-      expect.objectContaining({ selector: 'a', rule: 'link-purpose' }),
+    const result = await collectFromHtml(html);
+    expect(result.violations.filter(({ rule }) => rule === 'link-purpose')).toEqual([]);
+    expect(result.reviewSignals).toEqual([
+      expect.objectContaining({ rule: 'link-purpose', accessibleName: 'Click here', hasContext: false, visibleLinkIndex: 1 }),
+      expect.objectContaining({ rule: 'link-purpose', accessibleName: 'Click here', hasContext: true, visibleLinkIndex: 2 }),
     ]);
   });
   test('maps guidance to relevant criteria without turning conventions into conformance failures', () => {
@@ -292,5 +294,6 @@ async function collectFromHtml(html: string) {
       }
     },
   } as unknown as Page;
-  return collectWaveLikeAccessibilityViolations(page);
+  const violations = await collectWaveLikeAccessibilityViolations(page);
+  return { violations, reviewSignals: violations.reviewSignals };
 }

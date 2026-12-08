@@ -99,11 +99,12 @@ export async function expectNarrowViewportReflow(page: Page): Promise<void> {
   await page.setViewportSize({ width: 320, height: originalViewport!.height });
   let hasHorizontalOverflow = false;
   let mainContentRemainsUsable = false;
+  let overflowDetails = '';
   try {
-    ({ hasHorizontalOverflow, mainContentRemainsUsable } = await page.evaluate(() => {
+    ({ hasHorizontalOverflow, mainContentRemainsUsable, overflowDetails } = await page.evaluate(() => {
       const main = document.querySelector('main');
       if (!(main instanceof HTMLElement)) {
-        return { hasHorizontalOverflow: false, mainContentRemainsUsable: false };
+        return { hasHorizontalOverflow: false, mainContentRemainsUsable: false, overflowDetails: 'No main landmark found.' };
       }
       const heading = main.querySelector('h1');
       const primaryControl = Array.from(main.querySelectorAll('button, input, select, textarea, a[href]')).find(
@@ -112,6 +113,18 @@ export async function expectNarrowViewportReflow(page: Page): Promise<void> {
       const mainBounds = main.getBoundingClientRect();
       const headingBounds = heading?.getBoundingClientRect();
       const controlBounds = primaryControl?.getBoundingClientRect();
+      const overflowingElements = Array.from(document.body.querySelectorAll('*'))
+        .filter((element): element is HTMLElement => {
+          if (!(element instanceof HTMLElement) || element.getClientRects().length === 0) return false;
+          const bounds = element.getBoundingClientRect();
+          return bounds.left < -1 || bounds.right > window.innerWidth + 1;
+        })
+        .slice(0, 5)
+        .map((element) => {
+          const bounds = element.getBoundingClientRect();
+          const classes = Array.from(element.classList).slice(0, 3).join('.');
+          return `${element.tagName.toLowerCase()}${classes ? `.${classes}` : ''} [${Math.round(bounds.left)}, ${Math.round(bounds.right)}]`;
+        });
       return {
         hasHorizontalOverflow: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
         mainContentRemainsUsable:
@@ -122,16 +135,23 @@ export async function expectNarrowViewportReflow(page: Page): Promise<void> {
           (!headingBounds || (headingBounds.width > 0 && headingBounds.right > 0 && headingBounds.left < window.innerWidth)) &&
           (!primaryControl ||
             Boolean(
-              controlBounds && controlBounds.width > 0 && controlBounds.right > 0 && controlBounds.left < window.innerWidth
+              controlBounds && controlBounds.width > 0 && controlBounds.left >= -1 && controlBounds.right <= window.innerWidth + 1
             )),
+        overflowDetails: `viewport=${window.innerWidth}px, document=${document.documentElement.scrollWidth}px, main=${main.clientWidth}/${main.scrollWidth}px; overflowing elements: ${overflowingElements.join(', ') || 'none identified'}`,
       };
     }));
   } finally {
     await page.setViewportSize(originalViewport!);
   }
 
-  expect(hasHorizontalOverflow, 'The page should reflow at a 320px viewport without horizontal page overflow.').toBe(false);
-  expect(mainContentRemainsUsable, 'Main content and visible controls should remain usable at a 320px viewport.').toBe(true);
+  expect(
+    hasHorizontalOverflow,
+    `The page should reflow at a 320px viewport without horizontal page overflow. ${overflowDetails}`
+  ).toBe(false);
+  expect(
+    mainContentRemainsUsable,
+    `Main content and visible controls should remain usable at a 320px viewport. ${overflowDetails}`
+  ).toBe(true);
 }
 
 export async function expectHeaderLinksHaveTextAlternative(page: Page): Promise<void> {

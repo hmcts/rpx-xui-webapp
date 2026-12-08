@@ -11,7 +11,7 @@ test.describe('accessibility interaction assertions', { tag: '@svc-internal' }, 
     const page = {
       viewportSize: () => ({ width: 1280, height: 800 }),
       setViewportSize: async ({ width }: { width: number }) => viewportWidths.push(width),
-      evaluate: async () => ({ hasHorizontalOverflow: false, mainContentRemainsUsable: true }),
+      evaluate: async () => ({ hasHorizontalOverflow: false, mainContentRemainsUsable: true, overflowDetails: '' }),
     } as unknown as Page;
 
     await expectNarrowViewportReflow(page);
@@ -24,10 +24,14 @@ test.describe('accessibility interaction assertions', { tag: '@svc-internal' }, 
     const page = {
       viewportSize: () => ({ width: 1280, height: 800 }),
       setViewportSize: async ({ width }: { width: number }) => viewportWidths.push(width),
-      evaluate: async () => ({ hasHorizontalOverflow: true, mainContentRemainsUsable: false }),
+      evaluate: async () => ({
+        hasHorizontalOverflow: true,
+        mainContentRemainsUsable: false,
+        overflowDetails: 'viewport=320px, document=488px',
+      }),
     } as unknown as Page;
 
-    await expect(expectNarrowViewportReflow(page)).rejects.toThrow(/horizontal page overflow/i);
+    await expect(expectNarrowViewportReflow(page)).rejects.toThrow(/horizontal page overflow.*document=488px/i);
     expect(viewportWidths).toEqual([320, 1280]);
   });
 
@@ -36,6 +40,22 @@ test.describe('accessibility interaction assertions', { tag: '@svc-internal' }, 
     await page.setContent('<main><h1>Service unavailable</h1><p>Try again later.</p></main>');
 
     await expectNarrowViewportReflow(page);
+  });
+
+  test('rejects controls mostly clipped by the narrow viewport', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.setContent(
+      '<main><h1>Review</h1><button style="position:fixed; left:300px; top:10px; width:200px">Continue</button></main>'
+    );
+
+    await expect(expectNarrowViewportReflow(page)).rejects.toThrow(/visible controls should remain usable/i);
+  });
+
+  test('reports the overflowing element at a narrow viewport', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.setContent('<main><h1>Review</h1><div class="wide" style="width: 488px; height: 20px"></div></main>');
+
+    await expect(expectNarrowViewportReflow(page)).rejects.toThrow(/overflowing elements:.*div\.wide \[\d+, \d+\]/i);
   });
 
   test('requires keyboard skip-link activation to move focus to main content', async ({ page }) => {

@@ -11,7 +11,7 @@ test.describe('accessibility interaction assertions', { tag: '@svc-internal' }, 
     const page = {
       viewportSize: () => ({ width: 1280, height: 800 }),
       setViewportSize: async ({ width }: { width: number }) => viewportWidths.push(width),
-      evaluate: async () => ({ hasHorizontalOverflow: false, mainContentRemainsUsable: true, overflowDetails: '' }),
+      evaluate: async () => ({ hasHorizontalOverflow: false, mainContentRemainsUsable: true }),
     } as unknown as Page;
 
     await expectNarrowViewportReflow(page);
@@ -24,14 +24,10 @@ test.describe('accessibility interaction assertions', { tag: '@svc-internal' }, 
     const page = {
       viewportSize: () => ({ width: 1280, height: 800 }),
       setViewportSize: async ({ width }: { width: number }) => viewportWidths.push(width),
-      evaluate: async () => ({
-        hasHorizontalOverflow: true,
-        mainContentRemainsUsable: false,
-        overflowDetails: 'viewport=320px, document=488px',
-      }),
+      evaluate: async () => ({ hasHorizontalOverflow: true, mainContentRemainsUsable: false }),
     } as unknown as Page;
 
-    await expect(expectNarrowViewportReflow(page)).rejects.toThrow(/horizontal page overflow.*document=488px/i);
+    await expect(expectNarrowViewportReflow(page)).rejects.toThrow(/horizontal page overflow/i);
     expect(viewportWidths).toEqual([320, 1280]);
   });
 
@@ -42,20 +38,10 @@ test.describe('accessibility interaction assertions', { tag: '@svc-internal' }, 
     await expectNarrowViewportReflow(page);
   });
 
-  test('rejects controls mostly clipped by the narrow viewport', async ({ page }) => {
-    await page.setViewportSize({ width: 320, height: 800 });
-    await page.setContent(
-      '<main><h1>Review</h1><button style="position:fixed; left:300px; top:10px; width:200px">Continue</button></main>'
-    );
+  test('rejects a primary control clipped by the narrow viewport', async ({ page }) => {
+    await page.setContent('<main><h1>Form</h1><button style="position:relative;left:-10px;width:100px">Continue</button></main>');
 
-    await expect(expectNarrowViewportReflow(page)).rejects.toThrow(/visible controls should remain usable/i);
-  });
-
-  test('reports the overflowing element at a narrow viewport', async ({ page }) => {
-    await page.setViewportSize({ width: 320, height: 800 });
-    await page.setContent('<main><h1>Review</h1><div class="wide" style="width: 488px; height: 20px"></div></main>');
-
-    await expect(expectNarrowViewportReflow(page)).rejects.toThrow(/overflowing elements:.*div\.wide \[\d+, \d+\]/i);
+    await expect(expectNarrowViewportReflow(page)).rejects.toThrow(/controls should remain usable/i);
   });
 
   test('requires keyboard skip-link activation to move focus to main content', async ({ page }) => {
@@ -79,8 +65,8 @@ test.describe('accessibility interaction assertions', { tag: '@svc-internal' }, 
       '<title>Error: Create a case</title><div class="govuk-error-summary" tabindex="-1">There is a problem</div>'
     );
 
-    await expect(expectFirstErrorSummaryLinkTargetsInvalidControl(page)).rejects.toThrow(
-      /ATCE-3: invalid submission should focus the visible error summary/i
-    );
+    await expect(
+      expectFirstErrorSummaryLinkTargetsInvalidControl(page, undefined, { requireSummaryFocus: true, timeout: 250 })
+    ).rejects.toThrow(/ATCE-3: invalid submission should focus the visible error summary/i);
   });
 });

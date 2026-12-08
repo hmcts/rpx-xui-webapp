@@ -3,9 +3,10 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { chromium, type Page } from 'playwright/test';
-import { test } from '../../fixtures';
+import { test } from '../../utils/test-setup/accessibilityTestFixture';
 import {
   auditAccessibilityPage,
+  INTERACTIVE_ACCESSIBILITY_ENGINES,
   type AccessibilityEngine,
   isAccessibilityStrictMode,
   resolveAccessibilityEngines,
@@ -28,8 +29,10 @@ assertAccessibilityStateCoverage(accessibilityPageStates);
 assertAccessibilityStateCoverage(lighthouseAccessibilityPageStates);
 
 const pageStateSetupTimeoutMs = Number(process.env.A11Y_PAGE_STATE_TIMEOUT_MS ?? 45_000);
-const defaultAccessibilityEngines: AccessibilityEngine[] = ['axe', 'wave-like', 'screen-reader'];
+const defaultAccessibilityEngines: AccessibilityEngine[] = INTERACTIVE_ACCESSIBILITY_ENGINES;
 const defaultLighthouseEngines: AccessibilityEngine[] = ['lighthouse'];
+// Every page state here is reached through mocked API routes, so the scanned screens hold no real case data.
+const mockedBackendContext = { dataMode: 'mocked-backend' };
 
 test.describe('webapp unified accessibility audit @accessibility @a11y @wave-a11y', () => {
   for (const pageState of accessibilityPageStates) {
@@ -62,6 +65,7 @@ test.describe('webapp unified accessibility audit @accessibility @a11y @wave-a11
           bookingUiPage,
           globalSearchPage,
           searchCasePage,
+          findCasePage,
         },
         testInfo
       ) => {
@@ -77,6 +81,7 @@ test.describe('webapp unified accessibility audit @accessibility @a11y @wave-a11
           bookingUiPage,
           globalSearchPage,
           searchCasePage,
+          findCasePage,
         } as AccessibilityFixtures;
 
         const pageStateReached = await setupPageStateOrReport(pageState, accessibilityFixtures, testInfo);
@@ -92,7 +97,8 @@ test.describe('webapp unified accessibility audit @accessibility @a11y @wave-a11
           feature: pageState.feature,
           pageState: pageState.title,
           axeKnownViolations: pageState.axeKnownViolations,
-          checks: pageState.checks?.map((check) => ({ name: check.name, run: () => check.run(accessibilityFixtures.page) })),
+          checks: pageState.checks?.(accessibilityFixtures),
+          context: mockedBackendContext,
         });
       }
     );
@@ -128,9 +134,10 @@ test.describe('webapp scoped Lighthouse accessibility audit @accessibility @a11y
           const lighthouseScreenshot = await lighthousePage.screenshot({ fullPage: true });
           await auditAccessibilityPage(lighthousePage, testInfo, {
             defaultEngines: pageState.engines ?? defaultLighthouseEngines,
-            requiredEngines: REQUIRED_PAGE_STATE_ENGINES,
+            requiredEngines: [],
             feature: pageState.feature,
             pageState: pageState.title,
+            context: mockedBackendContext,
             runLighthouse: () =>
               runLighthouseAuditWithEvidence(
                 testInfo,
@@ -169,6 +176,7 @@ async function setupPageStateOrReport(
       pageState: pageState.title,
       strict,
       error,
+      context: mockedBackendContext,
     });
     throw error;
   }

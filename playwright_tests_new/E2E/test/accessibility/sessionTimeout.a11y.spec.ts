@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { test } from '../../fixtures';
+import { test } from '../../utils/test-setup/accessibilityTestFixture';
 import {
   auditAccessibilityPage,
   isAccessibilityStrictMode,
@@ -10,13 +10,13 @@ import { assertAccessibilityStateCoverage } from '../../utils/accessibility/acce
 import { attachAccessibilityReachabilityFailureEvidence } from '../../utils/accessibility/screenReaderLikeAccessibility';
 import { setupSessionTimeoutAccessibility } from '../../utils/test-setup/sessionTimeoutAccessibility';
 
-const idleWarningDialogState = {
-  title: 'Idle warning dialog',
-  feature: 'Session timeout',
-  engines: REQUIRED_PAGE_STATE_ENGINES,
-  setup: setupSessionTimeoutAccessibility,
-};
-assertAccessibilityStateCoverage([idleWarningDialogState]);
+assertAccessibilityStateCoverage([
+  {
+    title: 'Idle warning dialog',
+    feature: 'Session timeout',
+    setup: setupSessionTimeoutAccessibility,
+  },
+]);
 
 test(
   'Session timeout - focus entry, keyboard containment and restoration @accessibility @a11y',
@@ -31,7 +31,8 @@ test(
       resolveAccessibilityEngines(['axe', 'wave-like', 'screen-reader'], REQUIRED_PAGE_STATE_ENGINES).length === 0,
       'No applicable accessibility engines selected.'
     );
-    const { feature, title: pageState } = idleWarningDialogState;
+    const feature = 'Session timeout';
+    const pageState = 'Idle warning dialog';
     const context = {
       scenarioId: 'session-timeout.keyboard.en',
       persona: 'staff',
@@ -45,7 +46,7 @@ test(
     const signOut = dialog.getByRole('button', { name: 'Sign out', exact: true });
 
     try {
-      await idleWarningDialogState.setup(page);
+      await setupSessionTimeoutAccessibility(page);
       await page.goto('/accessibility');
       await expect(page).toHaveURL(/\/accessibility$/);
       await expect(page.getByRole('heading', { level: 1 })).toContainText('Accessibility');
@@ -75,8 +76,8 @@ test(
       feature,
       pageState,
       context,
-      defaultEngines: idleWarningDialogState.engines,
-      requiredEngines: idleWarningDialogState.engines,
+      defaultEngines: ['axe', 'wave-like', 'screen-reader'],
+      requiredEngines: REQUIRED_PAGE_STATE_ENGINES,
       checkSkipLink: false,
       checkNarrowViewport: false,
       checks: [

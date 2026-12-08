@@ -33,7 +33,7 @@ test.describe('WAVE-like accessibility tag contract', { tag: '@svc-internal' }, 
     expect(isGenericLinkPurpose('Read more')).toBe(true);
     expect(isGenericLinkPurpose('Search cases')).toBe(false);
   });
-  test('records generic link labels for review without reporting violations', async () => {
+  test('applies link-purpose detection to collected DOM and respects sentence context', async () => {
     const html = `
       <!doctype html><html lang="en"><head><title>Links</title></head><body>
         <main><h1>Links</h1>
@@ -42,11 +42,9 @@ test.describe('WAVE-like accessibility tag contract', { tag: '@svc-internal' }, 
           <p><a href="/cases">Search cases</a></p>
         </main>
       </body></html>`;
-    const result = await collectFromHtml(html);
-    expect(result.violations.filter(({ rule }) => rule === 'link-purpose')).toEqual([]);
-    expect(result.reviewSignals).toEqual([
-      expect.objectContaining({ rule: 'link-purpose', accessibleName: 'Click here', hasContext: false, visibleLinkIndex: 1 }),
-      expect.objectContaining({ rule: 'link-purpose', accessibleName: 'Click here', hasContext: true, visibleLinkIndex: 2 }),
+    const violations = await collectFromHtml(html);
+    expect(violations.filter(({ rule }) => rule === 'link-purpose')).toEqual([
+      expect.objectContaining({ selector: 'a', rule: 'link-purpose' }),
     ]);
   });
   test('maps guidance to relevant criteria without turning conventions into conformance failures', () => {
@@ -62,6 +60,29 @@ test.describe('WAVE-like accessibility tag contract', { tag: '@svc-internal' }, 
 
   test('keeps WAVE-like accessibility off by default', () => {
     expect(includesWaveLikeA11y({})).toBe(false);
+  });
+
+  test('publishes a selectorless page-level rule to the findings export', async ({ page }, testInfo) => {
+    const evidenceDir = await fs.mkdtemp(path.join(os.tmpdir(), 'wave-page-finding-'));
+    const previousEvidenceDir = process.env.PW_A11Y_EVIDENCE_DIR;
+    try {
+      process.env.PW_A11Y_EVIDENCE_DIR = evidenceDir;
+      await page.setContent('<main><h1>Fixture</h1></main>');
+      await attachWaveLikeAccessibilityEvidence(
+        page,
+        testInfo,
+        [{ rule: 'document-title', message: 'The page title is missing.' }],
+        'page-level-rule',
+        { engine: 'wave-like', feature: 'Fixture', pageState: 'title' }
+      );
+      const manifest = JSON.parse(await fs.readFile(path.join(evidenceDir, 'manifest.json'), 'utf8'));
+      expect(manifest[0].findings).toMatchObject([{ rule: 'document-title', targets: [] }]);
+      await expect(fs.readFile(path.join(evidenceDir, 'findings.csv'), 'utf8')).resolves.toContain('"(page)"');
+    } finally {
+      if (previousEvidenceDir === undefined) delete process.env.PW_A11Y_EVIDENCE_DIR;
+      else process.env.PW_A11Y_EVIDENCE_DIR = previousEvidenceDir;
+      await fs.rm(evidenceDir, { recursive: true, force: true });
+    }
   });
 
   test('allows parameterized WAVE-like accessibility runs by tag or switch', () => {
@@ -294,6 +315,5 @@ async function collectFromHtml(html: string) {
       }
     },
   } as unknown as Page;
-  const violations = await collectWaveLikeAccessibilityViolations(page);
-  return { violations, reviewSignals: violations.reviewSignals };
+  return collectWaveLikeAccessibilityViolations(page);
 }

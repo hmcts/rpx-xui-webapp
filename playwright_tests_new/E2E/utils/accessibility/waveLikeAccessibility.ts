@@ -6,6 +6,10 @@ import { escapeAttribute, escapeHtml, publishAccessibilityEvidence } from './acc
 export const WAVE_LIKE_A11Y_TAG = '@wave-a11y';
 export const waveLikeA11ySpecPattern = '**/*.wave-a11y.spec.ts';
 
+export function isGenericLinkPurpose(name: string): boolean {
+  return /^(here|click here|read more|more|learn more|more information|link)$/i.test(name.trim().replace(/\s+/g, ' '));
+}
+
 const splitTags = (raw: string | undefined): string[] =>
   (raw ?? '')
     .split(',')
@@ -35,6 +39,15 @@ type WaveLikeViolation = {
   };
 };
 
+type WaveLikeReviewSignal = {
+  rule: 'link-purpose';
+  accessibleName: string;
+  hasContext: boolean;
+  visibleLinkIndex: number;
+};
+
+type WaveLikeViolations = WaveLikeViolation[] & { reviewSignals: WaveLikeReviewSignal[] };
+
 type PublishedEvidenceMetadata = {
   engine: 'wave-like';
   feature: string;
@@ -48,8 +61,8 @@ type WaveLikePageSnapshot = {
   order: Array<{ type: string; name: string; selector: string }>;
 };
 
-export async function collectWaveLikeAccessibilityViolations(page: Page): Promise<WaveLikeViolation[]> {
-  const violations = await page.evaluate<WaveLikeViolation[]>(() => {
+export async function collectWaveLikeAccessibilityViolations(page: Page): Promise<WaveLikeViolations> {
+  const collected = await page.evaluate<{ violations: WaveLikeViolation[]; reviewSignals: WaveLikeReviewSignal[] }>(() => {
     const visible = (element: Element): element is HTMLElement => {
       if (!(element instanceof HTMLElement)) {
         return false;
@@ -65,6 +78,16 @@ export async function collectWaveLikeAccessibilityViolations(page: Page): Promis
     };
 
     const text = (element: Element | null): string => element?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+    const isGenericLinkPurpose = (name: string): boolean =>
+      /^(?:here|click here|read more|more|learn more|more information|link)$/i.test(name.trim().replace(/\s+/g, ' '));
+    const linkContext = (element: Element): string => {
+      const parent = element.parentElement;
+      if (!parent) return '';
+      const context = parent.cloneNode(true) as HTMLElement;
+      const linkIndex = Array.from(parent.querySelectorAll('a[href]')).indexOf(element as HTMLAnchorElement);
+      context.querySelectorAll('a[href]')[linkIndex]?.remove();
+      return text(context);
+    };
     const selectorFor = (element: Element): string => {
       const id = element.getAttribute('id');
       if (id) {
@@ -182,6 +205,7 @@ export async function collectWaveLikeAccessibilityViolations(page: Page): Promis
     };
 
     const violations: WaveLikeViolation[] = [];
+    const reviewSignals: WaveLikeReviewSignal[] = [];
 
     if (!document.documentElement.getAttribute('lang')?.trim()) {
       add(violations, 'document-language', 'The html element should declare a lang attribute.');
@@ -197,10 +221,38 @@ export async function collectWaveLikeAccessibilityViolations(page: Page): Promis
       add(violations, 'main-landmark', `Expected exactly one visible main landmark, found ${mainLandmarks.length}.`);
     }
 
+    const navigationLandmarks = Array.from(document.querySelectorAll('nav, [role="navigation"]')).filter(
+      (element) => visible(element) && (!element.hasAttribute('role') || element.getAttribute('role') === 'navigation')
+    );
+    if (navigationLandmarks.length > 1) {
+      const names = navigationLandmarks.map((element) =>
+        (labelledByText(element) || element.getAttribute('aria-label') || '').trim().replace(/\s+/g, ' ').toLowerCase()
+      );
+      navigationLandmarks.forEach((element, index) => {
+        if (!names[index] || names.indexOf(names[index]) !== names.lastIndexOf(names[index])) {
+          add(violations, 'navigation-landmark-name', 'Give repeated navigation landmarks distinct labels (ATCE-7).', element);
+        }
+      });
+    }
+
     const headings = Array.from(document.querySelectorAll('h1, h2, h3, h4, h5, h6')).filter(visible);
     const h1s = headings.filter((heading) => heading.tagName.toLowerCase() === 'h1');
     if (h1s.length !== 1) {
       add(violations, 'h1-count', `Expected exactly one visible h1, found ${h1s.length}.`, h1s[0]);
+    }
+    const normaliseTitle = (value: string) => value.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase();
+    const headingText = normaliseTitle(text(h1s[0] ?? null));
+    const titleWithoutError = normaliseTitle(document.title).replace(/^error:\s*/, '');
+    if (h1s.length === 1 && headingText && titleWithoutError && !/^untitled$/i.test(titleWithoutError)) {
+      const suffix = titleWithoutError.slice(headingText.length);
+      if (!titleWithoutError.startsWith(headingText) || (suffix && /^[\p{L}\p{N}]/u.test(suffix))) {
+        add(
+          violations,
+          'document-title-h1',
+          'Start the browser title with the page heading, after an optional error prefix (ATCE-16).',
+          h1s[0]
+        );
+      }
     }
     headings.reduce((previousLevel, heading) => {
       const level = Number(heading.tagName.slice(1));
@@ -227,6 +279,33 @@ export async function collectWaveLikeAccessibilityViolations(page: Page): Promis
       .forEach((element) =>
         add(violations, 'accessible-name', 'Interactive controls and links should expose an accessible name.', element)
       );
+
+    Array.from(document.querySelectorAll('a[href]'))
+      .filter(visible)
+      .forEach((element, index) => {
+        const name = accessibleName(element);
+        if (!isGenericLinkPurpose(name)) return;
+        reviewSignals.push({
+          rule: 'link-purpose',
+          accessibleName: name,
+          hasContext: Boolean(linkContext(element)),
+          visibleLinkIndex: index + 1,
+        });
+      });
+
+    const contextWarning = /\b(?:new\s+(?:tab|window)|(?:tab|ffenestr)\s+newydd)\b/i;
+    Array.from(document.querySelectorAll('a[href][target="_blank" i]'))
+      .filter(visible)
+      .forEach((link) => {
+        const description = (link.getAttribute('aria-describedby') || '')
+          .split(/\s+/)
+          .map((id) => text(document.getElementById(id)))
+          .join(' ');
+        const name = labelledByText(link) || link.getAttribute('aria-label') || text(link);
+        if (!contextWarning.test([name, description, link.getAttribute('aria-description')].filter(Boolean).join(' '))) {
+          add(violations, 'link-new-context-warning', 'Warn users when a link opens a new tab or window (ATCE-9).', link);
+        }
+      });
 
     Array.from(document.querySelectorAll('img'))
       .filter(visible)
@@ -258,25 +337,28 @@ export async function collectWaveLikeAccessibilityViolations(page: Page): Promis
       }
     });
 
-    return violations;
+    return { violations, reviewSignals };
   });
-  return [...violations, ...(await collectTextSpacingClipping(page))];
+  return Object.assign([...collected.violations, ...(await collectTextSpacingClipping(page))], {
+    reviewSignals: collected.reviewSignals,
+  });
 }
 
 export async function attachWaveLikeAccessibilityEvidence(
   page: Page,
   testInfo: TestInfo | undefined,
-  violations: WaveLikeViolation[],
+  violations: WaveLikeViolation[] & { reviewSignals?: WaveLikeReviewSignal[] },
   attachmentPrefix = 'wave-accessibility-issues',
   metadata?: PublishedEvidenceMetadata
 ): Promise<void> {
-  if (!testInfo || violations.length === 0) {
+  const reviewSignals = violations.reviewSignals ?? [];
+  if (!testInfo || (violations.length === 0 && reviewSignals.length === 0)) {
     return;
   }
 
   const evidencedViolations = withDeveloperAdvice(violations);
   const json = JSON.stringify(
-    { url: page.url(), violationCount: evidencedViolations.length, violations: evidencedViolations },
+    { url: page.url(), violationCount: evidencedViolations.length, violations: evidencedViolations, reviewSignals },
     null,
     2
   );
@@ -299,11 +381,20 @@ export async function attachWaveLikeAccessibilityEvidence(
   }
 
   await testInfo.attach(`${attachmentPrefix}.html`, {
-    body: buildIssueSummaryHtml(page.url(), evidencedViolations, pageSnapshot, screenshot),
+    body: buildIssueSummaryHtml(page.url(), evidencedViolations, pageSnapshot, screenshot, reviewSignals),
     contentType: 'text/html',
   });
 
-  await writePublishedEvidence(testInfo, page.url(), evidencedViolations, pageSnapshot, screenshot, attachmentPrefix, metadata);
+  await writePublishedEvidence(
+    testInfo,
+    page.url(),
+    evidencedViolations,
+    pageSnapshot,
+    screenshot,
+    attachmentPrefix,
+    metadata,
+    reviewSignals
+  );
 }
 
 async function collectWaveLikePageSnapshot(page: Page): Promise<WaveLikePageSnapshot> {
@@ -410,7 +501,8 @@ function buildIssueSummaryHtml(
   url: string,
   violations: WaveLikeViolation[],
   pageSnapshot: WaveLikePageSnapshot,
-  screenshot: Buffer
+  screenshot: Buffer,
+  reviewSignals: WaveLikeReviewSignal[] = []
 ): string {
   const screenshotDataUrl = `data:image/png;base64,${screenshot.toString('base64')}`;
   const odhinIndexFileName = process.env.PLAYWRIGHT_REPORT_INDEX_FILENAME || 'xui-playwright-a11y.html';
@@ -440,6 +532,14 @@ function buildIssueSummaryHtml(
         `<li><span class="structure-token">${escapeHtml(landmark.role)}</span>${escapeHtml(landmark.text || '(unlabelled)')}</li>`
     ),
   ].join('');
+  const reviewSignalsHtml = reviewSignals.length
+    ? `<details><summary>${reviewSignals.length} link-purpose signal(s) needing contextual review (not confirmed violations)</summary><ul>${reviewSignals
+        .map(
+          (signal) =>
+            `<li>Visible link ${signal.visibleLinkIndex}: ${escapeHtml(signal.accessibleName)} (${signal.hasContext ? 'surrounding text present' : 'no surrounding text detected'})</li>`
+        )
+        .join('')}</ul></details>`
+    : '';
   const cards = violations
     .map(
       (violation, index) => `
@@ -535,6 +635,7 @@ function buildIssueSummaryHtml(
             <div class="banner">
               <h1>WAVE-like accessibility evidence</h1>
               <p>${violations.length} automated finding(s). These checks include heuristics and conventions, not a WCAG conformance verdict. Match finding numbers to the highlighted page image.</p>
+              ${reviewSignalsHtml}
             </div>
             <p class="report-nav"><a href="${odhinReportHref}">Back to Odhín report</a></p>
             <details class="visual" id="visual"><summary>Show highlighted page image</summary>
@@ -733,7 +834,8 @@ async function writePublishedEvidence(
   pageSnapshot: WaveLikePageSnapshot,
   screenshot: Buffer,
   attachmentPrefix: string,
-  metadata?: PublishedEvidenceMetadata
+  metadata?: PublishedEvidenceMetadata,
+  reviewSignals: WaveLikeReviewSignal[] = []
 ): Promise<void> {
   await publishAccessibilityEvidence(testInfo, {
     attachmentPrefix,
@@ -742,11 +844,14 @@ async function writePublishedEvidence(
       feature: metadata?.feature,
       pageState: metadata?.pageState,
       violationCount: violations.length,
+      reviewCount: reviewSignals.length,
+      reviewRules: reviewSignals.length ? ['link-purpose'] : [],
+      ...(reviewSignals.length ? { status: 'needs-review' } : {}),
       rules: violations.map((violation) => violation.rule),
       targets: violations.map((violation) => violation.selector ?? url),
     },
-    html: buildIssueSummaryHtml(url, violations, pageSnapshot, screenshot),
-    json: { url, violationCount: violations.length, pageSnapshot, violations },
+    html: buildIssueSummaryHtml(url, violations, pageSnapshot, screenshot, reviewSignals),
+    json: { url, violationCount: violations.length, reviewSignals, pageSnapshot, violations },
     screenshot,
     screenshotSuffix: '-highlighted-screenshot.png',
   });

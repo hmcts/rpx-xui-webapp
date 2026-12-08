@@ -775,7 +775,10 @@ export class CaseDetailsPage extends Base {
   }
 
   async waitForCaseDetailsReady(timeoutMs = 30_000): Promise<void> {
-    await this.waitForCaseDetailsTabsReady(timeoutMs);
+    const deadlineMs = Date.now() + timeoutMs;
+    const remaining = () => remainingNavigationTimeout(deadlineMs, 'waiting for case details readiness');
+    await this.waitForSpinnerToComplete('while waiting for case details readiness', remaining());
+    await this.waitForCaseDetailsTabsReady(remaining(), deadlineMs);
   }
 
   async openCaseDetails(jurisdiction: string, caseType: string, caseId: string, timeoutMs = 30_000): Promise<void> {

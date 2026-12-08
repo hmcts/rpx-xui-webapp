@@ -17,6 +17,7 @@ import {
 import type { IdentityCompatibilityRequirements } from '../common/identityPoolRegistry';
 import { annotatePhase, derivePhase, FrameworkError, inPhase, PHASE_ANNOTATION_TYPE } from './utils/frameworkError.js';
 import { annotateIdentityLeaseWait, attachServiceFailures } from './utils/evidenceMarkers.js';
+import { flushPendingServiceFailures, listenForBrowserServiceFailures } from '../common/analytics/serviceFailure';
 
 const require = createRequire(import.meta.url);
 const { buildFailureContext, redactText, redactUrl, redactValue } = require('../common/reporters/failure-context.cjs') as {
@@ -340,6 +341,9 @@ function deriveFailureSource(failureType: FailureType, error: string, topSuspect
   if (failureType === 'IDENTITY_SCHEDULING_TIMEOUT') {
     return 'Test identity lease scheduler';
   }
+  if (/Direct CCD aggregated-jurisdictions preflight failed/i.test(signal)) {
+    return 'XUI aggregated caseworker route';
+  }
   if (/Direct CCD case create failed/i.test(signal)) {
     return 'CCD Data Store direct case-create route: POST /data/caseworkers/:uid/jurisdictions/:jurisdiction/case-types/:caseType/cases?ignore-warning=false';
   }
@@ -433,7 +437,7 @@ function summarizeExecutionSignals(signals: ExecutionSignals): string {
 
 function extractDirectCcdSetupFailureStatus(signal: string): number | null {
   const match =
-    /(?:Failed to fetch direct CCD event token \(HTTP|Direct CCD case (?:create|validate) failed with HTTP) (\d{3})/i.exec(
+    /(?:Direct CCD aggregated-jurisdictions preflight failed with HTTP|Failed to fetch direct CCD event token \(HTTP|Direct CCD case (?:create|validate) failed with HTTP) (\d{3})/i.exec(
       signal
     );
   if (!match?.[1]) {
@@ -1465,6 +1469,8 @@ export const test = baseTest.extend<TestFixtures, WorkerFixtures>({
     page.on('response', createResponseHandler(apiErrors, maxTracked, benignApiErrorRuleRegistry.isKnownBenignApiError));
     page.on('requestfinished', createRequestFinishedHandler(slowCalls, slowThreshold, maxTracked));
     page.on('requestfailed', createRequestFailedHandler(failedRequests, maxTracked, networkTimeoutRef));
+    const browserServiceFailures = listenForBrowserServiceFailures(page);
+    await flushPendingServiceFailures(testInfo);
 
     annotatePhase(testInfo, 'test');
     try {
@@ -1511,6 +1517,10 @@ export const test = baseTest.extend<TestFixtures, WorkerFixtures>({
         },
       };
     });
+
+    if (shouldAttachFailureDiagnosis(testInfo.status)) {
+      await browserServiceFailures.flush(testInfo);
+    }
 
     if (liveTimerEnabled) {
       const elapsedMs = Date.now() - testStartEpochMs;

@@ -816,7 +816,10 @@ export class CaseDetailsPage extends Base {
     for (let attempt = 1; attempt <= 3; attempt += 1) {
       try {
         beforeAttempt?.();
-        await this.page.goto(targetUrl, { waitUntil: 'domcontentloaded' });
+        const response = await this.page.goto(targetUrl, { waitUntil: 'domcontentloaded' });
+        if (response && response.status() >= 400) {
+          throw new Error(`Case details navigation returned HTTP ${response.status()} for ${targetUrl}`);
+        }
         await this.page.waitForURL(targetPattern, { timeout: timeoutMs }).catch(() => undefined);
         if (!targetPattern.test(this.page.url())) {
           throw new Error(`Case details navigation did not reach ${targetUrl}; current URL is ${this.page.url()}`);

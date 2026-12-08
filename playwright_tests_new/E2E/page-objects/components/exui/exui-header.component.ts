@@ -89,12 +89,16 @@ export class ExuiHeaderComponent {
     const waitForState = (timeoutMs: number) =>
       this.page.waitForFunction(
         ({ expectedAppHeaderLink, expectedLanguageCode, expectedSignOutLink, expectedToggleLabel }) => {
-          const appHeaderLink = document.querySelector('exui-header a.exui-header__service-name');
+          const appHeaderLink = document.querySelector(
+            'exui-header a.exui-header__service-name, exui-header a.hmcts-header__link'
+          );
           const languageToggle = document.querySelector('exui-header button.language');
-          const signOutLink = document.querySelector('exui-header .exui-header__account-link');
+          const accountLinks = document.querySelectorAll(
+            'exui-header .exui-header__account-link, exui-header a.hmcts-header__navigation-link'
+          );
           const appHeaderText = appHeaderLink?.textContent?.trim() ?? '';
           const toggleText = languageToggle?.textContent?.trim() ?? '';
-          const signOutText = signOutLink?.textContent?.trim() ?? '';
+          const hasSignOutLink = Array.from(accountLinks).some((link) => link.textContent?.trim().includes(expectedSignOutLink));
           const rawClientContext = window.sessionStorage.getItem('clientContext');
           if (!rawClientContext) {
             return false;
@@ -107,7 +111,7 @@ export class ExuiHeaderComponent {
               currentLanguage === expectedLanguageCode &&
               toggleText.includes(expectedToggleLabel) &&
               appHeaderText.includes(expectedAppHeaderLink) &&
-              signOutText.includes(expectedSignOutLink)
+              hasSignOutLink
             );
           } catch {
             return false;

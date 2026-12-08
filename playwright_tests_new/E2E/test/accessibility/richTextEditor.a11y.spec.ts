@@ -163,17 +163,25 @@ test.describe(
     });
 
     test('keeps the editor and toolbar keyboard reachable', async ({ page }) => {
+      const editor = page.getByRole('textbox', { name: 'Outcome note' });
       const toolbar = page.getByRole('toolbar', { name: 'Outcome note formatting options' });
       const undo = toolbar.getByRole('button', { name: 'Undo' });
       const redo = toolbar.getByRole('button', { name: 'Redo' });
       const bold = toolbar.getByRole('button', { name: 'Bold' });
 
-      await undo.focus();
+      await editor.focus();
+      await page.keyboard.press('Shift+Tab');
       await expect(undo).toBeFocused();
-      await page.keyboard.press('Tab');
+      await page.keyboard.press('ArrowRight');
       await expect(redo).toBeFocused();
-      await page.keyboard.press('Tab');
+      await page.keyboard.press('ArrowRight');
       await expect(bold).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(editor).toBeFocused();
+      await page.keyboard.press('Shift+Tab');
+      await expect(bold).toBeFocused();
+      await page.keyboard.press('ArrowLeft');
+      await expect(redo).toBeFocused();
     });
   }
 );

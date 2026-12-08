@@ -28,11 +28,8 @@ test.describe(
     });
 
     test('Create, update and verify case history', async ({ page, createCasePage, caseDetailsPage }) => {
-      let caseDetailsUrl = '';
-
       await test.step('Start Update Case event', async () => {
-        caseDetailsUrl = await caseDetailsPage.getCurrentPageUrl();
-        await caseDetailsPage.reopenCaseDetails(caseDetailsUrl);
+        await caseDetailsPage.waitForCaseDetailsReady(UPDATE_CASE_ACTION_TIMEOUT_MS);
         await caseDetailsPage.selectCaseAction('Update case', {
           expectedLocator: createCasePage.person2FirstNameInput,
           expectedTarget: 'Update Case person 2 first-name input',

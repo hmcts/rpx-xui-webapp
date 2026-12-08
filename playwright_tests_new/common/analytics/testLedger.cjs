@@ -5,9 +5,13 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
+const { Buffer } = require('node:buffer');
 
 const LEDGER_VERSION = 1;
 const DEFAULT_MAX_BYTES = 8 * 1024 * 1024;
+const TRUNCATION_MARKER = (dropped) => `${JSON.stringify({ v: LEDGER_VERSION, truncated: true, dropped })}\n`;
+const byteLength = (value) => Buffer.byteLength(value, 'utf8');
+const TRUNCATION_MARKER_RESERVE_BYTES = byteLength(TRUNCATION_MARKER(Number.MAX_SAFE_INTEGER));
 const DEFAULT_REPOSITORY = 'rpx-xui-webapp';
 const PHASES = new Set(['auth', 'setup', 'test', 'teardown', 'runner']);
 const ERROR_CODE = /^(?:\w*Error:\s*){0,2}\[([A-Z][A-Z0-9]*_[A-Z0-9_]*)(?::[^\]]*)?\]/;
@@ -89,12 +93,13 @@ class BoundedNdjsonWriter {
     if (this.failed) return false;
     try {
       const line = `${JSON.stringify(record)}\n`;
-      if (this.bytes + line.length > this.maxBytes) {
+      const lineBytes = byteLength(line);
+      if (this.bytes + lineBytes + TRUNCATION_MARKER_RESERVE_BYTES > this.maxBytes) {
         this.dropped += 1;
         return false;
       }
       fs.appendFileSync(this.file, line);
-      this.bytes += line.length;
+      this.bytes += lineBytes;
       return true;
     } catch {
       this.failed = true;
@@ -105,7 +110,11 @@ class BoundedNdjsonWriter {
   close() {
     if (this.failed || this.dropped === 0) return;
     try {
-      fs.appendFileSync(this.file, `${JSON.stringify({ v: LEDGER_VERSION, truncated: true, dropped: this.dropped })}\n`);
+      const marker = TRUNCATION_MARKER(this.dropped);
+      if (this.bytes + byteLength(marker) <= this.maxBytes) {
+        fs.appendFileSync(this.file, marker);
+        this.bytes += byteLength(marker);
+      }
     } catch {
       // fail-open
     }
@@ -115,6 +124,7 @@ class BoundedNdjsonWriter {
 module.exports = {
   BoundedNdjsonWriter,
   DEFAULT_MAX_BYTES,
+  TRUNCATION_MARKER,
   LEDGER_VERSION,
   buildLedgerLine,
   computeTestKey,

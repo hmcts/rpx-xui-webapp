@@ -28,6 +28,10 @@ test.describe('analytics service-failure helper', () => {
       '/data/internal/cases/:id'
     );
     expect(redactUrlPath('/api/x/123e4567-e89b-12d3-a456-426614174000')).toBe('/api/x/:id');
+    expect(redactUrlPath('/api/cases/Ab12Cd34Ef56')).toBe('/api/cases/:id');
+    expect(redactUrlPath('/api/cases/Ab12%43d34Ef56')).toBe('/api/cases/:id');
+    expect(redactUrlPath('/documents/opaqueDocumentReferenceABCDEF012345')).toBe('/documents/:id');
+    expect(redactUrlPath('/api/v2/user/details')).toBe('/api/v2/user/details');
   });
 
   test('names the logical service from the path', () => {

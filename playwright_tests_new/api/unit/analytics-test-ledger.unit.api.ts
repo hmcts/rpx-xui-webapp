@@ -92,7 +92,7 @@ test.describe('test ledger', () => {
     const writer = new (
       BoundedNdjsonWriter as unknown as new (f: string, m: number) => { write(r: object): boolean; close(): void }
     )(file, 120);
-    for (let index = 0; index < 20; index += 1) writer.write({ v: 1, index, pad: 'xxxxxxxxxx' });
+    for (let index = 0; index < 20; index += 1) writer.write({ v: 1, index, pad: 'éxxxxxxxxx' });
     writer.close();
     const lines = fs
       .readFileSync(file, 'utf8')
@@ -100,7 +100,29 @@ test.describe('test ledger', () => {
       .split('\n')
       .map((line) => JSON.parse(line));
     expect(lines.at(-1)).toMatchObject({ truncated: true });
-    expect(fs.statSync(file).size).toBeLessThan(300);
+    expect(fs.statSync(file).size).toBeLessThanOrEqual(120);
+  });
+
+  test('writer measures UTF-8 bytes and keeps its truncation marker inside the cap', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ledger-utf8-'));
+    const file = path.join(dir, 'l.ndjson');
+    const cap = 128;
+    const writer = new (
+      BoundedNdjsonWriter as unknown as new (f: string, m: number) => { write(r: object): boolean; close(): void }
+    )(file, cap);
+    for (let index = 0; index < 20; index += 1) {
+      writer.write({ v: 1, index, pad: 'éééééééééé' });
+    }
+    writer.close();
+    const content = fs.readFileSync(file, 'utf8');
+    expect(Buffer.byteLength(content, 'utf8')).toBeLessThanOrEqual(cap);
+    expect(
+      content
+        .trimEnd()
+        .split('\n')
+        .map((line) => JSON.parse(line))
+        .at(-1)
+    ).toMatchObject({ truncated: true });
   });
 
   test('reporter writes one line per attempt and never throws on bad input', () => {

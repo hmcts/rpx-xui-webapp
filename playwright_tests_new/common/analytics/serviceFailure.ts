@@ -46,15 +46,24 @@ export function serviceForPath(path: string): string {
   return SERVICE_ROUTES.find(([pattern]) => pattern.test(path))?.[1] ?? 'xui-webapp';
 }
 
-const ID_SEGMENT = /^(?:\d{8,}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{24,})$/i;
+const ID_SEGMENT =
+  /^(?:\d{8,}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{16,}|(?=.*\d)[a-z0-9_-]{6,}|[a-z0-9_-]{24,})$/i;
 
-/** Path only: no host, query or fragment, and long numeric/uuid segments (case references, ids) become `:id`. */
+/** Path only: no host, query or fragment, and numeric, UUID, opaque mixed alphanumeric and long token segments become `:id`. */
 export function redactUrlPath(url: string): string | undefined {
   try {
     const pathname = new URL(url, 'http://placeholder.invalid').pathname;
     const path = pathname
       .split('/')
-      .map((segment) => (ID_SEGMENT.test(segment) ? ':id' : segment))
+      .map((segment) => {
+        let decoded: string;
+        try {
+          decoded = decodeURIComponent(segment);
+        } catch {
+          return ':id';
+        }
+        return ID_SEGMENT.test(decoded) ? ':id' : segment;
+      })
       .join('/');
     return path.startsWith('/') && path.length <= MAX_PATH_LENGTH ? path : undefined;
   } catch {

@@ -294,7 +294,7 @@ export const caseJourneyAccessibilityStates: JourneyAccessibilityState[] = [
       return {
         url: createCaseUrl,
         ready: [
-          fixtures.page.locator('.govuk-error-message, .validation-error').filter({ hasText: /reason for urgent handling/i }),
+          fixtures.page.locator('.govuk-error-message').filter({ hasText: /reason for urgent handling/i }),
           fixtures.page.getByLabel('Reason for urgent handling'),
         ],
       };

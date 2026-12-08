@@ -567,7 +567,7 @@ export const accessibilityPageStates: AccessibilityPageState[] = [
       await editor.focus();
       await editor.press('ControlOrMeta+b');
       await editor.pressSequentially('Accessible formatted content');
-      await expect(editor.locator('strong')).toContainText('Accessible formatted content');
+      await expect(editor.locator('b')).toContainText('Accessible formatted content');
     },
   },
   {

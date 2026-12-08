@@ -314,25 +314,25 @@ describe('AppHeaderComponent', () => {
         { text: 'Search', href: '/search' },
       ].map((item) => ({ ...item, active: item.href === activeHref }));
 
-    it('should keep the section the case was opened from selected on case details', () => {
+    it('should select nothing on case details when another section was previously active', () => {
       component.navItems = caseNavItems('/work/my-work/list');
       (component.router as any).url = '/cases/case-details/DIVORCE/FINREM/1773932663436290#Event%20History';
 
       (component as any).setupActiveNavLink(component.navItems);
 
-      expect(component.navItems.map((item) => item.active)).toEqual([true, false, false]);
+      expect(component.navItems.map((item) => item.active)).toEqual([false, false, false]);
     });
 
-    it('should select Case list on case details when nothing was selected before', () => {
+    it('should select nothing on case details when nothing was selected before', () => {
       component.navItems = undefined;
       (component.router as any).url = '/cases/case-details/1773932663436290';
 
       (component as any).setupActiveNavLink(caseNavItems());
 
-      expect(component.navItems.map((item) => item.active)).toEqual([false, true, false]);
+      expect(component.navItems.map((item) => item.active)).toEqual([false, false, false]);
     });
 
-    it('should keep the originating section when a new header instance shows the case', () => {
+    it('should select nothing when a new header instance shows case details', () => {
       (component.router as any).url = '/work/my-work/list';
       (component as any).setupActiveNavLink(caseNavItems());
       expect(component.navItems.map((item) => item.active)).toEqual([true, false, false]);
@@ -343,7 +343,7 @@ describe('AppHeaderComponent', () => {
       (component.router as any).url = '/cases/case-details/IA/Asylum/1773932663436290';
       (component as any).setupActiveNavLink(caseNavItems());
 
-      expect(component.navItems.map((item) => item.active)).toEqual([true, false, false]);
+      expect(component.navItems.map((item) => item.active)).toEqual([false, false, false]);
     });
 
     it('should keep the originating section through the case loader to a restricted case', () => {

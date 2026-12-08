@@ -29,7 +29,7 @@ export async function publishLoginAccessibilityEvidence(
       targets: [],
       engines,
       // Page-level findings (rule only, no selector or DOM) so the baseline can compare login screens too.
-      ...(axeStage ? { findings: rules.map(({ rule }) => ({ rule, targets: [] })) } : {}),
+      ...(axeStage ? { findings: rules.map(({ rule, count }) => ({ rule, targets: [], occurrences: count })) } : {}),
       summary: 'Real interactive login; sanitized evidence, no DOM, URL, screenshot or credentials retained.',
     },
     json: receipt,

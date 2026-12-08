@@ -265,15 +265,19 @@ export async function collectPurposeAndOperationFindings(page: Page): Promise<Pu
     }
 
     const h1s = Array.from(document.querySelectorAll('h1')).filter(visible);
-    const title = normalise(document.title);
-    const h1 = h1s.length === 1 ? normalise(text(h1s[0])) : '';
-    if (title && h1 && !title.includes(h1)) {
-      add(
-        'title-h1-mismatch',
-        'alert',
-        `Review: the page title "${document.title.trim()}" does not include the main heading "${text(h1s[0])}".`,
-        h1s[0]
-      );
+    const normaliseTitle = (value: string) => value.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase();
+    const headingText = normaliseTitle(text(h1s[0] ?? null));
+    const titleWithoutError = normaliseTitle(document.title).replace(/^error:\s*/, '');
+    if (h1s.length === 1 && headingText && titleWithoutError && !/^untitled$/i.test(titleWithoutError)) {
+      const suffix = titleWithoutError.slice(headingText.length);
+      if (!titleWithoutError.startsWith(headingText) || (suffix && /^[\p{L}\p{N}]/u.test(suffix))) {
+        add(
+          'document-title-h1',
+          'error',
+          'Start the browser title with the page heading, after an optional error prefix (ATCE-16).',
+          h1s[0]
+        );
+      }
     }
 
     // 3.3.8: password and one-time-code fields must accept pasting from a password manager.

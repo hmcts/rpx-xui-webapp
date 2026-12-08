@@ -189,6 +189,13 @@ export async function auditAccessibilityPage(page: Page, testInfo: TestInfo, opt
 
   setAccessibilityEvidenceContext(testInfo, options.context);
   setAccessibilityEvidencePage(testInfo, page);
+  const errorSummaryFocusedBeforeScan = options.checkErrorSummary
+    ? await page
+        .locator('.govuk-error-summary, .error-summary')
+        .first()
+        .evaluate((summary) => summary === document.activeElement || summary.contains(document.activeElement))
+        .catch(() => false)
+    : false;
   // Engine entries published before this moment belong to an earlier attempt or run.
   const auditStartedAt = new Date().toISOString();
   // Read before engines and checks interact with the page, so the tree is the state that was scanned.
@@ -230,7 +237,13 @@ export async function auditAccessibilityPage(page: Page, testInfo: TestInfo, opt
     ? [
         {
           name: 'ATCE-3: keyboard error summary to invalid field',
-          run: () => expectFirstErrorSummaryLinkTargetsInvalidControl(page, undefined, { requireSummaryFocus: true }),
+          run: async () => {
+            expect(
+              errorSummaryFocusedBeforeScan,
+              'ATCE-3: invalid submission should focus the error summary before scanning.'
+            ).toBe(true);
+            await expectFirstErrorSummaryLinkTargetsInvalidControl(page);
+          },
         },
       ]
     : [];

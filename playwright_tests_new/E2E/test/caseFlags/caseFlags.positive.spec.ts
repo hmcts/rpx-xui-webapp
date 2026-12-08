@@ -3,7 +3,7 @@ import { expect, test } from '../../fixtures';
 import { applySessionCookies } from '../../../common/sessionCapture';
 import { filterEmptyRows } from '../../utils';
 import { caseBannerMatches } from '../../utils/banner.utils';
-import { isPageClosingError } from '../../utils/case-flags.utils';
+import { isPageClosingError, rowMatchesExpected } from '../../utils/case-flags.utils';
 import { buildCasePayloadFromTemplate } from '../../utils/test-setup/payloads/registry';
 import { setupCaseForJourney } from '../../utils/test-setup/caseSetup';
 import { formatErrorMessage, isDependencyEnvironmentFailure } from '../../utils/transient-failure.utils';
@@ -210,7 +210,7 @@ test.describe('Party level case flags', { tag: ['@e2e', '@e2e-case-flags', '@nig
       await caseDetailsPage.selectCaseDetailsTab('Flags');
       const expectedFlag = {
         name: `${flagType} ${flagOption}`,
-        comments: `${flagType} ${testValue}`,
+        comments: `${flagOption} ${testValue}`,
         creationDate: (await caseDetailsPage.todaysDateFormatted()).replace('Sept', 'Sep'),
         status: 'ACTIVE',
       };
@@ -231,15 +231,15 @@ test.describe('Party level case flags', { tag: ['@e2e', '@e2e-case-flags', '@nig
                 timeoutMs: 15_000,
               });
               await partyFlagsTable.waitFor({ state: 'visible' });
-              const flagRow = partyFlagsTable
-                .getByRole('row')
-                .filter({ has: caseDetailsPage.page.getByRole('cell', { name: expectedFlag.name, exact: true }) })
-                .filter({ has: caseDetailsPage.page.getByRole('cell', { name: expectedFlag.comments, exact: true }) });
-              if (!(await flagRow.isVisible())) {
-                return false;
-              }
-              const rowText = await flagRow.innerText();
-              return [expectedFlag.creationDate, expectedFlag.status].every((value) => rowText.includes(value));
+              const rows = filterEmptyRows(await tableUtils.parseDataTable(partyFlagsTable));
+              return rows.some((row) =>
+                rowMatchesExpected(row, {
+                  'Party level flags': expectedFlag.name,
+                  Comments: expectedFlag.comments,
+                  'Creation date': expectedFlag.creationDate,
+                  'Flag status': expectedFlag.status,
+                })
+              );
             } catch (error) {
               if (isPageClosingError(error)) {
                 return false;

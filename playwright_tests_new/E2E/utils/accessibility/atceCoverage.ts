@@ -47,7 +47,8 @@ const scannerChecks = [
   [11, 'non-colour-cues', 'Text and other non-colour cues', /./],
   [12, 'axe', 'Page and part language scan', /html-has-lang|html-lang-valid|valid-lang|html-xml-lang-mismatch/],
   [14, 'wave-like', 'Local structural and content scan', /./],
-  [16, 'wave-like', 'Document title and visible H1 scan', /document-title|error-title-prefix|title-h1-mismatch/],
+  [16, 'wave-like', 'Document title and visible H1 scan', /document-title|document-title-h1|title-h1-mismatch/],
+  [16, 'screen-reader', 'Error title prefix scan', /^error-title-prefix$/],
 ] as const;
 
 export function buildAtceCoverage(scanners: ScannerResult[], recordedChecks: CriterionCheck[]) {

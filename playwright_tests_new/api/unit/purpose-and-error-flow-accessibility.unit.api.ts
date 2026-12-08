@@ -39,8 +39,8 @@ const BEFORE_REVIEW = new Date('2026-12-01T00:00:00Z');
 const AFTER_REVIEW = new Date(`${KNOWN_FINDING_REVIEW_BY}T23:59:59.999Z`);
 AFTER_REVIEW.setUTCDate(AFTER_REVIEW.getUTCDate() + 1);
 
-const shell = (body: string, title = 'Fixture page') =>
-  `<!doctype html><html lang="en"><head><title>${title}</title></head><body><main><h1>Fixture page</h1>${body}</main></body></html>`;
+const shell = (body: string, title = 'Fixture page', heading = 'Fixture page') =>
+  `<!doctype html><html lang="en"><head><title>${title}</title></head><body><main><h1>${heading}</h1>${body}</main></body></html>`;
 
 test.describe('purpose and operation rules', { tag: '@svc-internal' }, () => {
   const cases: Array<{ rule: string; level: 'error' | 'alert'; broken: string; fixed: string }> = [
@@ -113,12 +113,18 @@ test.describe('purpose and operation rules', { tag: '@svc-internal' }, () => {
     });
   }
 
-  test('title-h1-mismatch compares the document title with the single h1', async ({ page }) => {
+  test('document-title-h1 checks the visible h1 prefix and optional error prefix', async ({ page }) => {
     await page.setContent(shell('', 'HMCTS Manage cases'));
-    expect((await collectPurposeAndOperationFindings(page)).map((finding) => finding.rule)).toContain('title-h1-mismatch');
+    expect((await collectPurposeAndOperationFindings(page)).map((finding) => finding.rule)).toContain('document-title-h1');
 
     await page.setContent(shell('', 'Fixture page - HMCTS Manage cases'));
-    expect((await collectPurposeAndOperationFindings(page)).map((finding) => finding.rule)).not.toContain('title-h1-mismatch');
+    expect((await collectPurposeAndOperationFindings(page)).map((finding) => finding.rule)).not.toContain('document-title-h1');
+
+    await page.setContent(shell('', 'Error: Fixture page - HMCTS Manage cases'));
+    expect((await collectPurposeAndOperationFindings(page)).map((finding) => finding.rule)).not.toContain('document-title-h1');
+
+    await page.setContent(shell('', 'Manage cases - Fixture'));
+    expect((await collectPurposeAndOperationFindings(page)).map((finding) => finding.rule)).toContain('document-title-h1');
   });
 
   test('alerts are counted for review and only errors fail the WAVE-like engine', () => {
@@ -521,7 +527,11 @@ test.describe('behavioural checks inside the audit', { tag: '@svc-internal' }, (
       const next = new URL(route.request().url()).pathname === '/next';
       return route.fulfill({
         contentType: 'text/html',
-        body: shell(next ? '<p>Saved</p>' : '<p>Audited content</p>', next ? 'Next page' : 'Audited page'),
+        body: shell(
+          next ? '<p>Saved</p>' : '<p>Audited content</p>',
+          next ? 'Next page' : 'Audited page',
+          next ? 'Next page' : 'Audited page'
+        ),
       });
     });
     await page.goto(`${ORIGIN}/form`);

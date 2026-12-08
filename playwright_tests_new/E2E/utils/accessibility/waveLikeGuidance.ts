@@ -57,6 +57,11 @@ export function guidanceForRule(rule: string): {
       'A descriptive title helps users identify the page when switching tabs or navigating history.',
       'Reload the state and confirm the browser title describes its purpose, including validation context when applicable.',
     ],
+    'document-title-h1': [
+      'Page title and heading — compare their identifying text',
+      'A title that does not start with the main heading may identify a different page in browser tabs or history.',
+      'Confirm the browser title starts with the visible main heading, keeping the service name as a suffix and an Error prefix for validation states.',
+    ],
     'document-language': [
       'Missing language declaration detected',
       'Screen readers use the document language to select pronunciation rules.',
@@ -185,6 +190,7 @@ export function guidanceForRule(rule: string): {
     'link-ambiguous': 'Related: 2.4.4 (A) and 2.4.9 (AAA).',
     'drag-without-alternative': 'Related: 2.5.7 (AA, added in WCAG 2.2).',
     'title-h1-mismatch': 'Related: 2.4.2 (A). A mismatch alone does not establish a failure.',
+    'document-title-h1': 'Related: 2.4.2 (A). Confirm the visible heading and browser title identify the same page.',
     'paste-blocked': 'Related: 3.3.8 (AA, added in WCAG 2.2) accessible authentication.',
     'dialog-focus-outside': 'Related: 2.4.3 (A) focus order; ARIA Authoring Practices modal dialog pattern.',
     'status-message-not-announced':

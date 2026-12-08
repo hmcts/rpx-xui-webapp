@@ -17,7 +17,9 @@ export type BaselineSourceEntry = {
     anchor?: string;
     review?: boolean;
     components?: Array<string | null>;
+    occurrences?: number;
   }>;
+  checks?: Array<{ name: string; status: string; message?: string; rules?: string[] }>;
   /** Playwright test id and publish time, used to drop entries left over from an earlier attempt or run. */
   testId?: string;
   publishedAt?: string;
@@ -197,8 +199,26 @@ export function currentEntries<T extends BaselineSourceEntry>(entries: T[]): T[]
 export function collectFingerprints(entries: BaselineSourceEntry[]): FindingFingerprint[] {
   const byKey = new Map<string, FindingFingerprint>();
   for (const entry of currentEntries(entries)) {
-    if (entry.engine === 'summary') continue;
     const scope = scopeOf(entry);
+    if (entry.engine === 'summary') {
+      for (const check of entry.checks ?? []) {
+        if (!['failed', 'known', 'needs-review'].includes(check.status)) continue;
+        const engine = `behaviour:${check.name}`;
+        const rule = check.status === 'failed' ? 'failed-check' : check.status;
+        const key = [engine, rule, scope, '(page)'].join(' | ');
+        byKey.set(key, {
+          key,
+          engine,
+          rule,
+          scope,
+          where: '(page)',
+          review: check.status !== 'failed',
+          count: 1,
+          htmlFileName: entry.htmlFileName,
+        });
+      }
+      continue;
+    }
     for (const finding of entry.findings ?? []) {
       const places = finding.targets.length > 0 ? finding.targets : [''];
       places.forEach((target, index) => {
@@ -206,7 +226,7 @@ export function collectFingerprints(entries: BaselineSourceEntry[]): FindingFing
         const key = [entry.engine, finding.rule, scope, where].join(' | ');
         const existing = byKey.get(key);
         if (existing) {
-          existing.count += 1;
+          existing.count += finding.targets.length === 0 ? (finding.occurrences ?? 1) : 1;
           // An issue anywhere outranks a review item for the same place.
           existing.review &&= Boolean(finding.review);
           existing.component ??= finding.components?.[index] ?? undefined;
@@ -220,7 +240,7 @@ export function collectFingerprints(entries: BaselineSourceEntry[]): FindingFing
             where,
             ...(component ? { component } : {}),
             review: Boolean(finding.review),
-            count: 1,
+            count: finding.targets.length === 0 ? (finding.occurrences ?? 1) : 1,
             htmlFileName: entry.htmlFileName,
             anchor: finding.anchor,
           });
@@ -238,9 +258,13 @@ export function collectFingerprints(entries: BaselineSourceEntry[]): FindingFing
 export function collectScopes(entries: BaselineSourceEntry[]): Record<string, string[]> {
   const scopes: Record<string, Set<string>> = {};
   for (const entry of entries) {
-    if (!entry.engines) continue;
     const engines = (scopes[scopeOf(entry)] ??= new Set());
-    entry.engines.forEach((engine) => engines.add(engine));
+    entry.engines?.forEach((engine) => engines.add(engine));
+    if (entry.engine === 'summary') {
+      for (const check of entry.checks ?? []) {
+        if (check.status !== 'skipped') engines.add(`behaviour:${check.name}`);
+      }
+    }
   }
   return Object.fromEntries(Object.entries(scopes).map(([scope, engines]) => [scope, Array.from(engines).sort()]));
 }

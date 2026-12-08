@@ -79,6 +79,8 @@ export type PublishedAccessibilityEvidenceEntry = {
   manualChecks?: ManualCheck[];
   /** Main landmark's ARIA snapshot, numbers and UUIDs masked (summary entries only). */
   accessibilityTree?: string;
+  /** Recorded interaction checks (summary entries only); skipped checks do not count as covered. */
+  checks?: Array<{ name: string; status: string; message?: string; rules?: string[] }>;
   /** When the audit behind this summary started (summary entries only); older engine entries for the test are stale. */
   auditStartedAt?: string;
   /** Set on every entry when published. */
@@ -123,6 +125,8 @@ export function findSharedPageTitles(
 export type PublishedFinding = {
   rule: string;
   targets: string[];
+  /** Count for a page-level finding that has no DOM target, such as a sanitized login rule count. */
+  occurrences?: number;
   summary?: string;
   anchor?: string;
   /** A review item rather than a failure. */

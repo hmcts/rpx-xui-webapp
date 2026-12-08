@@ -457,9 +457,10 @@ export async function attachScreenReaderLikeAccessibilityEvidence(
     violationCount: evidence.violations.length,
     rules: evidence.violations.map((violation) => violation.rule),
     targets: evidence.violations.map((violation) => violation.selector ?? evidence.url),
-    findings: evidence.violations.flatMap((violation) =>
-      violation.selector ? [{ rule: violation.rule, targets: [violation.selector] }] : []
-    ),
+    findings: evidence.violations.map((violation) => ({
+      rule: violation.rule,
+      targets: violation.selector ? [violation.selector] : [],
+    })),
   });
 }
 
@@ -575,6 +576,7 @@ export async function attachAccessibilityPageSummaryEvidence(
     ],
     targets: [summary.url],
     engines: summary.outcomes.filter((outcome) => outcome.status !== 'error').map((outcome) => outcome.engine),
+    checks: summary.checks,
     auditStartedAt: summary.auditStartedAt,
     ...(handover ? { manualChecks: handover.manualChecks, accessibilityTree: handover.accessibilityTree } : {}),
   });
@@ -1065,6 +1067,7 @@ async function writePublishedEvidence(
     manualChecks?: ManualCheck[];
     accessibilityTree?: string;
     engines?: string[];
+    checks?: AccessibilityCheckOutcome[];
     auditStartedAt?: string;
   }
 ): Promise<void> {
@@ -1084,6 +1087,7 @@ async function writePublishedEvidence(
       targets: evidence.targets,
       ...(evidence.findings ? { findings: evidence.findings } : {}),
       ...(evidence.engines ? { engines: evidence.engines } : {}),
+      ...(evidence.checks ? { checks: evidence.checks } : {}),
       ...(evidence.auditStartedAt ? { auditStartedAt: evidence.auditStartedAt } : {}),
       ...(evidence.manualChecks ? { manualChecks: evidence.manualChecks } : {}),
       ...(evidence.accessibilityTree === undefined ? {} : { accessibilityTree: evidence.accessibilityTree }),

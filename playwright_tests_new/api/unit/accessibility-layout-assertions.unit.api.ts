@@ -38,6 +38,12 @@ test.describe('accessibility interaction assertions', { tag: '@svc-internal' }, 
     await expectNarrowViewportReflow(page);
   });
 
+  test('rejects a primary control clipped by the narrow viewport', async ({ page }) => {
+    await page.setContent('<main><h1>Form</h1><button style="position:relative;left:-10px;width:100px">Continue</button></main>');
+
+    await expect(expectNarrowViewportReflow(page)).rejects.toThrow(/controls should remain usable/i);
+  });
+
   test('requires keyboard skip-link activation to move focus to main content', async ({ page }) => {
     await page.setContent(
       '<a class="govuk-skip-link" href="#main" onclick="event.preventDefault(); location.hash = \'main\'">Neidio i’r prif gynnwys</a><main id="main"><h1>Heading</h1></main><footer><a href="#footer">Footer</a></footer>'

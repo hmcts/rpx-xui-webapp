@@ -87,6 +87,12 @@ test.describe('Document upload V2', { tag: ['@e2e', '@e2e-document-upload'] }, (
               : [],
       },
       async ({ page, createCasePage, caseDetailsPage, identityLease }, testInfo) => {
+        if (scenario.uploadMode === 'keyboard-chooser') {
+          test.skip(
+            process.env.PLAYWRIGHT_INCLUDE_A11Y !== 'true',
+            'Keyboard upload accessibility journey runs in the accessibility opt-in.'
+          );
+        }
         assertDocumentUploadRuntimeAliasConfigured(RuntimeUserAlias.DIVORCE_SOLICITOR);
         const lease = await identityLease.acquire({ pool: 'DIVORCE_SOLICITOR' });
         const testValue = `document-v2-${testInfo.parallelIndex}-${testInfo.retry}-${Date.now()}`;

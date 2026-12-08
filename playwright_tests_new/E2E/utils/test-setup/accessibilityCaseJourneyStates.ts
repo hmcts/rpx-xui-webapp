@@ -45,7 +45,7 @@ const eventCasePath = `/cases/case-details/${EVENT_BEHAVIOUR_JURISDICTION}/${EVE
 const linkingEventUrl = new RegExp(`${linkingCasePath}/trigger/${CASE_LINKING_TRIGGER_ID}(?:/[^?#]*)?(?:[?#].*)?$`);
 const eventUrl = new RegExp(`${eventCasePath}/trigger/${EVENT_BEHAVIOUR_TRIGGER_ID}(?:/[^?#]*)?(?:[?#].*)?$`);
 const createCaseUrl = /\/cases\/case-create\/DIVORCE\/xuiTestJurisdiction\/createCase(?:\/[^?#]*)?(?:[?#].*)?$/;
-const dateErrorSummarySelector = '.govuk-error-summary:visible, .error-summary:visible';
+const dateErrorSummarySelector = '.govuk-error-summary, .error-summary';
 const documentCaseId = '1690807693531270';
 const documentUrl = new RegExp(`/cases/case-details/PRIVATELAW/PRLAPPS/${documentCaseId}(?:[?#].*)?$`);
 

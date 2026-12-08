@@ -459,7 +459,29 @@ async function checkSkipLink(page: Page): Promise<KeyboardFinding[]> {
   const startUrl = new URL(page.url());
   const leftPage = (url: URL) =>
     url.origin !== startUrl.origin || url.pathname !== startUrl.pathname || url.search !== startUrl.search;
-  await skipLink.focus();
+  await page.evaluate(() => {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  });
+  const focusableCount = await page
+    .locator(
+      'a[href]:visible, area[href]:visible, button:visible, input:not([type="hidden"]):visible, select:visible, textarea:visible, summary:visible, [tabindex]:not([tabindex="-1"]):visible, [contenteditable="true"]:visible'
+    )
+    .count();
+  let reachedByTab = false;
+  for (let index = 0; index <= focusableCount; index += 1) {
+    await page.keyboard.press('Tab');
+    reachedByTab = await skipLink.evaluate((element) => document.activeElement === element);
+    if (reachedByTab) break;
+  }
+  if (!reachedByTab) {
+    return [
+      {
+        rule: 'skip-link-not-working',
+        message: 'Sequential Tab navigation could not reach the skip link.',
+        html: await skipLink.evaluate((element) => element.outerHTML.slice(0, 300)),
+      },
+    ];
+  }
   await page.keyboard.press('Enter');
   const afterEnter = await readSkipLinkFocus(page).catch(async (error: unknown) => {
     if (!(error instanceof Error) || !error.message.includes('Execution context was destroyed')) throw error;

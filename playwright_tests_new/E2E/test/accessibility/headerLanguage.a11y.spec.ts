@@ -70,6 +70,14 @@ test.describe('Signed-in header accessibility — solicitor real session, mocked
             checkNarrowViewport: true,
             context,
             checks: [
+              ...(language === 'Cymraeg'
+                ? [
+                    {
+                      name: 'ATCE-7: the skip link uses its Cymraeg label',
+                      run: () => expect(page.locator('a.govuk-skip-link')).toHaveText('Neidio i’r prif gynnwys'),
+                    },
+                  ]
+                : []),
               {
                 name: 'ATCE-12: document language matches selected language',
                 run: async () => {

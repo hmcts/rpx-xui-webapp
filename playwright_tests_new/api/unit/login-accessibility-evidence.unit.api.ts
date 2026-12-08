@@ -66,7 +66,7 @@ test(
       expect(byStage['idam-entry']).toMatchObject({
         engine: 'axe',
         engines: ['axe'],
-        findings: [{ rule: 'label', targets: [] }],
+        findings: [{ rule: 'label', targets: [], occurrences: 2 }],
       });
       expect(byStage['idam-password']).toMatchObject({ engine: 'axe', engines: [] });
       expect(byStage['authenticated-handoff']).toMatchObject({ engine: 'summary', engines: [] });
@@ -74,7 +74,9 @@ test(
 
       expect(collectUncoveredScopes(manifest)).toEqual([]);
       const baseline = buildBaseline(manifest);
-      expect(baseline.findings.map((finding) => [finding.rule, finding.where])).toEqual([['label', '(page)']]);
+      expect(baseline.findings.map((finding) => [finding.rule, finding.where, finding.occurrences])).toEqual([
+        ['label', '(page)', 2],
+      ]);
       expect(Object.entries(baseline.scopes).filter(([, engines]) => engines.includes('axe'))).toHaveLength(1);
     } finally {
       if (previous.dir === undefined) delete process.env.PW_A11Y_EVIDENCE_DIR;

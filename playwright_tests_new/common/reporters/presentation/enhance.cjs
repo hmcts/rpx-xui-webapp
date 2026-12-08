@@ -3,6 +3,27 @@ const path = require('node:path');
 const escape = (value) =>
   String(value).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 
+function removePresentationArtifacts(root) {
+  const table = root.querySelector('#test-list-table');
+  // A browser-saved report contains runtime DOM, but none of its event handlers.
+  const tableWrapper = table?.closest('.dataTables_wrapper');
+  if (tableWrapper) tableWrapper.replaceWith(table);
+  root
+    .querySelectorAll(
+      '.report-density, .report-reset, .report-metrics, .report-filters, .test-detail-navigation, .panel-expand, .panel-resize, .panel-move'
+    )
+    .forEach((node) => node.remove());
+  root
+    .querySelectorAll('#test-list-table .test-detail-link')
+    .reverse()
+    .forEach((node) => node.replaceWith(node.innerHTML));
+  root.querySelectorAll('.report-test-scroll').forEach((node) => node.replaceWith(node.innerHTML));
+  root.querySelectorAll('#odhin-feature-summary .feature-tests').forEach((node) => node.remove());
+  root
+    .querySelectorAll('#odhin-feature-summary .feature-toggle, #odhin-feature-summary .report-drilldown')
+    .forEach((node) => node.replaceWith(node.innerHTML));
+}
+
 function applyPresentation(root, metadata = []) {
   root.querySelectorAll('#webapp-report-theme, #webapp-report-ui').forEach((node) => node.remove());
   const table = root.querySelector('#test-list-table');
@@ -61,4 +82,4 @@ function applyPresentation(root, metadata = []) {
     `<script id="webapp-report-ui">${fs.readFileSync(path.join(__dirname, 'report.js'), 'utf8')}</script>`
   );
 }
-module.exports = { applyPresentation };
+module.exports = { applyPresentation, removePresentationArtifacts };

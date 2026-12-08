@@ -48,7 +48,10 @@ import {
   runAxeAudit,
 } from '../../E2E/utils/accessibility/axeEvidence';
 import { attachInteractionEvidence } from '../../E2E/utils/accessibility/interactionEvidence';
-import { attachAccessibilityPageSummaryEvidence } from '../../E2E/utils/accessibility/screenReaderLikeAccessibility';
+import {
+  attachAccessibilityPageSummaryEvidence,
+  attachScreenReaderLikeAccessibilityEvidence,
+} from '../../E2E/utils/accessibility/screenReaderLikeAccessibility';
 
 const shell = (body: string) =>
   `<!doctype html><html lang="en"><head><title>Fixture</title></head><body><main><h1>Fixture</h1>${body}</main></body></html>`;
@@ -231,6 +234,35 @@ const engineEntry = (
 });
 
 test.describe('findings baseline', { tag: '@svc-internal' }, () => {
+  test('publishes a selectorless screen-reader finding to the findings export', async ({ page }, testInfo) => {
+    const directory = await tempDir();
+    await withEnv({ PW_A11Y_EVIDENCE_DIR: directory, PW_A11Y_BASELINE_FILE: path.join(directory, 'none.json') }, async () => {
+      await page.setContent(shell(''));
+      await attachScreenReaderLikeAccessibilityEvidence(
+        page,
+        testInfo,
+        {
+          url: page.url(),
+          violations: [{ rule: 'document-title', message: 'The page title does not identify this screen.' }],
+          snapshot: {
+            title: 'Fixture',
+            url: page.url(),
+            headings: [],
+            landmarks: [],
+            keyboardOrder: [],
+            liveRegions: [],
+            axTree: [],
+          },
+        },
+        'page-level-screen-reader',
+        { engine: 'screen-reader', feature: 'Fixture', pageState: 'title' }
+      );
+      const manifest = JSON.parse(await fs.readFile(path.join(directory, 'manifest.json'), 'utf8'));
+      expect(manifest[0].findings).toMatchObject([{ rule: 'document-title', targets: [] }]);
+      await expect(fs.readFile(path.join(directory, FINDINGS_CSV_FILE), 'utf8')).resolves.toContain('"(page)"');
+    });
+  });
+
   test('keys a finding by the masked selector and keeps the component for display', () => {
     const fingerprints = collectFingerprints([
       engineEntry('axe', 'Results', [
@@ -249,6 +281,34 @@ test.describe('findings baseline', { tag: '@svc-internal' }, () => {
       ['label', '#mat-input-#', undefined, 2],
       ['skip-link-not-working', '(page)', undefined, 1],
     ]);
+  });
+
+  test('exports failed behaviour checks and does not resolve an omitted check', () => {
+    const failed = {
+      ...summaryEntry('Results', ['axe']),
+      checks: [{ name: 'date error summary link', status: 'failed' }],
+    };
+    const baseline = buildBaseline([failed]);
+    expect(baseline.findings).toEqual([
+      expect.objectContaining({ engine: 'behaviour:date error summary link', rule: 'failed-check', where: '(page)' }),
+    ]);
+    expect(toFindingsCsv(collectFingerprints([failed]))).toContain('failed-check');
+
+    const omitted = {
+      ...summaryEntry('Results', ['axe']),
+      checks: [{ name: 'date error summary link', status: 'skipped' }],
+    };
+    const partial = compareWithBaseline([omitted], baseline, 'b.json');
+    if (!partial.baselineFound) throw new Error('expected a baseline');
+    expect(partial.resolvedFindings).toEqual([]);
+
+    const passed = {
+      ...summaryEntry('Results', ['axe']),
+      checks: [{ name: 'date error summary link', status: 'passed' }],
+    };
+    const complete = compareWithBaseline([passed], baseline, 'b.json');
+    if (!complete.baselineFound) throw new Error('expected a baseline');
+    expect(complete.resolvedFindings.map(({ engine }) => engine)).toEqual(['behaviour:date error summary link']);
   });
 
   test('gives the same key when the component does not resolve or axe moves the node to review', () => {

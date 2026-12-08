@@ -123,6 +123,8 @@ test.describe('Party level case flags', { tag: ['@e2e', '@e2e-case-flags', '@nig
   let caseNumber: string;
   const jurisdiction = 'DIVORCE';
   const caseType = 'xuiCaseFlagsV1';
+  const flagType = 'Language Interpreter';
+  const flagOption = 'Welsh';
 
   test.beforeEach(async ({ page, createCasePage, caseDetailsPage, identityLease }, testInfo) => {
     try {
@@ -174,9 +176,9 @@ test.describe('Party level case flags', { tag: ['@e2e', '@e2e-case-flags', '@nig
     await test.step('Create a new party level flag', async () => {
       await caseDetailsPage.exuiSpinnerComponent.wait();
       await caseDetailsPage.selectCaseAction('Create case flag', {
-        expectedLocator: caseDetailsPage.partyFlagTarget(testValue),
+        expectedPath: /\/trigger\/createCaseFlag\/createCaseFlagCaseFlagFormPage$/,
       });
-      await caseDetailsPage.selectPartyFlagTarget(testValue, 'Welsh');
+      await caseDetailsPage.selectPartyFlagTarget(testValue, flagType, flagOption);
     });
 
     await test.step('Check the case flag creation messages are seen', async () => {
@@ -207,8 +209,8 @@ test.describe('Party level case flags', { tag: ['@e2e', '@e2e-case-flags', '@nig
     await test.step('Verify the party level case flag is shown in the flags tab', async () => {
       await caseDetailsPage.selectCaseDetailsTab('Flags');
       const expectedFlag = {
-        name: 'I want to speak Welsh at a hearing',
-        comments: `Welsh ${testValue}`,
+        name: `${flagType} ${flagOption}`,
+        comments: `${flagType} ${testValue}`,
         creationDate: (await caseDetailsPage.todaysDateFormatted()).replace('Sept', 'Sep'),
         status: 'ACTIVE',
       };
@@ -231,8 +233,8 @@ test.describe('Party level case flags', { tag: ['@e2e', '@e2e-case-flags', '@nig
               await partyFlagsTable.waitFor({ state: 'visible' });
               const flagRow = partyFlagsTable
                 .getByRole('row')
-                .filter({ hasText: expectedFlag.name })
-                .filter({ hasText: expectedFlag.comments });
+                .filter({ has: caseDetailsPage.page.getByRole('cell', { name: expectedFlag.name, exact: true }) })
+                .filter({ has: caseDetailsPage.page.getByRole('cell', { name: expectedFlag.comments, exact: true }) });
               if (!(await flagRow.isVisible())) {
                 return false;
               }

@@ -94,7 +94,7 @@ export class CaseDetailsPage extends Base {
   readonly caseFlagsHeading = this.page.getByRole('heading', { name: 'Case flags', exact: true });
   readonly caseLevelFlagRadio = this.page.getByLabel('Case level');
   readonly callbackValidationErrorSummary = this.page
-    .locator('.govuk-error-summary')
+    .locator('.govuk-error-summary, .error-summary')
     .filter({ hasText: /the callback data failed validation/i })
     .first();
 

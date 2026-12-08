@@ -207,7 +207,7 @@ test.describe('Party level case flags', { tag: ['@e2e', '@e2e-case-flags', '@nig
     await test.step('Verify the party level case flag is shown in the flags tab', async () => {
       await caseDetailsPage.selectCaseDetailsTab('Flags');
       const expectedFlag = {
-        name: 'I want to speak Welsh at a hearing',
+        name: 'Language Interpreter',
         comments: `Welsh ${testValue}`,
         creationDate: (await caseDetailsPage.todaysDateFormatted()).replace('Sept', 'Sep'),
         status: 'ACTIVE',

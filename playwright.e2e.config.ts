@@ -179,6 +179,9 @@ const buildConfig = (env: EnvMap = process.env) => {
       },
     ],
   ];
+  if (isAccessibilityRun && env.PW_A11Y_EVIDENCE_RUN_ID) {
+    reporter.push(['./playwright_tests_new/common/reporters/accessibility-evidence.reporter.ts', undefined]);
+  }
   if (env.CI && !isAccessibilityRun) {
     reporter.push(['json', { outputFile: env.PLAYWRIGHT_JSON_OUTPUT ?? `${odhinOutputFolder}/ci-evidence/playwright.json` }]);
   }

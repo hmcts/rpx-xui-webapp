@@ -24,6 +24,125 @@ const entry = {
   findings: [{ rule: 'label', targets: ['#other-reason'] }],
 };
 
+test('uses matching native outcomes consistently in the report and agent findings', (t) => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'a11y-status-'));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  const evidence = path.join(folder, 'accessibility-evidence');
+  fs.mkdirSync(evidence);
+  const summary = { ...entry, engine: 'summary', htmlFileName: 'summary.html', jsonFileName: 'summary.json' };
+  const scanner = { ...entry, engine: 'screen-reader', status: '', rules: ['label', 'label'], violationCount: 2 };
+  const write = (outcomes, context = entry.context) =>
+    fs.writeFileSync(
+      path.join(evidence, 'summary.json'),
+      JSON.stringify({
+        feature: entry.feature,
+        pageState: entry.pageState,
+        context,
+        strict: false,
+        outcomes,
+      })
+    );
+  const native = { engine: scanner.engine, status: 'issues-found', issueCount: 2, rules: ['label'] };
+  write([native]);
+  fs.writeFileSync(path.join(evidence, 'manifest.json'), JSON.stringify([summary, scanner]));
+  fs.writeFileSync(path.join(folder, 'report.html'), '<html><head></head><body><div class="tab"></div></body></html>');
+  enhanceGeneratedReport(folder, []);
+  let pack = JSON.parse(fs.readFileSync(path.join(folder, 'accessibility-findings.json')));
+  assert.equal(pack.findings.find((f) => f.engines.includes(scanner.engine)).classification, 'reported-violation');
+  const read = () =>
+    require('./odhin-report-enhancer.cjs')
+      .__test__.readAccessibilityEvidenceEntries(folder)
+      .find((e) => e.engine === scanner.engine).status;
+  assert.equal(read(), 'issues-found');
+  for (const status of ['passed', 'error', 'blocked', 'needs-review']) {
+    const record = {
+      ...scanner,
+      rules: [],
+      violationCount: 0,
+      ...(status === 'needs-review' ? { reviewCount: 1, reviewRules: ['contrast'] } : {}),
+    };
+    fs.writeFileSync(path.join(evidence, 'manifest.json'), JSON.stringify([summary, record]));
+    write([
+      {
+        engine: scanner.engine,
+        status,
+        issueCount: 0,
+        rules: [],
+        ...(status === 'needs-review' ? { reviewCount: 1, reviewRules: ['contrast'] } : {}),
+      },
+    ]);
+    assert.equal(read(), status);
+    enhanceGeneratedReport(folder, []);
+    const html = fs.readFileSync(path.join(folder, 'report.html'), 'utf8');
+    if (status === 'passed') assert.match(html, /<strong>0<\/strong>Blocked, error or unavailable records/);
+  }
+  fs.writeFileSync(path.join(evidence, 'manifest.json'), JSON.stringify([summary, scanner]));
+  for (const outcome of [
+    { ...native, issueCount: 1 },
+    { ...native, rules: ['other'] },
+    { ...native, status: 'passed' },
+  ]) {
+    write([outcome]);
+    assert.equal(read(), '', 'conflicting outcomes must not establish a status');
+  }
+  write([native], { ...entry.context, persona: 'different' });
+  assert.equal(read(), '', 'another persona cannot supply the outcome');
+  write([native, native]);
+  assert.equal(read(), '', 'ambiguous duplicate outcomes stay unresolved');
+  write([native]);
+  fs.writeFileSync(path.join(evidence, 'manifest.json'), JSON.stringify([summary, { ...scanner, status: 'error' }]));
+  assert.equal(read(), 'error', 'explicit manifest errors are never overwritten');
+  fs.writeFileSync(path.join(evidence, 'manifest.json'), JSON.stringify([scanner]));
+  assert.equal(read(), '', 'zero or positive counts alone cannot establish an outcome');
+});
+
+test('records the sanitised login handoff separately from scanner coverage', (t) => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'a11y-handoff-'));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  const evidence = path.join(folder, 'accessibility-evidence');
+  fs.mkdirSync(evidence);
+  const context = {
+    scenarioId: 'login-authenticated-handoff',
+    authentication: 'real-interactive',
+    dataMode: 'live',
+    persona: 'COURT_ADMIN',
+  };
+  const handoff = {
+    ...entry,
+    engine: 'summary',
+    feature: 'Authentication',
+    pageState: 'authenticated-handoff',
+    status: 'passed',
+    violationCount: 0,
+    rules: [],
+    context,
+    jsonFileName: 'handoff.json',
+  };
+  const receipt = { stage: 'authenticated-handoff', status: 'passed', rules: [], context };
+  fs.writeFileSync(path.join(evidence, 'handoff.json'), JSON.stringify(receipt));
+  fs.writeFileSync(path.join(evidence, 'summary.json'), JSON.stringify({ strict: false, outcomes: [], checks: [] }));
+  const scan = { ...entry, engine: 'summary', jsonFileName: 'summary.json' };
+  let pack = writeAccessibilityRemediationPack(folder, [scan, handoff]);
+  assert.equal(pack.investigation.missingPageSummaries, 0);
+  assert.equal(pack.investigation.pages.length, 1);
+  assert.equal(pack.investigation.authenticationHandoffs[0].status, 'passed');
+  assert.equal(pack.source.strictMode, false);
+  assert.equal(pack.investigation.completeness, 'not-established');
+  assert.match(fs.readFileSync(path.join(folder, 'ACCESSIBILITY_FIX_INSTRUCTIONS.md'), 'utf8'), /authenticationHandoffs/);
+  assert.equal(writeAccessibilityRemediationPack(folder, [handoff]).source.strictMode, null);
+  for (const invalid of [
+    { ...receipt, stage: 'other' },
+    { ...receipt, status: 'error' },
+    { ...receipt, rules: [{ rule: 'label', count: 1 }] },
+    { ...receipt, context: { ...context, persona: 'other' } },
+  ]) {
+    fs.writeFileSync(path.join(evidence, 'handoff.json'), JSON.stringify(invalid));
+    pack = writeAccessibilityRemediationPack(folder, [scan, handoff]);
+    assert.equal(pack.investigation.missingPageSummaries, 1, 'invalid handoffs remain evidence gaps');
+    assert.equal(pack.source.strictMode, null);
+  }
+});
+
 test('groups duplicate detectors and preserves states and context variants', (t) => {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'a11y-pack-'));
   t.after(() => fs.rmSync(folder, { recursive: true, force: true }));

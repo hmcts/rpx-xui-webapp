@@ -4,7 +4,11 @@
 const fs = require('fs');
 const path = require('path');
 const { parse } = require('node-html-parser');
-const { safeEvidenceFile, writeAccessibilityRemediationPack } = require('./accessibility-remediation.cjs');
+const {
+  safeEvidenceFile,
+  resolveAccessibilityStatuses,
+  writeAccessibilityRemediationPack,
+} = require('./accessibility-remediation.cjs');
 const { applyPresentation, removePresentationArtifacts } = require('./presentation/enhance.cjs');
 const { injectAccessibilityWorkspace, applyAccessibilitySourceLocations } = require('./presentation/accessibility.cjs');
 const { redactText } = require('./failure-context.cjs');
@@ -1644,7 +1648,7 @@ function readAccessibilityEvidenceEntries(outputFolder, warnings = []) {
       }
     });
 
-  return Array.from(entriesByKey.values());
+  return resolveAccessibilityStatuses(evidenceDir, Array.from(entriesByKey.values()));
 }
 
 function enhanceGeneratedReport(outputFolder, featureStats, testMetadata = []) {

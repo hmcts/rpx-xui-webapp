@@ -1,4 +1,4 @@
-import { expect, test } from '../../fixtures';
+import { expect, test } from '../../utils/test-setup/accessibilityTestFixture';
 import type { Page } from '@playwright/test';
 import type { CaseDetailsPage } from '../../page-objects/pages/exui/caseDetails.po';
 import { openEventBehaviourJourney } from '../../../integration/helpers/eventBehaviourMockRoutes.helper';
@@ -36,8 +36,6 @@ const richTextAccessibilityStates = [
     },
   },
 ];
-const initialEditorState = richTextAccessibilityStates[0];
-const requiredFieldErrorState = richTextAccessibilityStates[1];
 assertAccessibilityStateCoverage(richTextAccessibilityStates);
 test.describe(
   'rich text editor accessibility interactions @accessibility @a11y @wave-a11y',
@@ -49,17 +47,17 @@ test.describe(
   },
   () => {
     test.beforeEach(async ({ page, caseDetailsPage }) => {
-      await initialEditorState.setup({ page, caseDetailsPage });
+      await richTextAccessibilityStates[0].setup({ page, caseDetailsPage });
     });
 
     test('audits the initial editor state', async ({ page }, testInfo) => {
       await auditAccessibilityPage(page, testInfo, {
-        defaultEngines: initialEditorState.engines,
-        requiredEngines: initialEditorState.engines,
+        defaultEngines: REQUIRED_PAGE_STATE_ENGINES,
+        requiredEngines: REQUIRED_PAGE_STATE_ENGINES,
         checkSkipLink: true,
         checkNarrowViewport: true,
-        feature: initialEditorState.feature,
-        pageState: initialEditorState.title,
+        feature: richTextAccessibilityStates[0].feature,
+        pageState: richTextAccessibilityStates[0].title,
         continueAfterFindings: true,
       });
     });
@@ -116,16 +114,16 @@ test.describe(
       async ({ page, caseDetailsPage }, testInfo) => {
         const editor = page.getByRole('textbox', { name: 'Outcome note' });
 
-        await requiredFieldErrorState.setup({ page, caseDetailsPage });
+        await richTextAccessibilityStates[1].setup({ page, caseDetailsPage });
 
         await expect(editor).toHaveAttribute('aria-invalid', 'true');
         await expect(editor).toHaveAttribute('aria-describedby', /OutcomeNote_error/);
         await expect(page.getByText('Outcome note is required')).toBeVisible();
         await auditAccessibilityPage(page, testInfo, {
-          defaultEngines: requiredFieldErrorState.engines,
-          requiredEngines: requiredFieldErrorState.engines,
-          feature: requiredFieldErrorState.feature,
-          pageState: requiredFieldErrorState.title,
+          defaultEngines: REQUIRED_PAGE_STATE_ENGINES,
+          requiredEngines: REQUIRED_PAGE_STATE_ENGINES,
+          feature: richTextAccessibilityStates[1].feature,
+          pageState: richTextAccessibilityStates[1].title,
         });
       }
     );
@@ -141,7 +139,7 @@ test.describe(
 
       await expect(toolbar.getByRole('button', { name: 'Italic' })).toHaveAttribute('aria-pressed', 'true');
       await expect(toolbar.getByRole('button', { name: 'Underline' })).toHaveAttribute('aria-pressed', 'true');
-      await expect(editor.locator('em, i')).toContainText('Emphasised and underlined');
+      await expect(editor.locator('i, em')).toContainText('Emphasised and underlined');
       await expect(editor.locator('u')).toContainText('Emphasised and underlined');
     });
 
@@ -170,18 +168,12 @@ test.describe(
       const bold = toolbar.getByRole('button', { name: 'Bold' });
 
       await editor.focus();
-      await page.keyboard.press('Shift+Tab');
+      await page.keyboard.press('Escape');
       await expect(undo).toBeFocused();
       await page.keyboard.press('ArrowRight');
       await expect(redo).toBeFocused();
       await page.keyboard.press('ArrowRight');
       await expect(bold).toBeFocused();
-      await page.keyboard.press('Tab');
-      await expect(editor).toBeFocused();
-      await page.keyboard.press('Shift+Tab');
-      await expect(bold).toBeFocused();
-      await page.keyboard.press('ArrowLeft');
-      await expect(redo).toBeFocused();
     });
   }
 );

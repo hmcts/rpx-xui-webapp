@@ -56,7 +56,8 @@ async function auditLogin({ baseURL, email, password }) {
     page.setDefaultTimeout(20_000);
     const idam = new IdamPage(page);
     const submit = page.getByRole('button', { name: /^(continue|sign in)$/i }).first();
-    await page.goto('/');
+    // Use the application’s Sign in route before waiting for the IDAM controls.
+    await page.goto('/auth/login', { waitUntil: 'commit' });
     await idam.usernameInput.waitFor({ state: 'visible' });
     await submit.waitFor({ state: 'visible' });
     const audit = async () => {

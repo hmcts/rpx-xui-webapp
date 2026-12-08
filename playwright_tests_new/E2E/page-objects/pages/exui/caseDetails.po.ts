@@ -529,6 +529,7 @@ export class CaseDetailsPage extends Base {
     await this.page.goto(caseDetailsUrl);
     await this.caseActionsDropdown.waitFor({ state: 'visible', timeout: 60000 });
     await this.caseActionGoButton.waitFor({ state: 'visible', timeout: 60000 });
+    await this.waitForCaseDetailsReady(60000);
   }
 
   async getCaseViewerRowByName(rowName: string): Promise<Locator> {

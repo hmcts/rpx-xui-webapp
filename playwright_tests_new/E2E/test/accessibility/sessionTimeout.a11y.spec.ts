@@ -3,10 +3,20 @@ import { test } from '../../fixtures';
 import {
   auditAccessibilityPage,
   isAccessibilityStrictMode,
+  REQUIRED_PAGE_STATE_ENGINES,
   resolveAccessibilityEngines,
 } from '../../utils/accessibility/accessibilityAudit';
+import { assertAccessibilityStateCoverage } from '../../utils/accessibility/accessibilityStateCoverage';
 import { attachAccessibilityReachabilityFailureEvidence } from '../../utils/accessibility/screenReaderLikeAccessibility';
 import { setupSessionTimeoutAccessibility } from '../../utils/test-setup/sessionTimeoutAccessibility';
+
+const idleWarningDialogState = {
+  title: 'Idle warning dialog',
+  feature: 'Session timeout',
+  engines: REQUIRED_PAGE_STATE_ENGINES,
+  setup: setupSessionTimeoutAccessibility,
+};
+assertAccessibilityStateCoverage([idleWarningDialogState]);
 
 test(
   'Session timeout - focus entry, keyboard containment and restoration @accessibility @a11y',
@@ -18,11 +28,10 @@ test(
   },
   async ({ page }, testInfo) => {
     test.skip(
-      resolveAccessibilityEngines(['axe', 'wave-like', 'screen-reader']).length === 0,
+      resolveAccessibilityEngines(['axe', 'wave-like', 'screen-reader'], REQUIRED_PAGE_STATE_ENGINES).length === 0,
       'No applicable accessibility engines selected.'
     );
-    const feature = 'Session timeout';
-    const pageState = 'Idle warning dialog';
+    const { feature, title: pageState } = idleWarningDialogState;
     const context = {
       scenarioId: 'session-timeout.keyboard.en',
       persona: 'staff',
@@ -36,7 +45,7 @@ test(
     const signOut = dialog.getByRole('button', { name: 'Sign out', exact: true });
 
     try {
-      await setupSessionTimeoutAccessibility(page);
+      await idleWarningDialogState.setup(page);
       await page.goto('/accessibility');
       await expect(page).toHaveURL(/\/accessibility$/);
       await expect(page.getByRole('heading', { level: 1 })).toContainText('Accessibility');
@@ -66,7 +75,10 @@ test(
       feature,
       pageState,
       context,
-      defaultEngines: ['axe', 'wave-like', 'screen-reader'],
+      defaultEngines: idleWarningDialogState.engines,
+      requiredEngines: idleWarningDialogState.engines,
+      checkSkipLink: false,
+      checkNarrowViewport: false,
       checks: [
         {
           name: 'Timeout automatically moves focus into the dialog',

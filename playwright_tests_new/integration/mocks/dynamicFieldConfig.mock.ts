@@ -156,3 +156,23 @@ export function dynamicFieldConfigCaseData() {
     supplementary_data: null,
   };
 }
+
+export function dateOfBirthAccessibilityCaseData() {
+  const definition = dynamicFieldConfigCaseData();
+  definition.case_fields.push(
+    field({
+      id: 'dateOfBirth',
+      label: 'Date of birth',
+      hintText: 'For example, 15 6 1990',
+      fieldType: textFieldType({ id: 'Date', type: 'Date' }),
+      displayContext: 'MANDATORY',
+    })
+  );
+  definition.wizard_pages[0].wizard_page_fields.push({
+    case_field_id: 'dateOfBirth',
+    order: definition.case_fields.length,
+    page_column_no: null,
+    complex_field_overrides: [],
+  });
+  return definition;
+}

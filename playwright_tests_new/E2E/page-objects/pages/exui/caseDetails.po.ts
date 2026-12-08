@@ -662,7 +662,7 @@ export class CaseDetailsPage extends Base {
     await this.submitCaseFlagButton.click();
   }
 
-  async selectPartyFlagTarget(target: string, flagType: string, flagOption: string) {
+  async selectPartyFlagTarget(target: string, flagType: string, flagOption: string, comment = `${flagOption} ${target}`) {
     if (await this.hasCallbackValidationErrorAlert()) {
       throw new Error('Callback data failed validation before selecting party flag target.');
     }
@@ -680,7 +680,7 @@ export class CaseDetailsPage extends Base {
     await languageOption.click();
     await this.submitCaseFlagButton.click();
     await this.waitForSpinnerToComplete('after selecting party flag option');
-    await this.addFlagComment(`${flagType} ${target}`);
+    await this.addFlagComment(comment);
     await this.submitCaseFlagButton.click();
     await this.waitForSpinnerToComplete('after submitting party flag');
   }

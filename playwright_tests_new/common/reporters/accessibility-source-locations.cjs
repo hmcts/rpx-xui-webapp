@@ -230,12 +230,48 @@ function analyseAccessibilitySources(entries, artifacts) {
           );
       }
       if (rule === 'behavior:320px reflow preserves usable main content') {
+        const check = Array.isArray(native?.checks)
+          ? native.checks.find((item) => item?.name === rule.slice('behavior:'.length) && item.status === 'failed')
+          : undefined;
+        const message = typeof check?.message === 'string' ? check.message : '';
+        const stylesheet = 'src/app/containers/app/app.component.scss';
+        const matchingHeader =
+          native?.feature === entry.feature &&
+          native?.pageState === entry.pageState &&
+          /viewport=320px, document=1020px, main=/.test(message) &&
+          /(?:overflowing elements: |, )header \[0, 1020\]/.test(message);
+        const globalStyles =
+          matchingHeader &&
+          locate(titleFile, "styleUrls: ['./app.component.scss'],", 'product-owner', '').length === 1 &&
+          locate(titleFile, 'encapsulation: ViewEncapsulation.None,', 'product-owner', '').length === 1;
+        if (globalStyles) {
+          locations.push(
+            ...locate(
+              stylesheet,
+              'min-width: 1020px;',
+              'product-owner',
+              'The recorded 320px check measures a 1020px header. This global header/footer minimum matches that width. Investigate responsive constraints here and the main-container minima below; verify computed styles before treating every reflow occurrence as one fix.'
+            )
+          );
+          if (/main=900\/960px/.test(message)) {
+            for (const selector of ['body .govuk-width-container {', '#content {']) {
+              locations.push(
+                ...locate(
+                  stylesheet,
+                  selector,
+                  'product-owner',
+                  'This global main-container rule also imposes a 900px minimum, matching the recorded main width. Changing the header alone leaves these constraints; check responsive breakpoints and retest the affected states.'
+                )
+              );
+            }
+          }
+        }
         locations.push(
           ...locate(
             accessibilityRoot + 'accessibilityAssertions.ts',
             'export async function expectNarrowViewportReflow(',
             'check-implementation',
-            'This is the exact reflow check. The historical record does not identify an overflowing element or retain the 320px failure screenshot, so a product fix location cannot be verified. Reproduce this state and preserve failing-width diagnostics before changing layout.'
+            'This is the exact reflow check, not a product fix. Use the page-summary JSON viewport and overflowing-element diagnostics to verify the cause. If diagnostics are unavailable, reproduce this state and preserve the failing-width evidence before changing layout.'
           )
         );
       } else if (entry.engine === 'wave-like' || entry.engine === 'screen-reader') {

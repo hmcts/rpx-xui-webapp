@@ -308,6 +308,47 @@ test('source ownership rejects fallback titles and duplicate-main counterexample
   assert.equal(owners(analyse(skip, linked)).length, 1);
 });
 
+test('fresh reflow diagnostics identify matching global minimum widths without inventing missing evidence', () => {
+  const { analyseAccessibilitySources } = require('./accessibility-source-locations.cjs');
+  const rule = 'behavior:320px reflow preserves usable main content';
+  const record = { ...entry, engine: 'summary', rules: [rule], jsonFileName: 'reflow.json' };
+  const native = {
+    feature: entry.feature,
+    pageState: entry.pageState,
+    checks: [
+      {
+        name: rule.slice('behavior:'.length),
+        status: 'failed',
+        message:
+          'The page should reflow at a 320px viewport without horizontal page overflow. viewport=320px, document=1020px, main=900/960px; overflowing elements: header [0, 1020], div.hmcts-header [0, 1020]',
+      },
+    ],
+  };
+  const analyse = () =>
+    analyseAccessibilitySources([record], new Map([['reflow.json', { bytes: Buffer.from(JSON.stringify(native)) }]]));
+  const locations = analyse().records.flatMap((item) => item.locations);
+  const owners = locations.filter((location) => location.kind === 'product-owner');
+  assert.equal(owners.length, 3);
+  assert.ok(owners.every((location) => location.file === 'src/app/containers/app/app.component.scss'));
+  assert.ok(owners.some((location) => location.excerpt === 'min-width: 1020px;'));
+  assert.doesNotMatch(JSON.stringify(locations), /historical record does not identify/);
+  native.pageState = 'contradictory page';
+  assert.equal(
+    analyse()
+      .records.flatMap((item) => item.locations)
+      .filter((location) => location.kind === 'product-owner').length,
+    0
+  );
+  native.pageState = entry.pageState;
+  native.checks[0].message = 'A different element overflows at viewport=320px, document=1400px.';
+  assert.equal(
+    analyse()
+      .records.flatMap((item) => item.locations)
+      .filter((location) => location.kind === 'product-owner').length,
+    0
+  );
+});
+
 test('source cards do not borrow ownership from a different outcome', () => {
   const { parse } = require('node-html-parser');
   const { applyAccessibilitySourceLocations } = require('./presentation/accessibility.cjs');

@@ -8,6 +8,7 @@ import { IdamPage, createLogger } from '@hmcts/playwright-common';
 import type { Cookie } from 'playwright-core';
 import config from '../E2E/utils/config.utils.js';
 import { inPhase } from '../E2E/utils/frameworkError.js';
+import { recordServiceFailure } from './analytics/serviceFailure';
 import { SessionCapturePage } from '../E2E/page-objects/pages/exui/sessionCapture.po.js';
 import { SessionCaptureError, StorageStateCorruptedError } from '../api/utils/errors';
 import {
@@ -910,6 +911,18 @@ async function probeAuthenticatedShell(
   }
 }
 
+/** Names the service behind an API session bootstrap HTTP failure (contract section 3). Fail-open. */
+function recordApiBootstrapServiceFailure(result: { stage: string; statusCode?: number }, targetUrl: string): void {
+  if (!result.statusCode || result.statusCode < 400) return;
+  const idam = result.stage.startsWith('idam');
+  recordServiceFailure({
+    url: idam ? '/login' : `${targetUrl.replace(/\/+$/, '')}/auth/login`,
+    method: idam ? 'POST' : 'GET',
+    status: result.statusCode,
+    service: idam ? 'idam' : 'xui-webapp',
+  });
+}
+
 /**
  * Ensure the page is authenticated for the given user and on the target URL.
  * If the session is invalid, refresh the stored session and retry once.
@@ -1787,6 +1800,10 @@ async function sessionCaptureWith(identifiers: SessionIdentityInput[], deps: Ses
           persistApiSessionState(sessionPath, apiBootstrap.storageState, identity.userIdentifier, fsApi, release.assertOwned);
           clearSessionCaptureFailure(fsApi, failurePath);
           return;
+        }
+
+        if (apiBootstrap.status === 'unavailable') {
+          recordApiBootstrapServiceFailure(apiBootstrap, targetUrl);
         }
 
         logger.warn('API session bootstrap unavailable; using browser login fallback', {

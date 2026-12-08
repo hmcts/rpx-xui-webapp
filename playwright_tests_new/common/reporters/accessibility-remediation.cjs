@@ -39,6 +39,58 @@ function familyFor(rule) {
   return ['label', 'accessible-name', 'sr-accessible-name'].includes(rule) ? 'accessible-name' : rule;
 }
 
+// Legacy manifests omitted engine status; counts alone cannot establish a pass.
+function resolveAccessibilityStatuses(evidenceDir, entries) {
+  const identity = (entry) =>
+    JSON.stringify([
+      entry.testTitle,
+      entry.feature,
+      entry.pageState,
+      ...['scenarioId', ...contextKeys].map((key) => entry.context?.[key] ?? null),
+    ]);
+  const rules = (value) =>
+    Array.isArray(value) && value.every((rule) => typeof rule === 'string') ? JSON.stringify([...new Set(value)].sort()) : null;
+  const summaries = new Map();
+  for (const entry of entries.filter((entry) => entry.engine === 'summary')) {
+    let summary;
+    try {
+      const file = safeEvidenceFile(evidenceDir, entry.jsonFileName);
+      if (!file || fs.statSync(file).size > 1024 * 1024) continue;
+      summary = JSON.parse(fs.readFileSync(file, { encoding: 'utf8', flag: fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW }));
+      if (
+        summary.feature !== entry.feature ||
+        summary.pageState !== entry.pageState ||
+        ['scenarioId', ...contextKeys].some((key) => (summary.context?.[key] ?? null) !== (entry.context?.[key] ?? null)) ||
+        !Array.isArray(summary.outcomes)
+      )
+        continue;
+    } catch {
+      continue;
+    }
+    const key = identity(entry);
+    summaries.set(key, [...(summaries.get(key) || []), ...summary.outcomes]);
+  }
+  return entries.map((entry) => {
+    if (entry.status || entry.engine === 'summary') return entry;
+    const matches = summaries.get(identity(entry))?.filter((outcome) => outcome?.engine === entry.engine) || [];
+    if (matches.length !== 1) return entry;
+    const outcome = matches[0];
+    if (
+      !['passed', 'issues-found', 'known-findings', 'needs-review', 'error', 'blocked', 'unreachable'].includes(outcome.status) ||
+      !Number.isSafeInteger(outcome.issueCount) ||
+      outcome.issueCount < 0 ||
+      outcome.issueCount !== entry.violationCount ||
+      rules(outcome.rules) === null ||
+      rules(outcome.rules) !== rules(entry.rules) ||
+      (outcome.reviewCount ?? 0) !== (entry.reviewCount ?? 0) ||
+      rules(outcome.reviewRules ?? []) !== rules(entry.reviewRules ?? []) ||
+      (outcome.status === 'passed' && (outcome.issueCount || outcome.reviewCount || outcome.reviewRules?.length))
+    )
+      return entry;
+    return { ...entry, status: outcome.status };
+  });
+}
+
 // Project only the structured facts needed for triage; raw report artifacts stay protected.
 function investigationData(evidenceDir, entries, warnings) {
   const files = new Map();
@@ -71,6 +123,7 @@ function investigationData(evidenceDir, entries, warnings) {
     }
   }
   const pages = [];
+  const authenticationHandoffs = [];
   let missingPageSummaries = 0;
   const strictValues = [];
   const statuses = ['passed', 'failed', 'known-findings', 'issues-found', 'needs-review', 'error', 'blocked', 'unreachable'];
@@ -81,6 +134,29 @@ function investigationData(evidenceDir, entries, warnings) {
       const bytes = files.get(entry.jsonFileName)?.bytes;
       if (!bytes || bytes.length > 1024 * 1024) throw new Error('Missing or oversized page summary');
       summary = JSON.parse(bytes.toString('utf8'));
+      if (
+        entry.feature === 'Authentication' &&
+        entry.pageState === 'authenticated-handoff' &&
+        entry.context?.scenarioId === 'login-authenticated-handoff' &&
+        summary?.stage === entry.pageState &&
+        summary.status === 'passed' &&
+        entry.status === 'passed' &&
+        entry.violationCount === 0 &&
+        entry.rules?.length === 0 &&
+        Array.isArray(summary.rules) &&
+        summary.rules.length === 0 &&
+        summary.outcomes === undefined &&
+        ['scenarioId', ...contextKeys].every((key) => (summary.context?.[key] ?? null) === (entry.context?.[key] ?? null))
+      ) {
+        authenticationHandoffs.push({
+          stage: 'authenticated-handoff',
+          status: 'passed',
+          context: Object.fromEntries(
+            ['scenarioId', ...contextKeys].filter((key) => entry.context?.[key]).map((key) => [key, safeText(entry.context[key])])
+          ),
+        });
+        continue;
+      }
       if (!summary || !Array.isArray(summary.outcomes) || (summary.checks !== undefined && !Array.isArray(summary.checks))) {
         throw new Error('Invalid page summary');
       }
@@ -149,6 +225,7 @@ function investigationData(evidenceDir, entries, warnings) {
       completeness: 'not-established',
       runAndAttemptIdentity: 'not-recorded',
       missingPageSummaries,
+      authenticationHandoffs,
       pages,
       artifacts: [...files]
         .map(([name, file]) => ({ reference: `./accessibility-evidence/${name}`, sha256: file.sha256 }))
@@ -166,6 +243,7 @@ function writeAccessibilityRemediationPack(outputFolder, entries, evidenceWarnin
   } catch {
     return null;
   }
+  entries = resolveAccessibilityStatuses(evidenceDir, entries);
   const warnings = new Set(evidenceWarnings);
   warnings.add(
     'Original runner checkout and deployed application revision are not recorded; verify them separately against original run evidence.'
@@ -343,4 +421,4 @@ function writeAccessibilityRemediationPack(outputFolder, entries, evidenceWarnin
   return pack;
 }
 
-module.exports = { safeEvidenceFile, writeAccessibilityRemediationPack };
+module.exports = { safeEvidenceFile, resolveAccessibilityStatuses, writeAccessibilityRemediationPack };

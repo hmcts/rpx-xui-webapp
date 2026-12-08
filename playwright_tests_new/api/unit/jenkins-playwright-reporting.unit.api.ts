@@ -102,7 +102,9 @@ test.describe('Jenkins Playwright report publication', { tag: '@svc-internal' },
   });
 
   test('archives a build summary that declares the expected suite reports for CI failure intelligence', () => {
-    expect(source).toContain('\\"schema\\": \\"xui-ci-build-summary/v1\\"');
+    expect(source).toContain("sh 'node scripts/write-build-summary.cjs'");
+    expect(nightlySource).toContain("sh 'node scripts/write-build-summary.cjs'");
+    expect(nightlySource).toContain("archiveArtifacts(allowEmptyArchive: false, artifacts: 'build-summary.json')");
     expect(source).toContain("archiveArtifacts(allowEmptyArchive: false, artifacts: 'build-summary.json')");
     expect(source).toContain(
       "writeBuildSummary('preview', [[suite: 'Smoke', path: 'functional-output/tests/playwright-smoke/odhin-report/ci-evidence/playwright.json']] + failureReports)"

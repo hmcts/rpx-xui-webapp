@@ -1,0 +1,15 @@
+@use 'govuk-frontend/dist/govuk/base' as govuk;
+
+.govuk-phase-banner__content__tag {
+  @include govuk.govuk-font-size($size: 16);
+
+  max-width: 160px;
+  padding: 2px 8px 3px;
+  border-radius: 1px;
+  outline: none;
+  color: govuk.govuk-colour('blue', $variant: 'shade-50');
+  background-color: govuk.govuk-colour('blue', $variant: 'tint-80');
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+}

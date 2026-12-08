@@ -11,12 +11,12 @@ import {
   NAVIGATION_RESTRICTED_REFERENCE,
 } from '../../mocks/migrationNavigation.mock';
 
-// Keep the complete Back journey runnable when all three header-state checks fail.
+// Keep the complete Back journey runnable when a header-state check fails.
 const navigationSettleTimeout = 5_000;
 
 for (const source of ['My work', 'Search'] as const) {
   test(
-    `${source} stays selected through a case, restricted case and browser Back`,
+    `${source} is cleared on case details and retained through restricted case access`,
     { tag: ['@integration', '@integration-govuk-migration'] },
     async ({ page, migrationOrigin }, testInfo) => {
       const caseResponses = await setupMigrationNavigationRoutes(page, migrationOrigin);
@@ -34,8 +34,8 @@ for (const source of ['My work', 'Search'] as const) {
       expect(caseResponses).toContainEqual({ caseReference: NAVIGATION_CASE_REFERENCE, status: 200 });
       await captureMigrationNavigation(page, testInfo, 'case-navigation');
       await expect
-        .soft(currentLinks, 'The case must retain the originating section')
-        .toHaveText([source], { timeout: navigationSettleTimeout });
+        .soft(currentLinks, 'Case details must not select a primary navigation section')
+        .toHaveCount(0, { timeout: navigationSettleTimeout });
       if ((await summary.getAttribute('aria-selected')) !== 'true') {
         await summary.click();
       }
@@ -60,8 +60,8 @@ for (const source of ['My work', 'Search'] as const) {
       await expect(summary).toBeVisible();
       await captureMigrationNavigation(page, testInfo, 'back-to-case-navigation');
       await expect
-        .soft(currentLinks, 'Browser Back to the case must retain the originating section')
-        .toHaveText([source], { timeout: navigationSettleTimeout });
+        .soft(currentLinks, 'Browser Back to case details must not select a primary navigation section')
+        .toHaveCount(0, { timeout: navigationSettleTimeout });
       await navigation.getByRole('link', { name: source, exact: true }).click();
       if (source === 'Search') {
         await expect(page).toHaveURL(/\/search$/);
@@ -78,7 +78,7 @@ for (const source of ['My work', 'Search'] as const) {
 }
 
 test(
-  'direct case entry selects Case list without inventing an originating section',
+  'direct case entry does not invent an originating section',
   { tag: ['@integration', '@integration-govuk-migration'] },
   async ({ page, migrationOrigin }, testInfo) => {
     await setupMigrationNavigationRoutes(page, migrationOrigin);
@@ -86,7 +86,7 @@ test(
     await expect(page.getByRole('tab', { name: /^Case summary(?:,|$)/ })).toBeVisible();
     const navigation = page.getByRole('navigation', { name: 'Primary navigation', exact: true });
     await captureMigrationNavigation(page, testInfo, 'direct-case-navigation');
-    await expect(navigation.locator('a[aria-current="page"], a[aria-current="true"]')).toHaveText(['Case list']);
+    await expect(navigation.locator('a[aria-current="page"], a[aria-current="true"]')).toHaveCount(0);
   }
 );
 

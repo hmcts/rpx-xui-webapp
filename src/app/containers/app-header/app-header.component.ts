@@ -35,10 +35,12 @@ import { getApplicationThemeForUserRoles } from '../../shared/utils/application-
  */
 export class AppHeaderComponent implements OnInit, OnDestroy {
   private static readonly ERROR_PAGE_URLS = ['/service-down', '/not-authorised'];
-  // Case pages, plus the loader the header case-reference search passes through on the way to one.
-  private static readonly CASE_PAGE_URL = /^\/cases\/((case-details|restricted-case-access)\/|case-loader(?:[/?#]|$))/;
-  // The section the user opened a case from (e.g. My work). Case pages render their own header
-  // instance and some task links reload the app, so it is kept in session storage for this tab.
+  // EXUI-5717 - Case details page URL pattern
+  private static readonly CASE_DETAILS_PAGE_URL = /^\/cases\/case-details\//;
+  // The loader and restricted-access page are intermediate steps in opening a case from another section.
+  private static readonly CASE_ACCESS_PAGE_URL = /^\/cases\/(restricted-case-access\/|case-loader(?:[/?#]|$))/;
+  // The section the user navigated from. Intermediate access and error pages can render a new header
+  // instance, so the section is kept in session storage for this tab.
   public static readonly LAST_SECTION_STORAGE_KEY = 'exui-last-nav-section';
 
   private static get lastActiveHref(): string | undefined {
@@ -237,7 +239,9 @@ export class AppHeaderComponent implements OnInit, OnDestroy {
     if (AppHeaderComponent.ERROR_PAGE_URLS.includes(path)) {
       // Error pages are reached by redirect from the section the user was in, so keep that section selected.
       this.navItems = AppHeaderComponent.withActiveHref(items, previouslyActiveHref || AppHeaderComponent.lastActiveHref);
-    } else if (AppHeaderComponent.CASE_PAGE_URL.test(path)) {
+    } else if (AppHeaderComponent.CASE_DETAILS_PAGE_URL.test(path)) {
+      this.navItems = AppHeaderComponent.withActiveHref(items, undefined);
+    } else if (AppHeaderComponent.CASE_ACCESS_PAGE_URL.test(path)) {
       // A case can be opened from several sections; keep the one the user came from, else Case list.
       // The remembered section comes from the URL of the last section page, so it does not depend on
       // which header instance (case pages render their own) handles this navigation.

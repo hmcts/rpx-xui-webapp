@@ -9,6 +9,11 @@ import { setupEventBehaviourMockRoutes } from '../../../integration/helpers/even
 import { dateOfBirthAccessibilityCaseData } from '../../../integration/mocks/dynamicFieldConfig.mock';
 import { openDynamicFieldConfigJourney } from '../../../integration/helpers/dynamicFieldConfigMockRoutes.helper';
 import {
+  DATE_OF_BIRTH_FIELD_LABEL,
+  dynamicFieldConfigDateOfBirthCaseData,
+} from '../../../integration/mocks/dynamicFieldConfig.mock';
+import { errorFlowChecks, expectFirstErrorSummaryLinkTargetsInvalidControl } from '../accessibility/accessibilityAssertions';
+import {
   setupCaseFileViewDocumentBinaryMockRoutes,
   setupCaseFileViewMockRoutes,
 } from '../../../integration/helpers/caseFileViewMockRoutes.helper';
@@ -40,6 +45,7 @@ const eventCasePath = `/cases/case-details/${EVENT_BEHAVIOUR_JURISDICTION}/${EVE
 const linkingEventUrl = new RegExp(`${linkingCasePath}/trigger/${CASE_LINKING_TRIGGER_ID}(?:/[^?#]*)?(?:[?#].*)?$`);
 const eventUrl = new RegExp(`${eventCasePath}/trigger/${EVENT_BEHAVIOUR_TRIGGER_ID}(?:/[^?#]*)?(?:[?#].*)?$`);
 const createCaseUrl = /\/cases\/case-create\/DIVORCE\/xuiTestJurisdiction\/createCase(?:\/[^?#]*)?(?:[?#].*)?$/;
+const dateErrorSummarySelector = '.govuk-error-summary, .error-summary';
 const documentCaseId = '1690807693531270';
 const documentUrl = new RegExp(`/cases/case-details/PRIVATELAW/PRLAPPS/${documentCaseId}(?:[?#].*)?$`);
 
@@ -86,6 +92,8 @@ async function tabToControl(page: Page, control: Locator, maxTabs = 50): Promise
   }
   await expect(control, 'Keyboard Tab traversal should reach the expected create-case control.').toBeFocused();
 }
+
+const dateOfBirthGroup = (page: Fixtures['page']) => page.getByRole('group', { name: DATE_OF_BIRTH_FIELD_LABEL });
 
 async function openDocuments({ page, caseDetailsPage, caseFileViewPage }: Fixtures, empty = false): Promise<void> {
   await setupAccessibilityMockSession(page, {
@@ -134,6 +142,7 @@ export const caseJourneyAccessibilityStates: JourneyAccessibilityState[] = [
     feature: 'case linking',
     title: 'link cases required field errors',
     persona: 'staff',
+    checks: ({ page, caseDetailsPage }) => errorFlowChecks(page, { submit: caseDetailsPage.continueButton }),
     setup: async (fixtures) => {
       await openLinkForm(fixtures);
       await fixtures.caseDetailsPage.continueCaseEvent();
@@ -215,6 +224,7 @@ export const caseJourneyAccessibilityStates: JourneyAccessibilityState[] = [
     feature: 'case events',
     title: 'event conditional required error',
     persona: 'staff',
+    checks: ({ page, caseDetailsPage }) => errorFlowChecks(page, { submit: caseDetailsPage.continueButton }),
     setup: async (fixtures) => {
       await openOutcomeForm(fixtures);
       await fixtures.page.getByLabel('Outcome type').selectOption({ label: 'Needs more information' });
@@ -372,6 +382,11 @@ export const caseJourneyAccessibilityStates: JourneyAccessibilityState[] = [
     title: 'urgent case required reason error',
     checkErrorSummary: true,
     persona: 'solicitor',
+    checks: ({ page, createCasePage }) =>
+      errorFlowChecks(page, {
+        submit: createCasePage.continueButton,
+        correct: () => page.getByLabel('Reason for urgent handling').fill('Priority issue'),
+      }),
     setup: async (fixtures, testInfo) => {
       await openCreateForm(fixtures);
       await fixtures.page.getByLabel('Case title').fill('Accessibility urgent case');
@@ -386,6 +401,54 @@ export const caseJourneyAccessibilityStates: JourneyAccessibilityState[] = [
         ready: [
           fixtures.page.locator('.govuk-error-message').filter({ hasText: /reason for urgent handling/i }),
           fixtures.page.getByLabel('Reason for urgent handling'),
+        ],
+      };
+    },
+  },
+  {
+    feature: 'create case',
+    title: 'date of birth field',
+    persona: 'solicitor',
+    setup: async (fixtures) => {
+      await openCreateForm(fixtures, dynamicFieldConfigDateOfBirthCaseData());
+      const group = dateOfBirthGroup(fixtures.page);
+      return {
+        url: createCaseUrl,
+        ready: [
+          group,
+          group.getByRole('textbox', { name: 'Day' }),
+          group.getByRole('textbox', { name: 'Month' }),
+          group.getByRole('textbox', { name: 'Year' }),
+        ],
+      };
+    },
+  },
+  {
+    feature: 'create case',
+    title: 'date of birth required error',
+    persona: 'solicitor',
+    checks: ({ page, createCasePage }) =>
+      errorFlowChecks(page, {
+        submit: createCasePage.continueButton,
+        correct: async () => {
+          const group = dateOfBirthGroup(page);
+          await group.getByRole('textbox', { name: 'Day' }).fill('31');
+          await group.getByRole('textbox', { name: 'Month' }).fill('3');
+          await group.getByRole('textbox', { name: 'Year' }).fill('1980');
+        },
+      }),
+    setup: async (fixtures) => {
+      await openCreateForm(fixtures, dynamicFieldConfigDateOfBirthCaseData());
+      await fixtures.createCasePage.continueButton.click();
+      return {
+        url: createCaseUrl,
+        ready: [
+          fixtures.page.locator('.govuk-error-summary'),
+          fixtures.page
+            .locator('.govuk-error-message, .error-message, .validation-error')
+            .filter({ hasText: /date of birth/i })
+            .first(),
+          dateOfBirthGroup(fixtures.page),
         ],
       };
     },
@@ -415,7 +478,19 @@ export const caseJourneyAccessibilityStates: JourneyAccessibilityState[] = [
     feature: 'create case',
     title: `date of birth ${state}`,
     persona: 'solicitor',
-    checkErrorSummary: state === 'validation',
+    checks:
+      state === 'validation'
+        ? ({ page }) => [
+            {
+              name: 'ATCE-3: date error summary links back to the invalid field',
+              run: async () => {
+                const link = page.locator(dateErrorSummarySelector).first().locator('a').first();
+                await expect(link, 'The date error summary should link back to the invalid field').toBeVisible();
+                await expectFirstErrorSummaryLinkTargetsInvalidControl(page, dateErrorSummarySelector);
+              },
+            },
+          ]
+        : undefined,
     setup: async (fixtures, testInfo) => {
       const { page, createCasePage } = fixtures;
       await openCreateForm(fixtures, dateOfBirthAccessibilityCaseData());
@@ -443,21 +518,42 @@ export const caseJourneyAccessibilityStates: JourneyAccessibilityState[] = [
       await day.fill('31');
       await month.fill('2');
       await year.fill('1990');
-      await createCasePage.continueButton.click();
-      const error = page
-        .locator('.govuk-error-message, .validation-error')
+      const [invalidValidation] = await Promise.all([
+        page.waitForResponse(
+          (response) => response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/validate')
+        ),
+        createCasePage.continueButton.press('Enter'),
+      ]);
+      expect(invalidValidation.status()).toBe(422);
+      await expect(day).toBeVisible();
+      const error = dateOfBirthGroup(page)
+        .locator('.error-message, .govuk-error-message, .validation-error')
         .filter({ hasText: /date|valid/i })
         .first();
       if (state === 'validation') {
         await recordAccessibilityCheck(testInfo, 'Date of birth validation', 'ATCE-3', 'Invalid date has a visible error', () =>
           expect.soft(error).toBeVisible({ timeout: 2000 })
         );
+        await recordAccessibilityCheck(
+          testInfo,
+          'Date of birth validation',
+          'ATCE-3',
+          'Invalid submission focuses the error summary',
+          () => expect.soft(page.locator(dateErrorSummarySelector).first()).toBeFocused({ timeout: 2000 })
+        );
         return { url: createCaseUrl, ready: [day] };
       }
 
-      await day.fill('15');
-      await month.fill('6');
-      await createCasePage.continueButton.click();
+      await tabToControl(page, day);
+      await page.keyboard.press('ControlOrMeta+a');
+      await page.keyboard.type('15');
+      await page.keyboard.press('Tab');
+      await expect(month).toBeFocused();
+      await page.keyboard.press('ControlOrMeta+a');
+      await page.keyboard.type('6');
+      await tabToControl(page, createCasePage.continueButton);
+      await page.keyboard.press('Enter');
+      await expect(page.locator(dateErrorSummarySelector)).toBeHidden();
       const review = page.getByRole('row').filter({
         has: page.getByRole('rowheader', { name: 'Date of birth', exact: true }),
       });

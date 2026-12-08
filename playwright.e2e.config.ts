@@ -156,6 +156,10 @@ const buildConfig = (env: EnvMap = process.env) => {
       './playwright_tests_new/common/reporters/test-ledger.reporter.cjs',
       { outputFolder: odhinOutputFolder, repository: 'rpx-xui-webapp' },
     ],
+    [
+      './playwright_tests_new/common/reporters/events.reporter.cjs',
+      { outputFolder: odhinOutputFolder, repository: 'rpx-xui-webapp', suite: 'e2e' },
+    ],
     ...(env.PW_ENABLE_PERFETTO !== 'false'
       ? [['perfetto', { outputFile: resolvePerfettoOutputFile(env) }] as [string, Record<string, unknown>]]
       : []),
@@ -175,6 +179,9 @@ const buildConfig = (env: EnvMap = process.env) => {
       },
     ],
   ];
+  if (isAccessibilityRun && env.PW_A11Y_EVIDENCE_RUN_ID) {
+    reporter.push(['./playwright_tests_new/common/reporters/accessibility-evidence.reporter.ts', undefined]);
+  }
   if (env.CI && !isAccessibilityRun) {
     reporter.push(['json', { outputFile: env.PLAYWRIGHT_JSON_OUTPUT ?? `${odhinOutputFolder}/ci-evidence/playwright.json` }]);
   }

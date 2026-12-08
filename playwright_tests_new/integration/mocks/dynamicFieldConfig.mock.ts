@@ -156,3 +156,36 @@ export function dynamicFieldConfigCaseData() {
     supplementary_data: null,
   };
 }
+
+export const DATE_OF_BIRTH_FIELD_LABEL = 'Date of birth';
+
+/**
+ * Create-case event with a mandatory CCD Date field, used to scan the date-of-birth interaction
+ * (fieldset and legend, hint, day/month/year inputs and the required-field error).
+ */
+export function dynamicFieldConfigDateOfBirthCaseData() {
+  const base = dynamicFieldConfigCaseData();
+  const caseTitle = base.case_fields.find((caseField) => caseField.id === 'CaseTitle');
+  return {
+    ...base,
+    case_fields: [
+      ...(caseTitle ? [caseTitle] : []),
+      field({
+        id: 'DateOfBirth',
+        label: DATE_OF_BIRTH_FIELD_LABEL,
+        hintText: 'For example, 31 3 1980',
+        displayContext: 'MANDATORY',
+        fieldType: textFieldType({ id: 'Date', type: 'Date' }),
+      }),
+    ],
+    wizard_pages: base.wizard_pages.map((wizardPage) => ({
+      ...wizardPage,
+      wizard_page_fields: ['CaseTitle', 'DateOfBirth'].map((case_field_id, index) => ({
+        case_field_id,
+        order: index + 1,
+        page_column_no: null,
+        complex_field_overrides: [],
+      })),
+    })),
+  };
+}

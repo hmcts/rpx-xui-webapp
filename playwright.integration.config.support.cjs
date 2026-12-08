@@ -221,6 +221,10 @@ const buildConfig = (env = process.env) => {
   const reporter = [[resolveDefaultReporter(env)]];
   const { consoleLog, consoleError } = resolveOdhinConsoleCapture(env);
   reporter.push(['./playwright_tests_new/common/reporters/flake-gate.reporter.cjs']);
+  reporter.push([
+    './playwright_tests_new/common/reporters/test-ledger.reporter.cjs',
+    { outputFolder: odhinOutputFolder, repository: 'rpx-xui-webapp' },
+  ]);
   if (resolveFlag(env.PW_ENABLE_PERFETTO, true)) {
     reporter.push(['perfetto', { outputFile: resolvePerfettoOutputFile(env) }]);
   }

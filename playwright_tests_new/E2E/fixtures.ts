@@ -17,6 +17,7 @@ import {
 import type { IdentityCompatibilityRequirements } from '../common/identityPoolRegistry';
 import { annotatePhase, derivePhase, FrameworkError, inPhase, PHASE_ANNOTATION_TYPE } from './utils/frameworkError.js';
 import { annotateIdentityLeaseWait, attachServiceFailures } from './utils/evidenceMarkers.js';
+import { flushPendingServiceFailures, listenForBrowserServiceFailures } from '../common/analytics/serviceFailure';
 
 const require = createRequire(import.meta.url);
 const { buildFailureContext, redactText, redactUrl, redactValue } = require('../common/reporters/failure-context.cjs') as {
@@ -1468,6 +1469,8 @@ export const test = baseTest.extend<TestFixtures, WorkerFixtures>({
     page.on('response', createResponseHandler(apiErrors, maxTracked, benignApiErrorRuleRegistry.isKnownBenignApiError));
     page.on('requestfinished', createRequestFinishedHandler(slowCalls, slowThreshold, maxTracked));
     page.on('requestfailed', createRequestFailedHandler(failedRequests, maxTracked, networkTimeoutRef));
+    const browserServiceFailures = listenForBrowserServiceFailures(page);
+    await flushPendingServiceFailures(testInfo);
 
     annotatePhase(testInfo, 'test');
     try {
@@ -1514,6 +1517,10 @@ export const test = baseTest.extend<TestFixtures, WorkerFixtures>({
         },
       };
     });
+
+    if (shouldAttachFailureDiagnosis(testInfo.status)) {
+      await browserServiceFailures.flush(testInfo);
+    }
 
     if (liveTimerEnabled) {
       const elapsedMs = Date.now() - testStartEpochMs;

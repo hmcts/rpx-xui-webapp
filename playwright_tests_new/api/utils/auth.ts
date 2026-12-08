@@ -6,6 +6,7 @@ import * as lockfile from 'proper-lockfile';
 
 import { IdamUtils, ServiceAuthUtils, createLogger } from '@hmcts/playwright-common';
 import { request } from '@playwright/test';
+import { traceHeaderOptions, traceHeadersFor } from '../../common/analytics/attemptTelemetry';
 
 import { config } from './apiTestRuntimeConfig';
 import { AuthenticationError, ConfigurationError } from './errors';
@@ -305,6 +306,7 @@ async function tryTokenBootstrap(
       extraHTTPHeaders: {
         Authorization: `Bearer ${accessToken}`,
         ServiceAuthorization: `Bearer ${serviceToken}`,
+        ...traceHeadersFor(baseUrl),
       },
     });
 
@@ -345,6 +347,7 @@ async function createStorageStateViaForm(
     baseURL: baseUrl,
     ignoreHTTPSErrors: true,
     maxRedirects: 10,
+    ...traceHeaderOptions(baseUrl),
   });
 
   try {
@@ -671,6 +674,7 @@ async function validateStorageState(storagePath: string): Promise<StorageValidat
       baseURL: baseUrl,
       ignoreHTTPSErrors: true,
       storageState: storagePath,
+      ...traceHeaderOptions(baseUrl),
     });
     const result = await waitForAuthenticated(context, { attempts: 1, delayMs: 0 });
     if (!result.isAuthenticated) {

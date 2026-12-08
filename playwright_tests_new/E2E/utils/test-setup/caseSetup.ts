@@ -244,7 +244,9 @@ async function createCaseViaApi(request: SetupCaseRequest): Promise<string | und
     return undefined;
   }
 
-  await request.page.goto(`/cases/case-details/${created.jurisdictionId}/${created.caseTypeId}/${created.caseNumber}`);
+  await request.page.goto(`/cases/case-details/${created.jurisdictionId}/${created.caseTypeId}/${created.caseNumber}`, {
+    waitUntil: 'domcontentloaded',
+  });
   await request.caseDetailsPage.exuiSpinnerComponent.wait();
   await request.caseDetailsPage.waitForCaseDetailsReady(DEFAULT_CASE_DETAILS_READY_TIMEOUT_MS);
   return request.caseDetailsPage.getCaseNumberFromUrl();

@@ -1417,3 +1417,7 @@ Summary generation or Slack delivery failure does not change the test outcome. V
 node --test scripts/playwright-failure-summary.test.cjs scripts/write-integration-report-index.test.cjs
 groovy scripts/notify-playwright-failures.test.groovy
 ```
+
+## CI analytics evidence
+
+`common/analytics/` publishes the `phase` annotation, `service-failure` attachments, `ci-evidence/test-ledger.ndjson` (every test attempt, passes included) and `build-summary.json` for the CI failure analytics harness. It is additive and fail-open; see [common/analytics/README.md](common/analytics/README.md).

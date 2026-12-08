@@ -108,11 +108,16 @@ def writeBuildSummary(String testType, List reports) {
             }
         }
         def lane = (env.BRANCH_NAME ?: '').startsWith('PR-') ? 'pr' : 'master'
-        def suites = buildSummaryExpectedSuites.collect { "    { \"suite\": \"${it.suite}\", \"evidence\": \"${it.evidence}\" }" }.join(',\n')
-        writeFile(
-            file: 'build-summary.json',
-            text: "{\n  \"schema\": \"xui-ci-build-summary/v1\",\n  \"build_number\": ${env.BUILD_NUMBER ?: 0},\n  \"lane\": \"${lane}\",\n  \"expected_suites\": [\n${suites}\n  ]\n}\n"
-        )
+        // scripts/write-build-summary.cjs allow-lists and validates every field, adds the commit, stages and preview timings
+        // when known, and marks which expected evidence files exist. It always exits 0.
+        def stages = [[name: "Functional tests (${testType})", result: currentBuild.currentResult ?: 'SUCCESS']]
+        withEnv([
+            "BUILD_SUMMARY_LANE=${lane}",
+            "BUILD_SUMMARY_SUITES=${groovy.json.JsonOutput.toJson(buildSummaryExpectedSuites)}",
+            "BUILD_SUMMARY_STAGES=${groovy.json.JsonOutput.toJson(stages)}"
+        ]) {
+            sh 'node scripts/write-build-summary.cjs'
+        }
         archiveArtifacts(allowEmptyArchive: false, artifacts: 'build-summary.json')
     } catch (Exception e) {
         if (e instanceof org.jenkinsci.plugins.workflow.steps.FlowInterruptedException) {

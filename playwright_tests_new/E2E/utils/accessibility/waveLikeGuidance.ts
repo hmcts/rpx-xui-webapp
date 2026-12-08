@@ -27,6 +27,11 @@ export function guidanceForRule(rule: string): {
       'An unnamed control may give screen-reader or speech-input users no way to identify its purpose.',
       'Inspect the computed accessible name, then use keyboard and screen-reader navigation to confirm the purpose is announced and matches the visible label.',
     ],
+    'link-purpose': [
+      'Link purpose — inspect the destination label in context',
+      'Context-free labels such as “read more” make it harder to identify destinations in a list of links.',
+      'Review each link label with surrounding content and confirm the destination is clear when links are read out of context.',
+    ],
     'duplicate-id': [
       'DOM defect — inspect affected references',
       'Duplicate identifiers can make labels, descriptions and fragment links resolve to the wrong element.',
@@ -84,6 +89,10 @@ export function guidanceForRule(rule: string): {
     'main-landmark': ['https://www.w3.org/WAI/tutorials/page-structure/regions/', 'W3C WAI: page regions'],
     'fieldset-legend': ['https://www.w3.org/WAI/tutorials/forms/grouping/', 'W3C WAI: grouping controls'],
     'accessible-name': ['https://www.w3.org/WAI/tutorials/forms/labels/', 'W3C WAI: labelling controls'],
+    'link-purpose': [
+      'https://www.w3.org/WAI/WCAG22/Understanding/link-purpose-in-context.html',
+      'W3C: understanding link purpose',
+    ],
     'image-alt': ['https://www.w3.org/WAI/tutorials/images/', 'W3C WAI: text alternatives for images'],
     'table-headers': ['https://www.w3.org/WAI/tutorials/tables/', 'W3C WAI: accessible tables'],
     'h1-count': ['https://www.w3.org/WAI/tutorials/page-structure/headings/', 'W3C WAI: page headings'],
@@ -96,6 +105,8 @@ export function guidanceForRule(rule: string): {
     'fieldset-legend': 'Related: 1.3.1 (A) and 3.3.2 (A). Verify the group relationship and instructions.',
     'accessible-name':
       'Related: 4.1.2 (A); for visible labels also check 2.5.3 (A, added in WCAG 2.1). Verify the computed name.',
+    'link-purpose':
+      'Related: 2.4.4 (A). This heuristic flags common generic labels; confirm the destination is unclear in context.',
     'duplicate-id':
       'Inspect affected relationships against 1.3.1 (A) or 4.1.2 (A); duplicate IDs alone do not prove either failure.',
     'error-summary-target': 'Related: 2.4.3 (A) and 3.3.1 (A). Confirm keyboard focus and identification of the error.',

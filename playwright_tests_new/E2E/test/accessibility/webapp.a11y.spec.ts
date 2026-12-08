@@ -11,6 +11,10 @@ import {
   resolveAccessibilityEngines,
 } from '../../utils/accessibility/accessibilityAudit';
 import { runLighthouseAuditWithEvidence } from '../../utils/accessibility/lighthouseEvidence';
+import {
+  assertAccessibilityStateCoverage,
+  REQUIRED_PAGE_STATE_ENGINES,
+} from '../../utils/accessibility/accessibilityStateCoverage';
 import { attachAccessibilityReachabilityFailureEvidence } from '../../utils/accessibility/screenReaderLikeAccessibility';
 import { config } from '../../utils/config.utils';
 import {
@@ -20,15 +24,21 @@ import {
   type AccessibilityFixtures,
 } from '../../utils/accessibility/webappAccessibilityPageStates';
 
+assertAccessibilityStateCoverage(accessibilityPageStates);
+assertAccessibilityStateCoverage(lighthouseAccessibilityPageStates);
+
 const pageStateSetupTimeoutMs = Number(process.env.A11Y_PAGE_STATE_TIMEOUT_MS ?? 45_000);
 const defaultAccessibilityEngines: AccessibilityEngine[] = ['axe', 'wave-like', 'screen-reader'];
 const defaultLighthouseEngines: AccessibilityEngine[] = ['lighthouse'];
 
 test.describe('webapp unified accessibility audit @accessibility @a11y @wave-a11y', () => {
   for (const pageState of accessibilityPageStates) {
-    const activeEngines = resolveAccessibilityEngines(pageState.engines ?? defaultAccessibilityEngines);
+    const activeEngines = resolveAccessibilityEngines(
+      pageState.engines ?? defaultAccessibilityEngines,
+      REQUIRED_PAGE_STATE_ENGINES
+    );
     if (activeEngines.length === 0) {
-      continue;
+      throw new Error(`Accessibility state "${pageState.title}" resolved to no audit engines.`);
     }
 
     test(
@@ -42,6 +52,7 @@ test.describe('webapp unified accessibility audit @accessibility @a11y @wave-a11
       async (
         {
           page,
+          createCasePage,
           taskListPage,
           caseListPage,
           accessRequestPage,
@@ -56,6 +67,7 @@ test.describe('webapp unified accessibility audit @accessibility @a11y @wave-a11
       ) => {
         const accessibilityFixtures = {
           page,
+          createCasePage,
           taskListPage,
           caseListPage,
           accessRequestPage,
@@ -74,9 +86,13 @@ test.describe('webapp unified accessibility audit @accessibility @a11y @wave-a11
 
         await auditAccessibilityPage(accessibilityFixtures.page, testInfo, {
           defaultEngines: pageState.engines ?? defaultAccessibilityEngines,
+          requiredEngines: REQUIRED_PAGE_STATE_ENGINES,
+          checkSkipLink: true,
+          checkNarrowViewport: true,
           feature: pageState.feature,
           pageState: pageState.title,
           axeKnownViolations: pageState.axeKnownViolations,
+          checks: pageState.checks?.map((check) => ({ name: check.name, run: () => check.run(accessibilityFixtures.page) })),
         });
       }
     );
@@ -86,7 +102,7 @@ test.describe('webapp unified accessibility audit @accessibility @a11y @wave-a11
 test.describe('webapp scoped Lighthouse accessibility audit @accessibility @a11y @lighthouse-a11y @performance', () => {
   for (const pageState of lighthouseAccessibilityPageStates) {
     const activeEngines = resolveAccessibilityEngines(pageState.engines ?? defaultLighthouseEngines);
-    if (activeEngines.length === 0) {
+    if (!activeEngines.includes('lighthouse')) {
       continue;
     }
 
@@ -112,6 +128,7 @@ test.describe('webapp scoped Lighthouse accessibility audit @accessibility @a11y
           const lighthouseScreenshot = await lighthousePage.screenshot({ fullPage: true });
           await auditAccessibilityPage(lighthousePage, testInfo, {
             defaultEngines: pageState.engines ?? defaultLighthouseEngines,
+            requiredEngines: REQUIRED_PAGE_STATE_ENGINES,
             feature: pageState.feature,
             pageState: pageState.title,
             runLighthouse: () =>

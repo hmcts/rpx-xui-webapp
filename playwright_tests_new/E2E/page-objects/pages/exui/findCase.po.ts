@@ -28,7 +28,10 @@ export class FindCasePage extends Base {
     .locator('.exui-service-navigation__item--menu .govuk-service-navigation__link[href*="case-search"]')
     .first();
   readonly findCaseLinkOnTopRight = this.page
-    .locator('.exui-service-navigation__item--search .govuk-service-navigation__link[href*="case-search"]')
+    .locator(
+      '.exui-service-navigation__item--search .govuk-service-navigation__link[href*="case-search"], ' +
+        '.hmcts-primary-navigation__search .hmcts-primary-navigation__link[href*="case-search"]'
+    )
     .first();
 
   readonly handOffReasonCollection = this.page.locator('ccd-write-collection-field #boHandoffReasonList');

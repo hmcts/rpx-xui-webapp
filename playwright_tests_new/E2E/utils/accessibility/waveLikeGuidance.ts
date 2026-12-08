@@ -57,6 +57,11 @@ export function guidanceForRule(rule: string): {
       'A descriptive title helps users identify the page when switching tabs or navigating history.',
       'Reload the state and confirm the browser title describes its purpose, including validation context when applicable.',
     ],
+    'document-title-h1': [
+      'Page title and heading — compare their identifying text',
+      'A title that does not start with the main heading may identify a different page in browser tabs or history.',
+      'Confirm the browser title starts with the visible main heading, keeping the service name as a suffix and an Error prefix for validation states.',
+    ],
     'document-language': [
       'Missing language declaration detected',
       'Screen readers use the document language to select pronunciation rules.',
@@ -71,6 +76,66 @@ export function guidanceForRule(rule: string): {
       'Layout heuristic — inspect the changed spacing',
       'Overlapping or clipped text can hide content when users increase text spacing.',
       'Apply line height 1.5 times font size, paragraph spacing 2 times font size, letter spacing 0.12em and word spacing 0.16em. Inspect the highlighted element and neighbouring content; confirm all text and controls remain readable and operable.',
+    ],
+    'placeholder-as-label': [
+      'Label defect — the control relies on placeholder text',
+      'Placeholder text disappears once the user types and is often low contrast, so the purpose of the field is lost.',
+      'Add a visible label element (govukLabel) tied to the control, then confirm the screen reader announces it.',
+    ],
+    'hint-not-associated': [
+      'Hint relationship heuristic — confirm the hint is announced',
+      'Screen-reader users miss format or content instructions that are not linked to the control.',
+      'Give the hint an id and add it to aria-describedby on the control or fieldset; focus the control with a screen reader and confirm the hint is read.',
+    ],
+    'error-message-not-associated': [
+      'Error relationship defect — the error text is not linked to the field',
+      'Screen-reader users reaching the field are not told what is wrong with it.',
+      'Give the error message an id and add it to aria-describedby on the invalid control or fieldset; focus the control and confirm the error is announced.',
+    ],
+    'input-purpose-missing': [
+      "Input-purpose heuristic — applies to the signed-in user's own data only",
+      'Without an autocomplete value, browsers and assistive tools cannot fill in or label personal details.',
+      "If the field asks for the user's own details, add the matching autocomplete token (for example bday-day, email, postal-code). Fields about other people (parties to a case) are out of scope for 1.3.5.",
+    ],
+    'link-generic-text': [
+      'Link-purpose heuristic — read the link in context',
+      'Screen-reader users often list links on their own, where "View" or "here" says nothing about the destination.',
+      'Make the link text describe the destination, or add visually hidden text such as "View <case name>".',
+    ],
+    'link-new-window-unannounced': [
+      'New-window heuristic — warn before the context changes',
+      'Opening a new tab without warning can disorient screen-reader and screen-magnifier users.',
+      'Add "(opens in new tab)" to the link text, as the GOV.UK link pattern does, or open the link in the same tab.',
+    ],
+    'link-ambiguous': [
+      'Link-purpose heuristic — same text, different destinations',
+      'Links that share text but go to different places cannot be told apart in a links list.',
+      'Make each link text unique, for example with visually hidden context, or confirm the surrounding content makes each purpose clear.',
+    ],
+    'drag-without-alternative': [
+      'Dragging heuristic — look for a single-pointer alternative',
+      'Users who cannot drag (tremor, switch or keyboard users) need another way to do the same thing.',
+      'Confirm a button or file input nearby does the same job; if not, add one.',
+    ],
+    'title-h1-mismatch': [
+      'Page-title heuristic — compare the title with the main heading',
+      'A title that does not reflect the main heading may not identify the page in tabs, history or screen-reader announcements.',
+      'Set the route title from the page heading, keeping the service name as a suffix and the "Error:" prefix for validation states.',
+    ],
+    'paste-blocked': [
+      'Paste heuristic — confirm the credential field accepts pasting',
+      'Users who rely on password managers or copy a one-time code cannot sign in without retyping it.',
+      'Paste into the field by keyboard and from a password manager; remove any paste or copy blocking script or onpaste attribute.',
+    ],
+    'dialog-focus-outside': [
+      'Modal dialog without focus — move focus into the dialog',
+      'Keyboard and screen reader users stay on the page behind the dialog and may not know it opened.',
+      'Open the dialog by keyboard; confirm focus moves into it, Tab stays inside it, and closing it returns focus to the control that opened it.',
+    ],
+    'status-message-not-announced': [
+      'Status-message heuristic — confirm the confirmation is announced',
+      'A confirmation that is not in a live region and does not receive focus is silent for screen reader users.',
+      'Complete the action with a screen reader running and confirm the message is read out; if not, give the banner role="status" (or role="alert") or move focus to it.',
     ],
   };
   const [classification, impact, verify] = guidance[rule] ?? [
@@ -116,6 +181,20 @@ export function guidanceForRule(rule: string): {
     'document-language': 'Related: 3.1.1 (A); translated passages may also require 3.1.2 (AA).',
     'main-landmark': 'Related: 2.4.1 (A). A main landmark is one technique for bypassing repeated content.',
     'text-spacing-clipping': 'Related: 1.4.12 (AA, added in WCAG 2.1). Confirm actual loss of content or functionality.',
+    'placeholder-as-label': 'Related: 3.3.2 (A), 1.3.1 (A) and 4.1.2 (A).',
+    'hint-not-associated': 'Related: 1.3.1 (A) and 3.3.2 (A). Confirm the hint is part of the accessible description.',
+    'error-message-not-associated': 'Related: 3.3.1 (A) and 1.3.1 (A).',
+    'input-purpose-missing': "Related: 1.3.5 (AA, added in WCAG 2.1) when the field collects the user's own information.",
+    'link-generic-text': 'Related: 2.4.4 (A). Purpose may still be clear from the surrounding sentence or table cell.',
+    'link-new-window-unannounced': 'Related: 3.2.5 (AAA) advisory technique G201; GOV.UK link guidance.',
+    'link-ambiguous': 'Related: 2.4.4 (A) and 2.4.9 (AAA).',
+    'drag-without-alternative': 'Related: 2.5.7 (AA, added in WCAG 2.2).',
+    'title-h1-mismatch': 'Related: 2.4.2 (A). A mismatch alone does not establish a failure.',
+    'document-title-h1': 'Related: 2.4.2 (A). Confirm the visible heading and browser title identify the same page.',
+    'paste-blocked': 'Related: 3.3.8 (AA, added in WCAG 2.2) accessible authentication.',
+    'dialog-focus-outside': 'Related: 2.4.3 (A) focus order; ARIA Authoring Practices modal dialog pattern.',
+    'status-message-not-announced':
+      'Related: 4.1.3 (AA, added in WCAG 2.1). A banner shown on page load is not a status message.',
   };
   const criteria =
     criteriaByRule[rule] ?? 'No verified criterion mapping; consult the linked guidance and inspect the condition.';

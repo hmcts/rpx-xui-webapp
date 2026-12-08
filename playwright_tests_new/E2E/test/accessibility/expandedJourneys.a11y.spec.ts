@@ -1,6 +1,7 @@
-import { expect, test } from '../../fixtures';
+import { expect, test } from '../../utils/test-setup/accessibilityTestFixture';
 import {
   auditAccessibilityPage,
+  INTERACTIVE_ACCESSIBILITY_ENGINES,
   isAccessibilityStrictMode,
   REQUIRED_PAGE_STATE_ENGINES,
   resolveAccessibilityEngines,
@@ -38,10 +39,7 @@ test.describe('Expanded accessibility journeys — mocked identities and backend
         },
         testInfo
       ) => {
-        test.skip(
-          resolveAccessibilityEngines(['axe', 'wave-like', 'screen-reader'], REQUIRED_PAGE_STATE_ENGINES).length === 0,
-          'No applicable engines selected.'
-        );
+        test.skip(resolveAccessibilityEngines(INTERACTIVE_ACCESSIBILITY_ENGINES).length === 0, 'No applicable engines selected.');
         const context = {
           scenarioId: `${state.feature}-${state.title}`.replace(/[^a-z0-9]+/gi, '-').toLowerCase(),
           persona: state.persona,
@@ -103,14 +101,13 @@ test.describe('Expanded accessibility journeys — mocked identities and backend
           }
         }
         await auditAccessibilityPage(page, testInfo, {
-          checkErrorSummary: state.checkErrorSummary,
-          defaultEngines: ['axe', 'wave-like', 'screen-reader'],
+          defaultEngines: INTERACTIVE_ACCESSIBILITY_ENGINES,
           requiredEngines: REQUIRED_PAGE_STATE_ENGINES,
-          checkSkipLink: true,
-          checkNarrowViewport: true,
+          checkErrorSummary: state.checkErrorSummary,
           feature: state.feature,
           pageState: state.title,
           context,
+          checks: state.checks?.(accessibilityFixtures),
         });
       }
     );

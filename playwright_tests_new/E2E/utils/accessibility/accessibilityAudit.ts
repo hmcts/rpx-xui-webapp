@@ -1,3 +1,4 @@
+import { attachAtceCoverage } from './atceCoverage';
 import { expect, type Page, type TestInfo } from '@playwright/test';
 import type { AxeResults } from 'axe-core';
 import { attachAccessibilityEvidence, runAxeAudit } from './axeEvidence';
@@ -22,20 +23,33 @@ import {
   collectScreenReaderLikeAccessibilityViolations,
 } from './screenReaderLikeAccessibility';
 import { attachWaveLikeAccessibilityEvidence, collectWaveLikeAccessibilityViolations } from './waveLikeAccessibility';
+import {
+  expectFirstErrorSummaryLinkTargetsInvalidControl,
+  expectKeyboardTabReachableControl,
+  expectNarrowViewportReflow,
+  expectSkipLinkBypassesToMain,
+} from './accessibilityAssertions';
 
 export type AccessibilityEngine = 'axe' | 'wave-like' | 'screen-reader' | 'lighthouse';
+
+export const REQUIRED_PAGE_STATE_ENGINES: AccessibilityEngine[] = ['axe', 'wave-like', 'screen-reader'];
 
 export type AccessibilityCheckOutcome = { name: string; status: 'passed' | 'failed'; message?: string };
 
 export interface AccessibilityAuditOptions {
   context?: AccessibilityContext;
+  checkErrorSummary?: boolean;
+  checkSkipLink?: boolean;
+  checkNarrowViewport?: boolean;
   checks?: Array<{ name: string; run: () => Promise<void> }>;
   defaultEngines: AccessibilityEngine[];
+  requiredEngines?: AccessibilityEngine[];
   feature: string;
   pageState: string;
   axeKnownViolations?: KnownAxeViolation[];
   runLighthouse?: () => Promise<LighthouseAuditEvidence | void>;
   strict?: boolean;
+  continueAfterFindings?: boolean;
 }
 
 type EngineOutcome = {
@@ -66,10 +80,13 @@ const engineAliases: Record<string, AccessibilityEngine> = {
   lighthouse: 'lighthouse',
 };
 
-export function resolveAccessibilityEngines(defaultEngines: AccessibilityEngine[]): AccessibilityEngine[] {
+export function resolveAccessibilityEngines(
+  defaultEngines: AccessibilityEngine[],
+  requiredEngines: AccessibilityEngine[] = []
+): AccessibilityEngine[] {
   const rawEngines = process.env.A11Y_ENGINES ?? process.env.PLAYWRIGHT_A11Y_ENGINES;
   if (!rawEngines?.trim()) {
-    return defaultEngines;
+    return Array.from(new Set([...defaultEngines, ...requiredEngines]));
   }
 
   const requested = rawEngines
@@ -78,7 +95,7 @@ export function resolveAccessibilityEngines(defaultEngines: AccessibilityEngine[
     .filter(Boolean);
 
   if (requested.includes('all')) {
-    return defaultEngines;
+    return Array.from(new Set([...defaultEngines, ...requiredEngines]));
   }
 
   const unknownEngines = requested.filter((engine) => !engineAliases[engine]);
@@ -91,11 +108,12 @@ export function resolveAccessibilityEngines(defaultEngines: AccessibilityEngine[
 
   const supportedEngines = new Set(defaultEngines);
   return Array.from(
-    new Set(
-      requested
+    new Set([
+      ...requested
         .map((engine) => engineAliases[engine])
-        .filter((engine): engine is AccessibilityEngine => Boolean(engine) && supportedEngines.has(engine))
-    )
+        .filter((engine): engine is AccessibilityEngine => Boolean(engine) && supportedEngines.has(engine)),
+      ...requiredEngines,
+    ])
   );
 }
 
@@ -104,7 +122,7 @@ export function isAccessibilityStrictMode(): boolean {
 }
 
 export async function auditAccessibilityPage(page: Page, testInfo: TestInfo, options: AccessibilityAuditOptions): Promise<void> {
-  const engines = resolveAccessibilityEngines(options.defaultEngines);
+  const engines = resolveAccessibilityEngines(options.defaultEngines, options.requiredEngines ?? []);
   if (engines.length === 0) testInfo.skip(true, 'No accessibility engines selected for this scenario.');
   const strict = options.strict ?? isAccessibilityStrictMode();
   const outcomes: EngineOutcome[] = [];
@@ -134,7 +152,24 @@ export async function auditAccessibilityPage(page: Page, testInfo: TestInfo, opt
     }
   }
   const checks: AccessibilityCheckOutcome[] = [];
-  for (const check of options.checks ?? []) {
+  const requiredChecks = [
+    ...(options.checkErrorSummary
+      ? [
+          {
+            name: 'ATCE-3: keyboard error summary to invalid field',
+            run: () => expectFirstErrorSummaryLinkTargetsInvalidControl(page),
+          },
+        ]
+      : []),
+    { name: 'keyboard Tab reaches a visible enabled control', run: () => expectKeyboardTabReachableControl(page) },
+    ...(options.checkSkipLink
+      ? [{ name: 'keyboard skip link reaches main content', run: () => expectSkipLinkBypassesToMain(page) }]
+      : []),
+    ...(options.checkNarrowViewport
+      ? [{ name: '320px reflow preserves usable main content', run: () => expectNarrowViewportReflow(page) }]
+      : []),
+  ];
+  for (const check of [...requiredChecks, ...(options.checks ?? [])]) {
     try {
       await check.run();
       checks.push({ name: check.name, status: 'passed' });
@@ -142,6 +177,23 @@ export async function auditAccessibilityPage(page: Page, testInfo: TestInfo, opt
       checks.push({ name: check.name, status: 'failed', message: error instanceof Error ? error.message : String(error) });
     }
   }
+
+  const mappedChecks = new Map([
+    ['ATCE-3: keyboard error summary to invalid field', 3],
+    ['ATCE-12: document language matches selected language', 12],
+    ['keyboard Tab reaches a visible enabled control', 15],
+    ['keyboard skip link reaches main content', 7],
+    ['320px reflow preserves usable main content', 13],
+  ]);
+  await attachAtceCoverage(
+    testInfo,
+    `${options.feature} / ${options.pageState}`,
+    outcomes,
+    checks.flatMap(({ name, status }) => {
+      const criterion = mappedChecks.get(name);
+      return criterion === undefined ? [] : [{ criterion, name, status }];
+    })
+  );
 
   await attachAccessibilityAuditSummary(testInfo, {
     feature: options.feature,
@@ -165,7 +217,9 @@ export async function auditAccessibilityPage(page: Page, testInfo: TestInfo, opt
   const unexpectedIssues = outcomes.filter(
     (outcome) => outcome.status !== 'passed' && (outcome.unexpectedIssueCount ?? outcome.issueCount) > 0
   );
-  expect(
+  const assertFindings =
+    options.continueAfterFindings && !outcomes.some(({ status }) => status === 'error') ? expect.soft : expect;
+  assertFindings(
     [...unexpectedIssues, ...checks.filter((check) => check.status === 'failed')],
     [
       `Accessibility issue(s) found for ${options.feature}: ${options.pageState}.`,
@@ -216,6 +270,7 @@ export function summarizeAxeOutcome(results: AxeResults, knownViolations: KnownA
 
 async function runWaveLikeEngine(page: Page, testInfo: TestInfo, options: AccessibilityAuditOptions): Promise<EngineOutcome> {
   const violations = await collectWaveLikeAccessibilityViolations(page);
+  const reviewSignals = violations.reviewSignals ?? [];
   await attachWaveLikeAccessibilityEvidence(page, testInfo, violations, `${evidencePrefix(options)}-wave-like`, {
     engine: 'wave-like',
     feature: options.feature,
@@ -224,9 +279,15 @@ async function runWaveLikeEngine(page: Page, testInfo: TestInfo, options: Access
 
   return {
     engine: 'wave-like',
-    status: violations.length > 0 ? 'issues-found' : 'passed',
+    status: violations.length > 0 ? 'issues-found' : reviewSignals.length > 0 ? 'needs-review' : 'passed',
     issueCount: violations.length,
     unexpectedIssueCount: violations.length,
+    ...(reviewSignals.length > 0
+      ? {
+          reviewCount: reviewSignals.length,
+          reviewRules: Array.from(new Set(reviewSignals.map((signal) => signal.rule))),
+        }
+      : {}),
     rules: Array.from(new Set(violations.map((violation) => violation.rule))),
   };
 }

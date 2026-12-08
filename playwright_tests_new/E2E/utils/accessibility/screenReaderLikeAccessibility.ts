@@ -264,6 +264,19 @@ export async function collectScreenReaderLikeAccessibilityViolations(page: Page)
           });
       });
 
+    Array.from(document.querySelectorAll('.validation-error'))
+      .filter(visible)
+      .forEach((error) => {
+        if (!text(error)) {
+          add(
+            violations,
+            'error-not-color-alone',
+            'Validation errors need visible text so error state is not conveyed by colour alone.',
+            error
+          );
+        }
+      });
+
     Array.from(document.querySelectorAll('table'))
       .filter(visible)
       .filter((table) => table.querySelectorAll('td').length > 0)

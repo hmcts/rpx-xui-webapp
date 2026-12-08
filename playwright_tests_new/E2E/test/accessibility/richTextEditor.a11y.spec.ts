@@ -1,7 +1,44 @@
 import { expect, test } from '../../fixtures';
+import type { Page } from '@playwright/test';
+import type { CaseDetailsPage } from '../../page-objects/pages/exui/caseDetails.po';
 import { openEventBehaviourJourney } from '../../../integration/helpers/eventBehaviourMockRoutes.helper';
 import { buildRichTextAccessibilityTrigger } from '../../../integration/mocks/richTextAccessibility.mock';
+import { auditAccessibilityPage } from '../../utils/accessibility/accessibilityAudit';
+import {
+  assertAccessibilityStateCoverage,
+  REQUIRED_PAGE_STATE_ENGINES,
+} from '../../utils/accessibility/accessibilityStateCoverage';
 
+const openRichTextEditor = async ({ page, caseDetailsPage }: { page: Page; caseDetailsPage: CaseDetailsPage }) => {
+  await openEventBehaviourJourney(page, caseDetailsPage, {
+    trigger: buildRichTextAccessibilityTrigger(),
+  });
+  await caseDetailsPage.selectCaseAction('Record outcome', {
+    expectedLocator: page.getByRole('toolbar', { name: 'Outcome note formatting options' }),
+  });
+};
+
+const richTextAccessibilityStates = [
+  {
+    title: 'Outcome note editor',
+    feature: 'rich text editor',
+    engines: REQUIRED_PAGE_STATE_ENGINES,
+    setup: openRichTextEditor,
+  },
+  {
+    title: 'Outcome note editor with required-field error',
+    feature: 'rich text editor',
+    engines: REQUIRED_PAGE_STATE_ENGINES,
+    setup: async ({ page, caseDetailsPage }: { page: Page; caseDetailsPage: CaseDetailsPage }) => {
+      const editor = page.getByRole('textbox', { name: 'Outcome note' });
+      await editor.focus();
+      await editor.blur();
+    },
+  },
+];
+const initialEditorState = richTextAccessibilityStates[0];
+const requiredFieldErrorState = richTextAccessibilityStates[1];
+assertAccessibilityStateCoverage(richTextAccessibilityStates);
 test.describe(
   'rich text editor accessibility interactions @accessibility @a11y @wave-a11y',
   {
@@ -12,11 +49,18 @@ test.describe(
   },
   () => {
     test.beforeEach(async ({ page, caseDetailsPage }) => {
-      await openEventBehaviourJourney(page, caseDetailsPage, {
-        trigger: buildRichTextAccessibilityTrigger(),
-      });
-      await caseDetailsPage.selectCaseAction('Record outcome', {
-        expectedLocator: page.getByRole('toolbar', { name: 'Outcome note formatting options' }),
+      await initialEditorState.setup({ page, caseDetailsPage });
+    });
+
+    test('audits the initial editor state', async ({ page }, testInfo) => {
+      await auditAccessibilityPage(page, testInfo, {
+        defaultEngines: initialEditorState.engines,
+        requiredEngines: initialEditorState.engines,
+        checkSkipLink: true,
+        checkNarrowViewport: true,
+        feature: initialEditorState.feature,
+        pageState: initialEditorState.title,
+        continueAfterFindings: true,
       });
     });
 
@@ -38,7 +82,7 @@ test.describe(
         'Italic',
         'Underline',
         'Paragraph',
-        'Ordered List',
+        'Numbered List',
         'Bullet List',
         'Decrease Indent',
         'Increase Indent',
@@ -61,19 +105,30 @@ test.describe(
       await editor.pressSequentially('Formatted outcome note');
 
       await expect(boldButton).toHaveAttribute('aria-pressed', 'true');
-      await expect(editor.locator('strong')).toContainText('Formatted outcome note');
+      await expect(editor.locator('strong, b')).toContainText('Formatted outcome note');
     });
 
-    test('reports the required-field error through the editor description', async ({ page }) => {
-      const editor = page.getByRole('textbox', { name: 'Outcome note' });
+    test(
+      'reports the required-field error through the editor description',
+      {
+        annotation: { type: 'accessibility-expected-scans', description: '1' },
+      },
+      async ({ page, caseDetailsPage }, testInfo) => {
+        const editor = page.getByRole('textbox', { name: 'Outcome note' });
 
-      await editor.focus();
-      await editor.blur();
+        await requiredFieldErrorState.setup({ page, caseDetailsPage });
 
-      await expect(editor).toHaveAttribute('aria-invalid', 'true');
-      await expect(editor).toHaveAttribute('aria-describedby', /OutcomeNote_error/);
-      await expect(page.getByText('Outcome note is required')).toBeVisible();
-    });
+        await expect(editor).toHaveAttribute('aria-invalid', 'true');
+        await expect(editor).toHaveAttribute('aria-describedby', /OutcomeNote_error/);
+        await expect(page.getByText('Outcome note is required')).toBeVisible();
+        await auditAccessibilityPage(page, testInfo, {
+          defaultEngines: requiredFieldErrorState.engines,
+          requiredEngines: requiredFieldErrorState.engines,
+          feature: requiredFieldErrorState.feature,
+          pageState: requiredFieldErrorState.title,
+        });
+      }
+    );
 
     test('exposes italic and underline state through toolbar buttons', async ({ page }) => {
       const editor = page.getByRole('textbox', { name: 'Outcome note' });
@@ -86,7 +141,7 @@ test.describe(
 
       await expect(toolbar.getByRole('button', { name: 'Italic' })).toHaveAttribute('aria-pressed', 'true');
       await expect(toolbar.getByRole('button', { name: 'Underline' })).toHaveAttribute('aria-pressed', 'true');
-      await expect(editor.locator('em')).toContainText('Emphasised and underlined');
+      await expect(editor.locator('em, i')).toContainText('Emphasised and underlined');
       await expect(editor.locator('u')).toContainText('Emphasised and underlined');
     });
 
@@ -95,9 +150,9 @@ test.describe(
       const toolbar = page.getByRole('toolbar', { name: 'Outcome note formatting options' });
 
       await editor.focus();
-      await toolbar.getByRole('button', { name: 'Ordered List' }).click();
+      await toolbar.getByRole('button', { name: 'Numbered List' }).click();
       await editor.pressSequentially('Ordered item');
-      await expect(toolbar.getByRole('button', { name: 'Ordered List' })).toHaveAttribute('aria-pressed', 'true');
+      await expect(toolbar.getByRole('button', { name: 'Numbered List' })).toHaveAttribute('aria-pressed', 'true');
       await expect(editor.locator('ol')).toContainText('Ordered item');
 
       await editor.press('Enter');
@@ -108,17 +163,25 @@ test.describe(
     });
 
     test('keeps the editor and toolbar keyboard reachable', async ({ page }) => {
+      const editor = page.getByRole('textbox', { name: 'Outcome note' });
       const toolbar = page.getByRole('toolbar', { name: 'Outcome note formatting options' });
       const undo = toolbar.getByRole('button', { name: 'Undo' });
       const redo = toolbar.getByRole('button', { name: 'Redo' });
       const bold = toolbar.getByRole('button', { name: 'Bold' });
 
-      await undo.focus();
+      await editor.focus();
+      await page.keyboard.press('Shift+Tab');
       await expect(undo).toBeFocused();
-      await page.keyboard.press('Tab');
+      await page.keyboard.press('ArrowRight');
       await expect(redo).toBeFocused();
-      await page.keyboard.press('Tab');
+      await page.keyboard.press('ArrowRight');
       await expect(bold).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(editor).toBeFocused();
+      await page.keyboard.press('Shift+Tab');
+      await expect(bold).toBeFocused();
+      await page.keyboard.press('ArrowLeft');
+      await expect(redo).toBeFocused();
     });
   }
 );

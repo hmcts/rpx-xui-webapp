@@ -3,6 +3,8 @@ import { promises as fs } from 'node:fs';
 
 import { ApiClient as PlaywrightApiClient, type ApiClientError, type ApiLogEntry, createLogger } from '@hmcts/playwright-common';
 import { test as base, request, type TestInfo } from '@playwright/test';
+import { attachServiceFailure, flushPendingServiceFailures } from '../common/analytics/serviceFailure';
+import { withPhase } from '../common/analytics/phase';
 import { isNetworkTransportError as hasNetworkTransportError } from '../common/failureClassification.js';
 
 export { expect } from '@playwright/test';
@@ -146,6 +148,21 @@ function classifyFailure(
   return 'UNKNOWN';
 }
 
+/** Names the failing service for HTTP 4xx/5xx, timeouts and connection errors seen by the API fixtures (contract section 3). */
+async function attachApiServiceFailures(testInfo: TestInfo, entries: ApiLogEntry[]): Promise<void> {
+  for (const entry of entries) {
+    const status = typeof entry.status === 'number' ? entry.status : 0;
+    if (status > 0 && status < 400) continue;
+    await attachServiceFailure(testInfo, {
+      url: entry.url,
+      method: entry.method,
+      status,
+      durationMs: entry.durationMs,
+      correlationId: entry.correlationId,
+    });
+  }
+}
+
 function annotateApiIdentity(testInfo: TestInfo, role: ApiUserRole): void {
   testInfo.annotations.push({
     type: 'API login identity',
@@ -166,8 +183,12 @@ export const test = base.extend<ApiFixtures>({
   apiLogs: async ({ browserName: _browserName }, use, testInfo) => {
     void _browserName;
     const entries: ApiLogEntry[] = [];
+    await flushPendingServiceFailures(testInfo);
     await use(entries);
-    const needsDiagnostics = ['failed', 'timedOut', 'skipped'].includes(testInfo.status);
+    if (['failed', 'timedOut', 'interrupted'].includes(testInfo.status ?? '')) {
+      await attachApiServiceFailures(testInfo, entries);
+    }
+    const needsDiagnostics = ['failed', 'timedOut', 'skipped'].some((status) => status === testInfo.status);
 
     if (entries.length && needsDiagnostics) {
       const pretty = entries.map((entry) => JSON.stringify(entry, null, 2)).join('\n\n---\n\n');
@@ -255,7 +276,7 @@ export const test = base.extend<ApiFixtures>({
   },
   apiClient: async ({ logger, apiLogs }, use, testInfo) => {
     annotateApiIdentity(testInfo, 'solicitor');
-    const client = await createNodeApiClient('solicitor', logger, apiLogs);
+    const client = await withPhase(testInfo, 'auth', () => createNodeApiClient('solicitor', logger, apiLogs));
     try {
       await use(client);
     } finally {
@@ -274,7 +295,7 @@ export const test = base.extend<ApiFixtures>({
     const clients: PlaywrightApiClient[] = [];
     const factory = async (role: ApiUserRole): Promise<PlaywrightApiClient> => {
       annotateApiIdentity(testInfo, role);
-      const client = await createNodeApiClient(role, logger, apiLogs);
+      const client = await withPhase(testInfo, 'auth', () => createNodeApiClient(role, logger, apiLogs));
       clients.push(client);
       return client;
     };
@@ -431,6 +452,7 @@ async function buildRequestContext(
 
 export const __test__ = {
   annotateApiIdentity,
+  attachApiServiceFailures,
   buildDefaultHeaders,
   buildRequestContext,
   createRedactedApiLogger,

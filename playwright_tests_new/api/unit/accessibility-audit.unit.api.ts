@@ -4,9 +4,12 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 
+import { buildAtceCoverage } from '../../E2E/utils/accessibility/atceCoverage';
+
 import {
   auditAccessibilityPage,
   isAccessibilityStrictMode,
+  REQUIRED_PAGE_STATE_ENGINES,
   resolveAccessibilityEngines,
   type AccessibilityEngine,
 } from '../../E2E/utils/accessibility/accessibilityAudit';
@@ -19,6 +22,67 @@ import {
 const defaultEngines: AccessibilityEngine[] = ['axe', 'wave-like', 'screen-reader', 'lighthouse'];
 
 test.describe('Unified accessibility audit contract', { tag: '@svc-internal' }, () => {
+  test('keeps checks with their own ATCE criterion', () => {
+    const cases = buildAtceCoverage(
+      [],
+      [
+        { criterion: 2, name: 'Date of birth hint', status: 'passed' },
+        { criterion: 3, name: 'Validation error', status: 'passed' },
+      ]
+    );
+    expect(cases.find((item) => item.criterion === 'ATCE-2')?.checks.map(({ name }) => name)).toEqual(['Date of birth hint']);
+  });
+
+  test('reports generic link review signals as needs-manual in the audit and ATCE-9 coverage', async ({ page }) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'a11y-link-review-'));
+    const previousDir = process.env.PW_A11Y_EVIDENCE_DIR;
+    const previousEngines = process.env.A11Y_ENGINES;
+    const previousPlaywrightEngines = process.env.PLAYWRIGHT_A11Y_ENGINES;
+    process.env.PW_A11Y_EVIDENCE_DIR = dir;
+    delete process.env.A11Y_ENGINES;
+    delete process.env.PLAYWRIGHT_A11Y_ENGINES;
+    const attachments = new Map<string, string>();
+    const info = {
+      title: 'generic link review signal',
+      attach: async (name: string, attachment: { body: string | Buffer }) => {
+        attachments.set(name, String(attachment.body));
+      },
+    } as unknown as TestInfo;
+
+    try {
+      await page.setContent(
+        '<html lang="en"><head><title>Links</title></head><body><main><h1>Links</h1><p><a href="/one">Click here</a></p></main></body></html>'
+      );
+      await auditAccessibilityPage(page, info, {
+        defaultEngines: ['axe', 'wave-like'],
+        requiredEngines: [],
+        feature: 'links',
+        pageState: 'generic-link',
+        strict: false,
+      });
+
+      const summary = JSON.parse(attachments.get('accessibility-audit-summary.json')!);
+      expect(summary.outcomes).toContainEqual(
+        expect.objectContaining({
+          engine: 'wave-like',
+          status: 'needs-review',
+          issueCount: 0,
+          reviewCount: 1,
+          reviewRules: ['link-purpose'],
+          rules: [],
+        })
+      );
+      const coverage = JSON.parse(attachments.get('atce-screen-coverage.json')!);
+      expect(coverage.cases.find((entry: { criterion: string }) => entry.criterion === 'ATCE-9')).toMatchObject({
+        status: 'needs-manual',
+      });
+    } finally {
+      restoreEnv('PW_A11Y_EVIDENCE_DIR', previousDir);
+      restoreEnv('A11Y_ENGINES', previousEngines);
+      restoreEnv('PLAYWRIGHT_A11Y_ENGINES', previousPlaywrightEngines);
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
   const previousEngines = process.env.A11Y_ENGINES;
   const previousPlaywrightEngines = process.env.PLAYWRIGHT_A11Y_ENGINES;
   const previousStrict = process.env.A11Y_STRICT;
@@ -42,7 +106,11 @@ test.describe('Unified accessibility audit contract', { tag: '@svc-internal' }, 
       },
     } as unknown as TestInfo;
     await expect(
-      auditAccessibilityPage({} as Page, info, { defaultEngines: ['axe'], feature: 'query', pageState: 'form' })
+      auditAccessibilityPage({} as Page, info, {
+        defaultEngines: ['axe'],
+        feature: 'query',
+        pageState: 'form',
+      })
     ).rejects.toThrow('skipped');
     expect(reason).toContain('No accessibility engines selected');
   });
@@ -212,6 +280,7 @@ test.describe('Unified accessibility audit contract', { tag: '@svc-internal' }, 
       await expect(
         auditAccessibilityPage(page, info, {
           defaultEngines: ['wave-like', 'lighthouse'],
+          requiredEngines: [],
           feature: 'header',
           pageState: 'dialog',
           context: { scenarioId: 'dialog', language: 'cy' },
@@ -228,13 +297,14 @@ test.describe('Unified accessibility audit contract', { tag: '@svc-internal' }, 
       const summary = JSON.parse(attachments.get('accessibility-audit-summary.json')!);
       expect(summary.outcomes).toHaveLength(2);
       expect(summary.outcomes.every((outcome: { status: string }) => outcome.status === 'error')).toBe(true);
-      expect(summary.checks).toEqual([{ name: 'focus returns', status: 'failed', message: 'focus stayed in dialog' }]);
+      expect(summary.checks).toContainEqual({ name: 'focus returns', status: 'failed', message: 'focus stayed in dialog' });
       expect(summary.context).toEqual({ scenarioId: 'dialog', language: 'cy' });
       const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
       expect(manifest[0]).toMatchObject({ status: 'error', context: summary.context });
       await expect(
         auditAccessibilityPage(page, info, {
           defaultEngines: ['lighthouse'],
+          requiredEngines: [],
           feature: 'header',
           pageState: 'dialog',
           runLighthouse: async () => {
@@ -280,6 +350,10 @@ test.describe('Unified accessibility audit contract', { tag: '@svc-internal' }, 
     process.env.A11Y_ENGINES = 'lighthouse';
     expect(resolveAccessibilityEngines(['axe', 'wave-like', 'screen-reader'])).toEqual([]);
     expect(resolveAccessibilityEngines(['lighthouse'])).toEqual(['lighthouse']);
+    expect(resolveAccessibilityEngines(['lighthouse'], REQUIRED_PAGE_STATE_ENGINES)).toEqual([
+      'lighthouse',
+      ...REQUIRED_PAGE_STATE_ENGINES,
+    ]);
   });
 
   test('rejects unknown engine names instead of silently running no audits', () => {

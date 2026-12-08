@@ -14,22 +14,6 @@ import {
 
 export async function setupRoleAllocationMockRoutes(page: Page, options: { status?: number; isCaseAllocator?: boolean } = {}) {
   const routeClosure = await installSameOriginApiRouteClosure(page);
-  const casePath = `/cases/case-details/IA/Asylum/${allocationCaseId}`;
-  await page.route(
-    (url) => url.pathname === casePath || url.pathname.startsWith(`${casePath}/`),
-    async (route) => {
-      const request = route.request();
-      if (request.method() !== 'GET' || request.resourceType() !== 'document' || !request.isNavigationRequest()) {
-        await route.fallback();
-        return;
-      }
-
-      // Bootstrap Angular at the case URL using the preview's app shell and its response headers.
-      const shellUrl = new URL('/index.html', request.url()).href;
-      const response = await route.fetch({ url: shellUrl, maxRedirects: 0 });
-      await route.fulfill({ response });
-    }
-  );
   await setupRolesAndAccessMockRoutes(page, {
     caseId: allocationCaseId,
     records: [existingJudicialRole],

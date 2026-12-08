@@ -99,27 +99,60 @@ function injectAccessibilityWorkspace(root, entries, _issueSummary, developerHin
       );
     if (!rules.length && entry.rules.length) continue;
     for (const rule of new Set(rules.length ? rules : ['Unclassified finding'])) {
-      const key = JSON.stringify([entry.engine, rule, outcome(entry)]);
+      const finding = entry.findings?.find((item) => item.rule === rule);
+      const targets = finding?.targets?.length
+        ? finding.targets
+        : entry.rules.length === 1 && !entry.reviewCount && !entry.reviewRules?.length
+          ? entry.targets
+          : [];
+      // Matching selectors are candidates for a shared fix, not proof of a common source owner.
+      const identity = targets?.length ? [...new Set(targets)].sort() : ['unmapped', contextKey(entry)];
+      const key = JSON.stringify([entry.engine, rule, outcome(entry), entry.feature, identity]);
       if (!groups.has(key)) groups.set(key, { rule, entries: [], status: outcome(entry) });
       groups.get(key).entries.push(entry);
     }
   }
-  const groupRows = [...groups.values()]
+  const families = new Map();
+  [...groups.values()]
     .sort(
       (a, b) => new Set(b.entries.map(contextKey)).size - new Set(a.entries.map(contextKey)).size || a.rule.localeCompare(b.rule)
     )
-    .map((group) => {
+    .forEach((group) => {
       const count = new Set(group.entries.map(contextKey)).size;
       // Targets belong to the full record, not necessarily this individual rule.
       const hints = developerHints(
         group.entries.map((entry) => ({ ...entry, rules: [group.rule], targets: [] })),
         { includeSourceHints: false }
       );
-      return `<details class="a11y-issue-group" data-source="${escape(group.entries[0].engine)}" data-count="${count}" data-status="${escape(group.status)}">
+      const sourceHints = [...new Set(developerHints(group.entries, { sourceHintsOnly: true }))].filter((hint) =>
+        hint.startsWith('Source starting point:')
+      );
+      const fixLocation = sourceHints.length
+        ? `<p>Candidate source locations — verify ownership before changing a shared component:</p><ul>${sourceHints.map((hint) => `<li>${escape(hint)}</li>`).join('')}</ul>`
+        : '<p>Source location not established. Inspect the linked DOM evidence and trace the owning component or configuration before choosing a fix.</p>';
+      const familyKey = JSON.stringify([group.entries[0].engine, group.rule, group.status]);
+      if (!families.has(familyKey))
+        families.set(familyKey, {
+          rule: group.rule,
+          engine: group.entries[0].engine,
+          status: group.status,
+          contexts: new Set(),
+          rows: [],
+        });
+      const family = families.get(familyKey);
+      group.entries.forEach((entry) => family.contexts.add(contextKey(entry)));
+      const row = `<details class="a11y-issue-group" data-source="${escape(group.entries[0].engine)}" data-count="${count}" data-status="${escape(group.status)}">
       <summary><strong>${escape(group.rule)}</strong><span>${count} affected context${count === 1 ? '' : 's'}</span><span>${escape(label(group.entries[0]))}</span><span class="a11y-status">${escape(outcomes[group.status])}</span></summary>
       <div class="a11y-group-body"><div class="a11y-fix-guidance"><h3>What to investigate</h3><ul>${hints.map((hint) => `<li>${escape(hint)}</li>`).join('')}</ul></div>
-      <h3>Affected pages and states</h3>${group.entries.map((entry) => details({ ...entry, rules: [group.rule] })).join('')}</div></details>`;
-    })
+      <h3>Where to fix</h3>${fixLocation}<p>These occurrences are a candidate shared problem. Matching rules and DOM targets do not prove a single root cause. Confirm ownership and split different causes before fixing.</p><h3>Affected pages and states</h3>${group.entries.map((entry) => details({ ...entry, rules: [group.rule] })).join('')}</div></details>`;
+      family.rows.push(row);
+    });
+  const familyRows = [...families.values()]
+    .sort((a, b) => b.contexts.size - a.contexts.size || a.rule.localeCompare(b.rule))
+    .map(
+      (family) =>
+        `<details class="a11y-problem-family"><summary><strong>${escape(family.rule.replace(/^behavior:/, '').replace(/-/g, ' '))}</strong> · ${family.contexts.size} affected contexts · ${escape(sources[family.engine]?.[0] ?? family.engine)} · ${escape(outcomes[family.status])}</summary><p>${family.rows.length} separate target group(s). This is a problem family, not a verified shared root cause. Inspect each target and ownership before combining fixes.</p>${family.rows.join('')}</details>`
+    )
     .join('');
   const options = (values) => values.map(([value, text]) => `<option value="${escape(value)}">${escape(text)}</option>`).join('');
   const sourceRows = Object.entries(sources)
@@ -138,13 +171,13 @@ function injectAccessibilityWorkspace(root, entries, _issueSummary, developerHin
   root.querySelector('body')?.insertAdjacentHTML(
     'beforeend',
     `<div id="TabAccessibility" class="main-tabcontent" style="display:none"><main class="a11y-workspace">
-    <header class="a11y-intro"><p class="a11y-eyebrow">ACCESSIBILITY · DEVELOPER WORKSPACE</p><h1>Accessibility findings</h1><p>Choose a rule, inspect an affected state, then follow the evidence to the fix.</p>
+    <header class="a11y-intro"><p class="a11y-eyebrow">ACCESSIBILITY · DEVELOPER WORKSPACE</p><h1>Accessibility problems and fix locations</h1><p>Start with a candidate problem and where to investigate its fix. Expand it to see every affected screen and its evidence.</p>
     <nav aria-label="Accessibility sections"><a href="#a11y-patterns">Issues</a><a href="#a11y-evidence">All evidence</a><a href="#a11y-sources">Tools and guidance</a></nav></header>
-    <div class="a11y-metrics"><div><strong>${groups.size}</strong>Tool / rule / outcome groups</div><div><strong>${new Set(entries.map(contextKey)).size}</strong>Recorded journey contexts</div><div><strong>${blocked}</strong>Blocked, error or unavailable records</div></div>
-    <p class="a11y-note">Groups are not unique defects or a conformance score. Different tools may detect the same barrier. Missing evidence is not a pass. Test execution results remain in Dashboard and Tests.</p>
+    <div class="a11y-metrics"><div><strong>${families.size}</strong>Problem families</div><div><strong>${new Set(entries.map(contextKey)).size}</strong>Recorded journey contexts</div><div><strong>${blocked}</strong>Blocked, error or unavailable records</div></div>
+    <p class="a11y-note">Failed tests count executions, not distinct accessibility defects. Problems repeat across screens. Candidate groups keep different tools, rules, outcomes, features and DOM targets separate; unmapped occurrences remain separate. Cross-tool duplicates require source verification. Blocked checks and scanner errors are evidence gaps, not product defects. Missing evidence is not a pass. Test execution results remain in Dashboard and Tests.</p>
     <div class="a11y-controls"><label>Search journeys, rules or personas<input id="a11y-search" type="search" placeholder="Try: heading, cy, solicitor"></label><label>Source<select aria-label="Source" id="a11y-source"><option value="">All sources</option>${options([...new Set(entries.map((e) => e.engine))].map((engine) => [engine, sources[engine]?.[0] ?? engine]))}</select></label><label>Outcome<select aria-label="Outcome" id="a11y-status"><option value="">All outcomes</option>${options([...new Set([...entries, ...groupedEntries].map(outcome))].map((status) => [status, outcomes[status] || status]))}</select></label><button type="button" id="a11y-clear">Clear filters</button></div>
     <p id="a11y-results" role="status"></p>
-    <section id="a11y-patterns"><h2>Issues to investigate</h2><p>Most affected contexts first. Expand a rule for guidance and page evidence. Matching summary rules are omitted here only when detailed findings exist for the same context.</p>${groupRows}<p id="a11y-empty" hidden>No matching issue groups. Check all evidence for passed checks, unavailable outcomes and missing coverage.</p></section>
+    <section id="a11y-patterns"><h2>Issues to investigate</h2><p>Most affected contexts first. Expand a rule for guidance and page evidence. Matching summary rules are omitted here only when detailed findings exist for the same context.</p>${familyRows}<p id="a11y-empty" hidden>No matching issue groups. Check all evidence for passed checks, unavailable outcomes and missing coverage.</p></section>
     <section id="a11y-evidence"><h2>All evidence</h2><details id="a11y-all-records"><summary>Browse all ${entries.length} records, including summaries and coverage gaps</summary><p>Summary records can repeat scanner findings. Counts cover recorded contexts only, not every webapp route.</p>${entries.map(details).join('')}</details></section>
     <section id="a11y-sources"><h2>Tools and guidance</h2><details><summary>Tool coverage and limitations</summary><ul class="a11y-source-grid">${sourceRows}</ul><p>Automated and heuristic checks cannot establish full accessibility or replace assistive-technology testing.</p>
     <p>The automated rule selection includes WCAG 2.0, 2.1 and 2.2 levels A and AA. GOV.UK's current minimum is WCAG 2.2 AA. Rule selection is not proof that every criterion or journey has been tested.</p>

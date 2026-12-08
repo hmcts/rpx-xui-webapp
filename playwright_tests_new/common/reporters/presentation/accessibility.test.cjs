@@ -54,6 +54,35 @@ const { parse } = require('node-html-parser');
   );
   assert.equal(grouped.querySelector('.a11y-issue-group[data-source="axe"]').getAttribute('data-count'), '2');
   assert.equal(grouped.querySelectorAll('.a11y-issue-group[open]').length, 0, 'evidence starts collapsed');
+  const distinct = parse(
+    enhanceDashboardHtml(
+      shell,
+      [],
+      [
+        entries[0],
+        { ...entries[0], testTitle: 'Repeated screen' },
+        { ...entries[0], targets: ['#different-control'] },
+        { ...entries[0], feature: 'Unrelated feature' },
+        { ...entries[0], engine: 'wave-like' },
+        { ...entries[0], targets: [], testTitle: 'Unmapped one' },
+        { ...entries[0], targets: [], testTitle: 'Unmapped two' },
+      ]
+    )
+  );
+  assert.equal(
+    distinct.querySelectorAll('.a11y-issue-group').length,
+    6,
+    'repeat screens together but keep different targets, features, scanners and unmapped occurrences separate'
+  );
+  assert.match(distinct.querySelector('.a11y-issue-group').textContent, /2 affected contexts/);
+  assert.equal(
+    distinct.querySelectorAll('.a11y-problem-family').length,
+    2,
+    'overview groups evidence by scanner and rule without merging separate target groups'
+  );
+  assert.match(distinct.textContent, /Source location not established/);
+  assert.doesNotMatch(distinct.textContent, /Candidate source locations/);
+  assert.match(distinct.textContent, /Failed tests count executions, not distinct accessibility defects/);
   const contracts = parse(
     enhanceDashboardHtml(
       shell,
@@ -177,7 +206,7 @@ const { parse } = require('node-html-parser');
     const root = page.locator('.a11y-workspace');
     await root.waitFor();
     await page.addScriptTag({ path: require.resolve('axe-core/axe.min.js') });
-    assert.equal(await root.locator('.a11y-issue-group:visible').count(), 2);
+    assert.equal(await root.locator('.a11y-problem-family:visible').count(), 2);
     assert.equal(await root.locator('.a11y-evidence-card:visible').count(), 0);
     await root.locator('#a11y-all-records > summary').click();
     await page.getByLabel('Search journeys, rules or personas').fill('cy');
@@ -193,6 +222,11 @@ const { parse } = require('node-html-parser');
     assert.equal(await root.getByRole('button', { name: /review|export|import/i }).count(), 0);
     await root.getByRole('link', { name: 'Issues', exact: true }).click();
     assert.equal(await page.locator(':focus').textContent(), 'Issues to investigate');
+    await root.locator('.a11y-problem-family').evaluateAll((families) =>
+      families.forEach((family) => {
+        family.open = true;
+      })
+    );
     const labelGroup = root.locator('.a11y-issue-group[data-source="axe"]');
     await labelGroup.locator(':scope > summary').click();
     const labelCard = labelGroup.locator('.a11y-evidence-card');
@@ -232,8 +266,8 @@ const { parse } = require('node-html-parser');
     await page.goto(pathToFileURL(investigationReport).href);
     await page.locator('#a11y-workspace-tab').click();
     await page.getByLabel('Outcome', { exact: true }).selectOption('needs-review');
-    assert.equal(await page.locator('.a11y-issue-group:visible').count(), 1);
-    assert.match(await page.locator('.a11y-issue-group:visible').innerText(), /color-contrast/);
+    assert.equal(await page.locator('.a11y-problem-family:visible').count(), 1);
+    assert.match(await page.locator('.a11y-problem-family:visible').innerText(), /color contrast/);
     await page.locator('#a11y-all-records > summary').click();
     assert.equal(
       await page.locator('#a11y-all-records .a11y-evidence-card:visible').count(),
@@ -241,10 +275,10 @@ const { parse } = require('node-html-parser');
       'mixed record remains discoverable for investigation'
     );
     await page.getByRole('button', { name: 'Clear filters' }).click();
-    assert.equal(await page.locator('.a11y-issue-group:visible').count(), 2, 'confirmed and uncertain rules stay separate');
+    assert.equal(await page.locator('.a11y-problem-family:visible').count(), 2, 'confirmed and uncertain rules stay separate');
     await page.goto(pathToFileURL(scaleReport).href);
     await page.locator('#a11y-workspace-tab').click();
-    assert.equal(await page.locator('.a11y-issue-group:visible').count(), 26);
+    assert.equal(await page.locator('.a11y-problem-family:visible').count(), 26);
     assert.equal(await page.locator('.a11y-evidence-card:visible').count(), 0);
     assert(
       await page.locator('.a11y-workspace').evaluate((node) => node.offsetHeight < 5000),

@@ -1684,9 +1684,9 @@ function enhanceGeneratedReport(outputFolder, featureStats, testMetadata = []) {
     root.querySelector('#odhin-a11y-remediation')?.remove();
     if (remediationPack) {
       root
-        .querySelector('body')
+        .querySelector('#a11y-sources')
         ?.insertAdjacentHTML(
-          'afterbegin',
+          'beforeend',
           `<section id="odhin-a11y-remediation" aria-labelledby="odhin-a11y-remediation-title"><h2 id="odhin-a11y-remediation-title">Accessibility remediation pack</h2><p>Investigate report findings with the developer instructions and structured evidence. Candidate groups require verification.</p><ul><li><a href="./ACCESSIBILITY_FIX_INSTRUCTIONS.md" download>Download remediation instructions</a></li><li><a href="./accessibility-findings.json" download>Download structured findings</a></li></ul></section>`
         );
     }

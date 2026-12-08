@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 
 import {
   findUnexpectedAxeViolations,
+  isKnownAxeViolationExpired,
   summarizeAxeViolations,
   type KnownAxeViolation,
 } from '../../E2E/utils/accessibility/axeKnownViolations';
@@ -32,6 +33,8 @@ test.describe('axe known violation baseline', { tag: '@svc-internal' }, () => {
         id: 'label',
         description: 'Ensure every form element has a label',
         maxNodes: 1,
+        reason: 'Unit fixture',
+        reviewBy: '2999-12-31',
       },
     ];
 
@@ -80,7 +83,14 @@ test.describe('axe known violation baseline', { tag: '@svc-internal' }, () => {
 
   test('rejects a replacement node when a known finding declares its targets', () => {
     const knownViolations: KnownAxeViolation[] = [
-      { id: 'label', description: 'Ensure every form element has a label', maxNodes: 1, targets: ['#reason'] },
+      {
+        id: 'label',
+        description: 'Ensure every form element has a label',
+        maxNodes: 1,
+        targets: ['#reason'],
+        reason: 'Unit fixture',
+        reviewBy: '2999-12-31',
+      },
     ];
 
     expect(
@@ -89,5 +99,31 @@ test.describe('axe known violation baseline', { tag: '@svc-internal' }, () => {
         knownViolations
       )
     ).toEqual([{ id: 'label', description: 'Ensure every form element has a label', nodeCount: 1, targets: ['#other'] }]);
+  });
+
+  test('stops suppressing a finding once its review date has passed', () => {
+    const finding = { id: 'label', description: 'Ensure every form element has a label', nodeCount: 1 };
+    const known: KnownAxeViolation = {
+      id: 'label',
+      description: 'Ensure every form element has a label',
+      maxNodes: 1,
+      reason: 'Unit fixture',
+      reviewBy: '2027-03-31',
+    };
+
+    expect(findUnexpectedAxeViolations([finding], [known], new Date('2027-03-31T12:00:00Z'))).toEqual([]);
+    expect(findUnexpectedAxeViolations([finding], [known], new Date('2027-04-01T00:00:01Z'))).toEqual([finding]);
+  });
+
+  test('treats an unreadable review date as expired', () => {
+    const known: KnownAxeViolation = {
+      id: 'label',
+      description: 'Ensure every form element has a label',
+      maxNodes: 1,
+      reason: 'Unit fixture',
+      reviewBy: 'next quarter',
+    };
+
+    expect(isKnownAxeViolationExpired(known, new Date('2026-01-01T00:00:00Z'))).toBe(true);
   });
 });

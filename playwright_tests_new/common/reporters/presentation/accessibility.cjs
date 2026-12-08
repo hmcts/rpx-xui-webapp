@@ -144,7 +144,7 @@ function injectAccessibilityWorkspace(root, entries, _issueSummary, developerHin
       const row = `<details class="a11y-issue-group" data-source="${escape(group.entries[0].engine)}" data-count="${count}" data-status="${escape(group.status)}">
       <summary><strong>${escape(group.rule)}</strong><span>${count} affected context${count === 1 ? '' : 's'}</span><span>${escape(label(group.entries[0]))}</span><span class="a11y-status">${escape(outcomes[group.status])}</span></summary>
       <div class="a11y-group-body"><div class="a11y-fix-guidance"><h3>What to investigate</h3><ul>${hints.map((hint) => `<li>${escape(hint)}</li>`).join('')}</ul></div>
-      <h3>Where to fix</h3>${fixLocation}<p>These occurrences are a candidate shared problem. Matching rules and DOM targets do not prove a single root cause. Confirm ownership and split different causes before fixing.</p><h3>Affected pages and states</h3>${group.entries.map((entry) => details({ ...entry, rules: [group.rule] })).join('')}</div></details>`;
+      <div class="a11y-unmapped-location"><h3>Where to fix</h3>${fixLocation}<p>These occurrences are a candidate shared problem. Matching rules and DOM targets do not prove a single root cause. Confirm ownership and split different causes before fixing.</p></div><h3>Affected pages and states</h3>${group.entries.map((entry) => details({ ...entry, rules: [group.rule] })).join('')}</div></details>`;
       family.rows.push(row);
     });
   const familyRows = [...families.values()]
@@ -193,4 +193,45 @@ function injectAccessibilityWorkspace(root, entries, _issueSummary, developerHin
     </main></div><script id="a11y-workspace-script">${fs.readFileSync(path.join(__dirname, 'accessibility.js'), 'utf8')}</script>`
   );
 }
-module.exports = { injectAccessibilityWorkspace };
+function applyAccessibilitySourceLocations(root, analysis) {
+  if (!analysis) return;
+  const kinds = {
+    'product-owner': 'Product source owner',
+    'route-input': 'Route title input',
+    'check-implementation': 'Check implementation — not a product fix',
+  };
+  for (const family of root.querySelectorAll('.a11y-problem-family')) {
+    const group = family.querySelector('.a11y-issue-group');
+    const rule = group?.querySelector('summary strong')?.textContent;
+    const records = analysis.records.filter(
+      (record) =>
+        record.rule === rule &&
+        record.engine === group?.getAttribute('data-source') &&
+        record.outcome === group?.getAttribute('data-status')
+    );
+    const locations = new Map();
+    for (const record of records)
+      for (const location of record.locations) locations.set(`${location.file}:${location.line}:${location.kind}`, location);
+    const mapped = records.filter((record) =>
+      record.locations.some((location) => location.kind === 'product-owner' || location.kind === 'route-input')
+    ).length;
+    const available = records.filter((record) => record.nativeEvidenceAvailable).length;
+    const coverage = records.length
+      ? `${mapped} of ${records.length} evidence records have a matched product source owner; ${records.length - available} lack readable native evidence.`
+      : 'No rule-correlated source evidence was retained for this family.';
+    const rows = [...locations.values()]
+      .map(
+        (location) =>
+          `<li><strong>${escape(kinds[location.kind] || location.kind)}</strong><p><code>${escape(location.file)}:${location.line}</code></p><pre><code>${escape(location.excerpt)}</code></pre><p>${escape(location.reason)}</p></li>`
+      )
+      .join('');
+    family.querySelectorAll('.a11y-unmapped-location, .a11y-group-body > .a11y-fix-guidance').forEach((node) => node.remove());
+    family
+      .querySelector('summary')
+      ?.insertAdjacentHTML(
+        'afterend',
+        `<section class="a11y-source-locations a11y-fix-guidance"><h3>Where to fix or verify the check</h3><p>${escape(coverage)}</p>${rows ? `<ul class="a11y-source-list">${rows}</ul>` : '<p>No product file or line is verified for these records. The agent download retains the evidence gaps; a generic selector is not source ownership.</p>'}<p class="a11y-note">Line references are verified in the reference checkout and file-hashed in the agent download. The historical deployed application revision remains unverified.</p></section>`
+      );
+  }
+}
+module.exports = { injectAccessibilityWorkspace, applyAccessibilitySourceLocations, outcome };

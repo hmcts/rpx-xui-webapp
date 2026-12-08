@@ -200,6 +200,18 @@ const { parse } = require('node-html-parser');
     const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
     page.setDefaultTimeout(10_000);
     await page.goto(pathToFileURL(report).href);
+    if (nativeRows.length) {
+      assert.equal(
+        await page.getByRole('button', { name: 'Compact view', exact: true }).count(),
+        1,
+        'saved report controls must not duplicate on regeneration'
+      );
+      assert.equal(await page.getByRole('button', { name: 'Reset layout', exact: true }).count(), 1);
+      assert.equal(await page.locator('.report-metrics').count(), 1);
+      assert.equal(await page.locator('.report-filters').count(), 1);
+      assert.equal(await page.locator('.report-test-scroll').count(), 1);
+      assert.equal(await page.locator('#test-list-table .test-detail-link .test-detail-link').count(), 0);
+    }
     await page.locator('#a11y-workspace-tab').click();
     assert.equal(await page.locator('.main-tablinks.active').count(), 1, 'only the selected report tab is highlighted');
     assert(await page.locator('#a11y-workspace-tab').evaluate((node) => node.classList.contains('active')));
@@ -287,7 +299,7 @@ const { parse } = require('node-html-parser');
     await page.screenshot({ path: path.join(output, 'workspace-scale.png'), fullPage: true });
     if (nativeRows.length) {
       await page.goto(pathToFileURL(dashboard).href);
-      assert.equal(await page.locator('.feature-toggle').count(), 2);
+      assert.equal(await page.locator('.feature-toggle').count(), new Set(metadata.map((entry) => entry.feature)).size);
       assert.equal(await page.locator('.feature-tests:visible').count(), 0, 'feature states start collapsed');
       await page.locator('.feature-toggle').filter({ hasText: 'Case list' }).click();
       assert.equal(await page.locator('.feature-tests:visible').count(), 1);

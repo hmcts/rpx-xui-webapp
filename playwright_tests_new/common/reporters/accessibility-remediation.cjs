@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { redactText, redactUrl } = require('./failure-context.cjs');
+const { analyseAccessibilitySources } = require('./accessibility-source-locations.cjs');
 
 const instructionsFile = 'ACCESSIBILITY_FIX_INSTRUCTIONS.md';
 const findingsFile = 'accessibility-findings.json';
@@ -41,7 +42,6 @@ function familyFor(rule) {
 // Project only the structured facts needed for triage; raw report artifacts stay protected.
 function investigationData(evidenceDir, entries, warnings) {
   const files = new Map();
-  const summaryFiles = new Set(entries.filter((entry) => entry.engine === 'summary').map((entry) => entry.jsonFileName));
   for (const entry of entries) {
     for (const name of [entry.htmlFileName, entry.jsonFileName, entry.screenshotFileName]) {
       if (!name || files.has(name)) continue;
@@ -59,8 +59,8 @@ function investigationData(evidenceDir, entries, warnings) {
         }
         const bytes = fs.readFileSync(descriptor);
         files.set(name, {
-          // Only page summaries need to remain in memory after hashing.
-          bytes: summaryFiles.has(name) && bytes.length <= 1024 * 1024 ? bytes : undefined,
+          // Retain bounded JSON for structured page and source-ownership projections only.
+          bytes: name.endsWith('.json') && bytes.length <= 1024 * 1024 ? bytes : undefined,
           sha256: createHash('sha256').update(bytes).digest('hex'),
         });
       } catch {
@@ -142,6 +142,7 @@ function investigationData(evidenceDir, entries, warnings) {
         : strictValues[0];
   return {
     strictMode,
+    sourceAnalysis: analyseAccessibilitySources(entries, files),
     data: {
       privacy:
         'Privacy-minimized structured data, not guaranteed sanitized or publicly shareable. Protected raw artifacts are not embedded.',
@@ -324,14 +325,21 @@ function writeAccessibilityRemediationPack(outputFolder, entries, evidenceWarnin
     grouping:
       'Candidate groups by feature, persona/language/setup, rule family and selector. These are not confirmed root causes or PR counts.',
     investigation: investigation.data,
+    sourceAnalysis: investigation.sourceAnalysis,
     warnings: Array.from(warnings).sort(),
     findings,
   };
   const template = fs.readFileSync(path.join(__dirname, 'accessibility-fix-instructions.md'), 'utf8');
   const overview = `\n## This report\n\n${entries.length} evidence entries; ${summaries.length} page summaries; ${findings.length} candidate groups; ${pack.warnings.length} evidence warnings.\n\nOpen [the structured findings](./${findingsFile}) for classifications, context, selectors and relative evidence links. Counts are observations, not confirmed defects. Zero groups does not establish accessibility conformance.\n`;
+  const sourceLocations = new Map(
+    pack.sourceAnalysis.records
+      .flatMap((record) => record.locations)
+      .map((location) => [`${location.file}:${location.line}:${location.kind}`, location])
+  );
+  const sourceOverview = `\n## Reference source ownership\n\nReference checkout: ${pack.sourceAnalysis.referenceRevision || 'unknown'}. These are current source owners and check implementations, not a claim about the historical deployed revision. Match each structured finding's rule and evidence JSON filename to sourceAnalysis.records. Only product-owner/route-input records identify product code; check-implementation records identify how the signal was produced. Missing or contradictory evidence must remain unresolved. Full source/evidence digests and source excerpts are in the JSON download.\n\n${[...sourceLocations.values()].map((location) => `- ${location.kind}: ${location.file}:${location.line} — ${location.reason}`).join('\n')}\n`;
   const flags = fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_TRUNC | fs.constants.O_NOFOLLOW;
   fs.writeFileSync(path.join(outputFolder, findingsFile), `${JSON.stringify(pack, null, 2)}\n`, { flag: flags });
-  fs.writeFileSync(path.join(outputFolder, instructionsFile), template + overview, { flag: flags });
+  fs.writeFileSync(path.join(outputFolder, instructionsFile), template + overview + sourceOverview, { flag: flags });
   return pack;
 }
 

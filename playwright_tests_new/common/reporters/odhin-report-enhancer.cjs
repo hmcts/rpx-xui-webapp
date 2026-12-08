@@ -5,8 +5,8 @@ const fs = require('fs');
 const path = require('path');
 const { parse } = require('node-html-parser');
 const { safeEvidenceFile, writeAccessibilityRemediationPack } = require('./accessibility-remediation.cjs');
-const { applyPresentation } = require('./presentation/enhance.cjs');
-const { injectAccessibilityWorkspace } = require('./presentation/accessibility.cjs');
+const { applyPresentation, removePresentationArtifacts } = require('./presentation/enhance.cjs');
+const { injectAccessibilityWorkspace, applyAccessibilitySourceLocations } = require('./presentation/accessibility.cjs');
 const { redactText } = require('./failure-context.cjs');
 
 const evidenceLinkAttributes = ' target="_blank" rel="noopener noreferrer"';
@@ -1545,6 +1545,7 @@ function enhanceDashboardHtml(
   const normalizedStats = normalizeFeatureStats(featureStats);
   const normalizedEvidenceEntries = normalizeEvidenceEntries(evidenceEntries);
   const root = parse(htmlWithDefaultTestRows);
+  removePresentationArtifacts(root);
   injectEnhancerStyles(root);
   root.querySelector('#TabNodeApi')?.remove();
   root.querySelector('.main-tablinks[onclick*="TabNodeApi"]')?.remove();
@@ -1552,7 +1553,9 @@ function enhanceDashboardHtml(
   removeAccessibilityTableEnhancements(root);
 
   if (normalizedStats.length) {
-    replaceDashboardBlock(root, 'Files Summary', buildFeatureOverviewBlock(normalizedStats));
+    const overview = root.querySelector('#odhin-feature-summary');
+    if (overview) overview.replaceWith(parse(buildFeatureOverviewBlock(normalizedStats)));
+    else replaceDashboardBlock(root, 'Files Summary', buildFeatureOverviewBlock(normalizedStats));
     removeDuplicateFeatureStatusBlock(root);
     stripLegacyFileChartArtifacts(root);
   }
@@ -1683,12 +1686,16 @@ function enhanceGeneratedReport(outputFolder, featureStats, testMetadata = []) {
     const root = parse(nextHtml);
     root.querySelector('#odhin-a11y-remediation')?.remove();
     if (remediationPack) {
+      applyAccessibilitySourceLocations(root, remediationPack.sourceAnalysis);
       root
-        .querySelector('#a11y-sources')
+        .querySelector('.a11y-intro')
         ?.insertAdjacentHTML(
-          'beforeend',
-          `<section id="odhin-a11y-remediation" aria-labelledby="odhin-a11y-remediation-title"><h2 id="odhin-a11y-remediation-title">Accessibility remediation pack</h2><p>Investigate report findings with the developer instructions and structured evidence. Candidate groups require verification.</p><ul><li><a href="./ACCESSIBILITY_FIX_INSTRUCTIONS.md" download>Download remediation instructions</a></li><li><a href="./accessibility-findings.json" download>Download structured findings</a></li></ul></section>`
+          'afterend',
+          `<section id="odhin-a11y-remediation" class="a11y-handoff" aria-labelledby="odhin-a11y-remediation-title"><h2 id="odhin-a11y-remediation-title">Agent handoff</h2><p>Download both files together. Instructions describe the investigation workflow; structured findings contain affected states, evidence references and source ownership.</p><div class="a11y-downloads"><a href="./ACCESSIBILITY_FIX_INSTRUCTIONS.md" download>Download agent instructions (.md)</a><a href="./accessibility-findings.json" download>Download findings and source evidence (.json)</a></div></section>`
         );
+      root
+        .querySelector('.a11y-intro nav')
+        ?.insertAdjacentHTML('beforeend', '<a href="#odhin-a11y-remediation">Agent handoff</a>');
     }
     fs.writeFileSync(filePath, root.toString(), 'utf8');
   });

@@ -1,4 +1,45 @@
 /* Self-contained Odhín 1.1.8 presentation pilot. No external fonts or assets. */
+.a11y-handoff {
+  padding: 1.25rem;
+  margin: 1.5rem 0;
+  border: 1px solid var(--report-line);
+  border-left: 4px solid var(--report-accent);
+  border-radius: 12px;
+  background: var(--report-surface);
+}
+.a11y-downloads {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.5rem;
+}
+.a11y-workspace code {
+  color: var(--report-ink);
+  background: var(--report-soft);
+  overflow-wrap: anywhere;
+}
+.a11y-downloads a {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.a11y-source-locations {
+  margin: 1rem 0;
+}
+.a11y-source-list {
+  padding-left: 1.25rem;
+}
+.a11y-source-list > li {
+  padding: 0.75rem 0;
+}
+.a11y-source-list pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--report-soft);
+  padding: 0.75rem;
+  border-radius: 0.5rem;
+}
+.a11y-source-list code {
+  white-space: inherit;
+}
 :root[data-applied-mode] {
   --report-bg: #f3f5fa;
   --report-surface: #fff;

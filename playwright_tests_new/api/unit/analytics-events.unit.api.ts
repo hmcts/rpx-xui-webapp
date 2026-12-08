@@ -369,7 +369,8 @@ test.describe('failed-attempt test telemetry (PW_TEST_TELEMETRY)', () => {
       fetchImpl: fetchImpl as never,
     });
     expect(requested).toBe(`https://xui-webapp-pr-1.preview.platform.hmcts.net/api/_test/log-slice?trace_id=${current.traceId}`);
-    expect(headers?.authorization).toBe('Bearer svc');
+    expect(headers?.['x-test-telemetry-secret']).toBe('svc');
+    expect(headers?.authorization).toBeUndefined();
     const detail = shardOf(current);
     const slice = detail.find((event) => event.event === 'server.slice');
     expect(slice).toMatchObject({ count: 1 });

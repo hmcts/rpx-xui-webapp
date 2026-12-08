@@ -434,7 +434,7 @@ async function fetchServerSlice(
     const token = env.PW_TEST_TELEMETRY_TOKEN?.trim();
     const response = await withTimeout(
       doFetch(url.toString(), {
-        headers: { accept: 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+        headers: { accept: 'application/json', ...(token ? { 'x-test-telemetry-secret': token } : {}) },
         signal: AbortSignal.timeout(timeoutMs),
       }),
       timeoutMs

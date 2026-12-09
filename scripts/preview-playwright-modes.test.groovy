@@ -6,16 +6,20 @@ def aborted = loader.parseClass(
 )
 
 def source = new File('Jenkinsfile_CNP').text
-def start = source.indexOf('    def previewPlaywrightMode =')
+for (parameter in ['RUN_PLAYWRIGHT_ACCESSIBILITY', 'INCLUDE_PLAYWRIGHT_ACCESSIBILITY']) {
+    assert (source =~ /booleanParam\(\s*name: '${parameter}',\s*defaultValue: false/).find()
+}
+assert !source.contains('PREVIEW_PLAYWRIGHT_MODE')
+def start = source.indexOf('    def previewAccessibilityOnly =')
 assert start >= 0 : 'Preview needs a smoke skip hook before the library invokes the runner'
 def runSuites = source.substring(source.indexOf('def runPreviewPlaywrightSuites('), source.indexOf('withPipeline(type, product, component)'))
 def callbacks = source.substring(start, source.indexOf("    afterAlways('smoketest:aat')", start))
 
-def validate = { mode, legacy, standardFailure, expected ->
+def validate = { accessibilityOnly, includeAccessibility, standardFailure, expected ->
     def calls = []
     def env = [:]
     def context = new Binding([
-        params: [PREVIEW_PLAYWRIGHT_MODE: mode, RUN_PLAYWRIGHT_ACCESSIBILITY: legacy],
+        params: [RUN_PLAYWRIGHT_ACCESSIBILITY: accessibilityOnly, INCLUDE_PLAYWRIGHT_ACCESSIBILITY: includeAccessibility],
         env: env,
         before: { name, body -> body() },
         afterAlways: { name, body ->
@@ -66,15 +70,14 @@ def validate = { mode, legacy, standardFailure, expected ->
 }
 
 def standard = ['smoke', 'api', 'playwrightIntegration', 'playwrightE2E']
-validate(null, false, null, standard)
-validate('Standard', false, null, standard)
-validate('Accessibility only', false, null, ['accessibility'])
-validate('Standard + Accessibility', false, null, standard + 'accessibility')
+validate(null, null, null, standard)
+validate(false, false, null, standard)
+validate(true, false, null, ['accessibility'])
+validate(false, true, null, standard + 'accessibility')
+validate(true, true, null, ['accessibility'])
 def failure = new RuntimeException('standard suite failed')
-validate('Standard', false, failure, standard)
-validate('Standard + Accessibility', false, failure, standard + 'accessibility')
-validate('Standard + Accessibility', false, interrupted.getDeclaredConstructor().newInstance(), standard)
-validate('Standard + Accessibility', false, aborted.getDeclaredConstructor(String).newInstance('script returned exit code 143'), standard)
-validate('Standard + Accessibility', true, null, standard + 'accessibility')
-validate('Standard', true, null, ['accessibility'])
-println 'Preview mode matrix passed'
+validate(false, false, failure, standard)
+validate(false, true, failure, standard + 'accessibility')
+validate(false, true, interrupted.getDeclaredConstructor().newInstance(), standard)
+validate(false, true, aborted.getDeclaredConstructor(String).newInstance('script returned exit code 143'), standard)
+println 'Preview checkbox matrix passed'

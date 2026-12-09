@@ -471,11 +471,11 @@ The functional pipeline behavior is defined in `Jenkinsfile_CNP`, `Jenkinsfile_n
 - API runs `yarn test:api:pw:raw` with `FUNCTIONAL_TESTS_WORKERS=6`.
 - Integration runs `yarn test:playwright:integration:raw -- --workers=<n>` through `INTEGRATION_PW_PROFILE_RUNS`; default is `workers=7`.
 - E2E runs `yarn test:playwrightE2E:raw` with `FUNCTIONAL_TESTS_WORKERS=7`.
-- In a PR job, use **Build with Parameters** and set `PREVIEW_PLAYWRIGHT_MODE`:
-  - **Standard** (default) runs Playwright Smoke, API, Integration and E2E.
-  - **Accessibility only** runs the accessibility pack and skips all four standard Playwright suites.
-  - **Standard + Accessibility** runs the standard suites, then the accessibility pack. The accessibility pack remains report-only.
-- The legacy `RUN_PLAYWRIGHT_ACCESSIBILITY` checkbox still selects accessibility-only functional suites for AAT and selects **Accessibility only** for PR previews when the dropdown is set to **Standard**.
+- In a PR job, use **Build with Parameters** to choose the Playwright suites:
+  - Leave both accessibility checkboxes clear for **Standard** (Smoke, API, Integration and E2E).
+  - Check `RUN_PLAYWRIGHT_ACCESSIBILITY` for **Accessibility only**. This skips all four standard Playwright suites and takes precedence if both boxes are checked.
+  - Check only `INCLUDE_PLAYWRIGHT_ACCESSIBILITY` to run the accessibility pack after the standard suites. The accessibility pack remains report-only.
+- The existing `RUN_PLAYWRIGHT_ACCESSIBILITY` checkbox continues to select accessibility-only functional suites for AAT.
 - CNP exposes tag include/exclude parameters for API, E2E, and integration, plus `PLAYWRIGHT_IGNORE_GLOBAL_EXCLUDES`.
 
 ### Nightly Pipeline

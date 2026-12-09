@@ -45,15 +45,15 @@ properties([
             defaultValue: false,
             description: 'Bypass Key Vault-backed Playwright global exclusions for a verification run that is fixing an excluded test.'
         ),
-        choice(
-            name: 'PREVIEW_PLAYWRIGHT_MODE',
-            choices: ['Standard', 'Accessibility only', 'Standard + Accessibility'],
-            description: 'PR preview: Standard runs Smoke, API, Integration and E2E. Accessibility only runs the accessibility pack. Standard + Accessibility runs both.'
-        ),
         booleanParam(
             name: 'RUN_PLAYWRIGHT_ACCESSIBILITY',
             defaultValue: false,
-            description: 'Legacy accessibility-only switch for AAT and PR preview when the preview dropdown is left on Standard.'
+            description: 'Accessibility only. On PR previews, skips Playwright Smoke, API, Integration and E2E, even if Include Accessibility is also checked.'
+        ),
+        booleanParam(
+            name: 'INCLUDE_PLAYWRIGHT_ACCESSIBILITY',
+            defaultValue: false,
+            description: 'Include Accessibility after the standard Playwright suites on PR previews. Leave both accessibility boxes clear for a standard run.'
         ),
         text(
             name: 'INTEGRATION_PW_PROFILE_RUNS',
@@ -703,8 +703,7 @@ static LinkedHashMap<String, Object> secret(String secretName, String envVar) {
     ]
 }
 
-def runPreviewPlaywrightSuites(String mode, Map previewFunctionalSuites, def yarnBuilder) {
-    def previewAccessibilityOnly = mode == 'Accessibility only'
+def runPreviewPlaywrightSuites(boolean previewAccessibilityOnly, boolean includeAccessibility, Map previewFunctionalSuites, def yarnBuilder) {
     Exception standardFailure = null
     if (!previewAccessibilityOnly) {
         try {
@@ -713,7 +712,7 @@ def runPreviewPlaywrightSuites(String mode, Map previewFunctionalSuites, def yar
                 parallel(previewFunctionalSuites)
             }
         } catch (Exception e) {
-            if (mode != 'Standard + Accessibility' ||
+            if (!includeAccessibility ||
                 e instanceof org.jenkinsci.plugins.workflow.steps.FlowInterruptedException ||
                 (e instanceof hudson.AbortException && ((e.getMessage() ?: '') =~ /(exit code|status)\s+(129|137|143)/).find())) {
                 throw e
@@ -722,7 +721,7 @@ def runPreviewPlaywrightSuites(String mode, Map previewFunctionalSuites, def yar
         }
     }
 
-    if (previewAccessibilityOnly || mode == 'Standard + Accessibility') {
+    if (previewAccessibilityOnly || includeAccessibility) {
         stage('Playwright Accessibility Tests') {
             try {
                 recordPlaywrightLoadEvent(playwrightLoadProfileEventsFile('preview'), 'Accessibility', 'start')
@@ -881,11 +880,8 @@ withPipeline(type, product, component) {
         publishCiLoadProfile('DEMO CI System Load')
     }
 
-    def previewPlaywrightMode = params.PREVIEW_PLAYWRIGHT_MODE ?: 'Standard'
-    if (previewPlaywrightMode == 'Standard' && params.RUN_PLAYWRIGHT_ACCESSIBILITY) {
-        previewPlaywrightMode = 'Accessibility only'
-    }
-    def previewAccessibilityOnly = previewPlaywrightMode == 'Accessibility only'
+    def previewAccessibilityOnly = params.RUN_PLAYWRIGHT_ACCESSIBILITY == true
+    def includeAccessibility = params.INCLUDE_PLAYWRIGHT_ACCESSIBILITY == true
 
     before('smoketest:preview') {
         env.PW_SKIP_PREVIEW_SMOKE = previewAccessibilityOnly.toString()
@@ -1039,7 +1035,7 @@ withPipeline(type, product, component) {
                     }
                 ]
 
-                runPreviewPlaywrightSuites(previewPlaywrightMode, previewFunctionalSuites, yarnBuilder)
+                runPreviewPlaywrightSuites(previewAccessibilityOnly, includeAccessibility, previewFunctionalSuites, yarnBuilder)
             } finally {
                 failureSummary.publish(channel, 'PREVIEW', summaryReady ? failureReports : [])
                 if (failureReports) {

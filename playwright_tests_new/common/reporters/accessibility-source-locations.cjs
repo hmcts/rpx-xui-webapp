@@ -245,15 +245,14 @@ function analyseAccessibilitySources(entries, artifacts) {
           locate(titleFile, "styleUrls: ['./app.component.scss'],", 'product-owner', '').length === 1 &&
           locate(titleFile, 'encapsulation: ViewEncapsulation.None,', 'product-owner', '').length === 1;
         if (globalStyles) {
-          locations.push(
-            ...locate(
-              stylesheet,
-              'min-width: 1020px;',
-              'product-owner',
-              'The recorded 320px check measures a 1020px header. This global header/footer minimum matches that width. Investigate responsive constraints here and the main-container minima below; verify computed styles before treating every reflow occurrence as one fix.'
-            )
+          const headerMinimum = locate(
+            stylesheet,
+            'min-width: 1020px;',
+            'product-owner',
+            'The recorded 320px check measures a 1020px header. This global header/footer minimum matches that width. Investigate responsive constraints here and the main-container minima below; verify computed styles before treating every reflow occurrence as one fix.'
           );
-          if (/main=900\/960px/.test(message)) {
+          locations.push(...headerMinimum);
+          if (headerMinimum.length && /main=900\/960px/.test(message)) {
             for (const selector of ['body .govuk-width-container {', '#content {']) {
               locations.push(
                 ...locate(

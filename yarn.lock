@@ -3201,9 +3201,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@hmcts/ccd-case-ui-toolkit@npm:7.4.28-srt-styling-fixes-3":
-  version: 7.4.28-srt-styling-fixes-3
-  resolution: "@hmcts/ccd-case-ui-toolkit@npm:7.4.28-srt-styling-fixes-3"
+"@hmcts/ccd-case-ui-toolkit@npm:7.4.28-srt-styling-fixes-4":
+  version: 7.4.28-srt-styling-fixes-4
+  resolution: "@hmcts/ccd-case-ui-toolkit@npm:7.4.28-srt-styling-fixes-4"
   dependencies:
     "@edium/fsm": "npm:^3.0.2"
     "@hmcts/ccpay-web-component": "npm:6.5.28-v6"
@@ -3250,7 +3250,7 @@ __metadata:
     rxjs-compat: ^6.6.7
     underscore: ^1.9.1
     zone.js: ^0.15.1
-  checksum: 10/df014463b85829504fad3dd380d967aeec10d920c3ad932b3b5e555e2a67c25394d371b8f05e1e845c43093ad5e85fb05a8dedcc1feee4b70275f663f214550e
+  checksum: 10/d4c1f6d2ed39cf20e673bc34cb7880589564c45a645e0e9eec490a8dc7109e45f8c719dd5f4c6749c6d1df66fde6c83c25275409dce97efebe0887b8f55a6d75
   languageName: node
   linkType: hard
 
@@ -19922,7 +19922,7 @@ __metadata:
     "@eslint-community/eslint-plugin-eslint-comments": "npm:^4.8.1"
     "@eslint/js": "npm:^9.39.5"
     "@faker-js/faker": "npm:^9.2.0"
-    "@hmcts/ccd-case-ui-toolkit": "npm:7.4.28-srt-styling-fixes-3"
+    "@hmcts/ccd-case-ui-toolkit": "npm:7.4.28-srt-styling-fixes-4"
     "@hmcts/ccpay-web-component": "npm:6.5.28-v6"
     "@hmcts/media-viewer": "npm:4.2.50-innerhtml-security-update-1"
     "@hmcts/nodejs-healthcheck": "npm:^1.8.6"

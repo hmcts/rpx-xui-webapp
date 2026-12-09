@@ -1,4 +1,5 @@
 import type { TestInfo } from '@playwright/test';
+import { notePhase } from '../../common/analytics/attemptTelemetry';
 
 export type Phase = 'auth' | 'setup' | 'test' | 'teardown' | 'runner';
 
@@ -27,6 +28,7 @@ const readPhase = (testInfo: Pick<TestInfo, 'annotations'>): Phase | undefined =
 
 /** Replaces the `phase` annotation, or removes it when the previous scope had no phase. */
 export function annotatePhase(testInfo: Pick<TestInfo, 'annotations'>, phase: Phase | undefined): void {
+  notePhase(testInfo, phase);
   for (let index = testInfo.annotations.length - 1; index >= 0; index -= 1) {
     if (testInfo.annotations[index].type === PHASE_ANNOTATION_TYPE) {
       testInfo.annotations.splice(index, 1);

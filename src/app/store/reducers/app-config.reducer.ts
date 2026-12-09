@@ -1,5 +1,5 @@
 import { TCDocument } from '@hmcts/rpx-xui-common-lib';
-import { ConfigurationModel, TermsAndCondition } from '../../models';
+import { ConfigurationModel, RoleAssignmentInfo, TermsAndCondition } from '../../models';
 import * as fromActions from '../actions/';
 
 export interface AppConfigState {
@@ -11,6 +11,7 @@ export interface AppConfigState {
   isTermsAndConditionsFeatureEnabled: boolean;
   useIdleSessionTimeout: boolean;
   userDetailsVersion: number;
+  roleAssignmentInfo: RoleAssignmentInfo[] | null;
   decorate16digitCaseReferenceSearchBoxInHeader: boolean;
 }
 
@@ -23,6 +24,7 @@ export const initialState: AppConfigState = {
   isTermsAndConditionsFeatureEnabled: false,
   useIdleSessionTimeout: false,
   userDetailsVersion: 0,
+  roleAssignmentInfo: null,
   decorate16digitCaseReferenceSearchBoxInHeader: false,
 };
 
@@ -37,11 +39,14 @@ export function reducer(state = initialState, action: fromActions.AppActions): A
       };
     }
     // TO add appropriate state as/ when ,reqd.
+    case fromActions.IDLE_USER_LOGOUT:
     case fromActions.LOGOUT: {
       return {
         ...state,
         loading: false,
         loaded: false,
+        roleAssignmentInfo: null,
+        userDetailsVersion: state.userDetailsVersion + 1,
       };
     }
     case fromActions.LOAD_HAS_ACCEPTED_TC_SUCCESS: {
@@ -85,6 +90,7 @@ export function reducer(state = initialState, action: fromActions.AppActions): A
       return {
         ...state,
         userDetailsVersion: state.userDetailsVersion + 1,
+        roleAssignmentInfo: action.roleAssignmentInfo ?? null,
       };
     case fromActions.START_IDLE_SESSION_TIMEOUT:
       return {

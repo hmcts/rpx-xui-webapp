@@ -67,6 +67,25 @@ const enhancerTest = enhancerModule.__test__ as {
 };
 
 test.describe('odhin report enhancer', { tag: '@svc-internal' }, () => {
+  test('keeps the test table in its tab when a failed step contains a stack frame', () => {
+    const Help = require('odhin-reports-playwright/lib/help').default;
+    const stepTitle = "Assertion failed at TestContext.<anonymous> with literal $& and $'";
+    const renderer = new Help({ embedAssets: true });
+    expect(renderer.updateHtml('{{.Asset}}', '{{.Asset}}', "value.replace(pattern, '$&')", 'js', 'asset.js')).toContain(
+      "value.replace(pattern, '$&')"
+    );
+    const step = renderer.printStep('failed', 0, { title: stepTitle, error: {}, duration: 0 }, 10);
+    const html = `<html><head></head><body><div id="TabDashboard"></div><div id="TabTests">
+      <table id="test-list-table"><tbody><tr><td>Failed API test</td></tr></tbody></table>
+      <div id="failed" class="modal">${step}</div></div></body></html>`;
+    const report = parse(enhancerTest.enhanceDashboardHtml(html, []));
+
+    expect(report.querySelector('#TabTests #test-list-table')).not.toBeNull();
+    expect(report.querySelector('#TabDashboard #test-list-table')).toBeNull();
+    expect(report.querySelector('#failed .stepLine')?.textContent).toContain(stepTitle);
+    expect(report.querySelector('#failed anonymous')).toBeNull();
+  });
+
   test('matches metadata by retry target and preserves report panels when enhanced twice', () => {
     const html = `<html><head><meta name="viewport" content="width=1200"></head><body>
       <div class="tab"><button class="main-tablinks" onclick="openMainTab(event, 'TabCoverage')">Coverage</button></div>
@@ -157,7 +176,7 @@ test.describe('odhin report enhancer', { tag: '@svc-internal' }, () => {
           confidence: 'observed',
           source: 'Test/application behaviour',
           phase: 'ui-wait-pre-backend',
-          actionableError: 'locator.click timeout',
+          actionableError: 'locator.click \u001b[31mtimeout\u001b[39m',
           hypothesis: 'A loading overlay covered the control',
           nextChecks: ['Open the trace at the failing action'],
         },
@@ -171,6 +190,8 @@ test.describe('odhin report enhancer', { tag: '@svc-internal' }, () => {
     expect(report.querySelector('#test-list-table tr')?.getAttribute('data-bs-target')).toBe('#test-0-0');
     expect(triage?.text).toContain('Failed test triage');
     expect(triage?.text).toContain('GLOBAL_TIMEOUT_UI_STALL');
+    expect(triage?.text).toContain('locator.click timeout');
+    expect(triage?.text).not.toContain('[31m');
     expect(triage?.text).toContain('Hypothesis (not confirmed)');
     expect(triage?.querySelector('a')).toBeNull();
     expect(report.toString()).not.toContain('1791906281904747');

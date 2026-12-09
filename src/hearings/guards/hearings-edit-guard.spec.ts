@@ -72,7 +72,13 @@ describe('HearingsEditGuard', () => {
     storeMock.pipe.and.returnValue(of(USER_1));
     storeMock.select.and.returnValue(of(CASE_INFO));
     hearingJurisdictionConfigMock.getHearingJurisdictionsConfig.and.returnValue(of(FEATURE_FLAG));
-    hearingsEditGuard = new HearingsEditGuard(storeMock, storeMock, hearingJurisdictionConfigMock, routerMock, sessionStorageMock);
+    hearingsEditGuard = new HearingsEditGuard(
+      storeMock,
+      storeMock,
+      hearingJurisdictionConfigMock,
+      routerMock,
+      sessionStorageMock
+    );
     const result$ = hearingsEditGuard.canActivate();
     const canActive = true;
     const expected = cold('(b|)', { b: canActive });
@@ -83,7 +89,13 @@ describe('HearingsEditGuard', () => {
     storeMock.pipe.and.returnValue(of(USER_2));
     storeMock.select.and.returnValue(of(CASE_INFO));
     hearingJurisdictionConfigMock.getHearingJurisdictionsConfig.and.returnValue(of(FEATURE_FLAG));
-    hearingsEditGuard = new HearingsEditGuard(storeMock, storeMock, hearingJurisdictionConfigMock, routerMock, sessionStorageMock);
+    hearingsEditGuard = new HearingsEditGuard(
+      storeMock,
+      storeMock,
+      hearingJurisdictionConfigMock,
+      routerMock,
+      sessionStorageMock
+    );
     const result$ = hearingsEditGuard.canActivate();
     const canActive = false;
     const expected = cold('(b|)', { b: canActive });

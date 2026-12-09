@@ -22,23 +22,21 @@ export class HearingsEditGuard extends HearingsGuard {
   }
 
   public canActivate(): Observable<boolean> {
-    return super
-      .hasMatchedPermissions()
-      .pipe(
-        switchMap((hasMatchedPermissions) => {
-          if (hasMatchedPermissions) {
-            return this.userRoles$.pipe(
-              map((userRoles) => userRoles.includes(UserRole.HearingManager)),
-              tap((canActivate) => {
-                if (!canActivate) {
-                  this.router.navigate([HearingsGuard.DEFAULT_URL]);
-                }
-              })
-            );
-          }
+    return super.hasMatchedPermissions().pipe(
+      switchMap((hasMatchedPermissions) => {
+        if (hasMatchedPermissions) {
+          return this.userRoles$.pipe(
+            map((userRoles) => userRoles.includes(UserRole.HearingManager)),
+            tap((canActivate) => {
+              if (!canActivate) {
+                this.router.navigate([HearingsGuard.DEFAULT_URL]);
+              }
+            })
+          );
+        }
 
-          return of(false);
-        })
-      );
+        return of(false);
+      })
+    );
   }
 }

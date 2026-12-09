@@ -34,13 +34,17 @@ export class HearingsGuard {
           // CaseResolver retains the case reference across refreshes. Use it only
           // for navigation so the case-details route checks access again.
           const storedCaseInfo = safeJsonParse<{ caseId?: string; jurisdiction?: string; caseType?: string }>(
-            this.sessionStorageService.getItem('caseInfo'), null
+            this.sessionStorageService.getItem('caseInfo'),
+            null
           );
           const caseReference = storedCaseInfo?.caseId;
           this.router.navigate(
-            typeof caseReference === 'string' && /^\d{16}$/.test(caseReference) &&
-              typeof storedCaseInfo.jurisdiction === 'string' && !!storedCaseInfo.jurisdiction.trim() &&
-              typeof storedCaseInfo.caseType === 'string' && !!storedCaseInfo.caseType.trim()
+            typeof caseReference === 'string' &&
+              /^\d{16}$/.test(caseReference) &&
+              typeof storedCaseInfo.jurisdiction === 'string' &&
+              !!storedCaseInfo.jurisdiction.trim() &&
+              typeof storedCaseInfo.caseType === 'string' &&
+              !!storedCaseInfo.caseType.trim()
               ? ['/cases/case-details', storedCaseInfo.jurisdiction, storedCaseInfo.caseType, caseReference, 'hearings']
               : [HearingsGuard.DEFAULT_URL]
           );
@@ -49,19 +53,17 @@ export class HearingsGuard {
         return this.hearingStore.select(fromHearingReducers.serviceHearingValueSelector).pipe(
           switchMap((hearingValueModel) => {
             if (hearingValueModel) {
-              return this.hearingJurisdictionConfigService
-                .getHearingJurisdictionsConfig()
-                .pipe(
-                  map((jurisdictionsConfig) => {
-                    const hasMatchedJurisdiction = jurisdictionsConfig.some((featureVariation) =>
-                      Utils.hasMatchedJurisdictionAndCaseType(featureVariation, caseInfo.jurisdictionId, caseInfo.caseType)
-                    );
-                    if (!hasMatchedJurisdiction) {
-                      this.router.navigate([HearingsGuard.DEFAULT_URL]);
-                    }
-                    return hasMatchedJurisdiction;
-                  })
-                );
+              return this.hearingJurisdictionConfigService.getHearingJurisdictionsConfig().pipe(
+                map((jurisdictionsConfig) => {
+                  const hasMatchedJurisdiction = jurisdictionsConfig.some((featureVariation) =>
+                    Utils.hasMatchedJurisdictionAndCaseType(featureVariation, caseInfo.jurisdictionId, caseInfo.caseType)
+                  );
+                  if (!hasMatchedJurisdiction) {
+                    this.router.navigate([HearingsGuard.DEFAULT_URL]);
+                  }
+                  return hasMatchedJurisdiction;
+                })
+              );
             }
             this.router.navigate([
               `/cases/case-details/${caseInfo.jurisdictionId}/${caseInfo.caseType}/${caseInfo.caseReference}/hearings`,

@@ -41,9 +41,11 @@ describe('Manage links routing', () => {
       if (!hasHearingState) {
         return of(null);
       }
-      return of(selector === fromHearingReducers.caseInfoSelector
-        ? { caseReference: currentCaseId, jurisdictionId: 'SSCS', caseType: 'Benefit' }
-        : { hmctsServiceID: 'ABA5' });
+      return of(
+        selector === fromHearingReducers.caseInfoSelector
+          ? { caseReference: currentCaseId, jurisdictionId: 'SSCS', caseType: 'Benefit' }
+          : { hmctsServiceID: 'ABA5' }
+      );
     });
     resolveHearingStage = jasmine.createSpy('resolveHearingStage').and.returnValue([]);
     const manageLinksRoute = ROUTES.find((route) => route.path.startsWith('manage-links/'));
@@ -64,14 +66,16 @@ describe('Manage links routing', () => {
         provideRouter([
           {
             path: 'hearings',
-            children: [{
-              ...manageLinksRoute,
-              // Keep the production route structure and real guard; isolate backend
-              // resolvers and page rendering to test navigation and activation order.
-              component: JourneyShellComponent,
-              resolve: { hearingStageOptions: resolveHearingStage },
-              children: manageLinksRoute.children.map((route) => ({ ...route, component: JourneyStepComponent })),
-            }],
+            children: [
+              {
+                ...manageLinksRoute,
+                // Keep the production route structure and real guard; isolate backend
+                // resolvers and page rendering to test navigation and activation order.
+                component: JourneyShellComponent,
+                resolve: { hearingStageOptions: resolveHearingStage },
+                children: manageLinksRoute.children.map((route) => ({ ...route, component: JourneyStepComponent })),
+              },
+            ],
           },
           { path: 'cases/case-details/:jurisdiction/:caseType/:cid/hearings', component: JourneyStepComponent },
           { path: 'cases', component: JourneyStepComponent },
@@ -88,7 +92,6 @@ describe('Manage links routing', () => {
       const url = step ? `${journeyUrl}/${step}` : journeyUrl;
       await harness.navigateByUrl(url);
       expect(router.url).toBe(url);
-
     }
     // Changing steps reuses the parent, as it did before moving the guard.
     expect(resolveHearingStage).toHaveBeenCalledTimes(1);
@@ -111,7 +114,6 @@ describe('Manage links routing', () => {
       expect(resolveHearingStage).not.toHaveBeenCalled();
     });
   });
-
 
   it('blocks entry when the hearing configuration is disabled', async () => {
     enabled = false;

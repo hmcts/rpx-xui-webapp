@@ -26,11 +26,14 @@ describe('Hearing journey refresh', () => {
     storage = jasmine.createSpyObj('sessionStorage', ['getItem']);
     storage.getItem.and.callFake((key) => saved.get(key) ?? null);
     // Written by the toolkit CaseResolver when the originating case is opened.
-    saved.set('caseInfo', JSON.stringify({
-      caseId: caseInfo.caseReference,
-      jurisdiction: caseInfo.jurisdictionId,
-      caseType: caseInfo.caseType,
-    }));
+    saved.set(
+      'caseInfo',
+      JSON.stringify({
+        caseId: caseInfo.caseReference,
+        jurisdiction: caseInfo.jurisdictionId,
+        caseType: caseInfo.caseType,
+      })
+    );
     router = jasmine.createSpyObj('router', ['navigate']);
     config = jasmine.createSpyObj('config', ['getHearingJurisdictionsConfig']);
     config.getHearingJurisdictionsConfig.and.returnValue(of([{ jurisdiction: 'SSCS', includeCaseTypes: ['Benefit'] }]));
@@ -61,29 +64,41 @@ describe('Hearing journey refresh', () => {
 
   guards.forEach(({ name, create }) => {
     it(`returns to the same case hearings tab after refreshing the ${name} journey`, () => {
-      create(store, config, router, storage).canActivate().subscribe((allowed) => expect(allowed).toBeTrue());
+      create(store, config, router, storage)
+        .canActivate()
+        .subscribe((allowed) => expect(allowed).toBeTrue());
       expect(router.navigate).not.toHaveBeenCalled();
 
       // A new guard and empty store represent the application after a reload.
       hasCaseInfo = false;
       hasHearingValues = false;
-      create(store, config, router, storage).canActivate().subscribe((allowed) => expect(allowed).toBeFalse());
+      create(store, config, router, storage)
+        .canActivate()
+        .subscribe((allowed) => expect(allowed).toBeFalse());
 
       expect(router.navigate).toHaveBeenCalledOnceWith([
-        '/cases/case-details', caseInfo.jurisdictionId, caseInfo.caseType, caseInfo.caseReference, 'hearings',
+        '/cases/case-details',
+        caseInfo.jurisdictionId,
+        caseInfo.caseType,
+        caseInfo.caseReference,
+        'hearings',
       ]);
     });
 
     it(`returns to the hearings tab once when ${name} hearing values are missing`, () => {
       hasHearingValues = false;
-      create(store, config, router, storage).canActivate().subscribe((allowed) => expect(allowed).toBeFalse());
-      expect(router.navigate).toHaveBeenCalledOnceWith([
-        `/cases/case-details/SSCS/Benefit/${caseInfo.caseReference}/hearings`,
-      ]);
+      create(store, config, router, storage)
+        .canActivate()
+        .subscribe((allowed) => expect(allowed).toBeFalse());
+      expect(router.navigate).toHaveBeenCalledOnceWith([`/cases/case-details/SSCS/Benefit/${caseInfo.caseReference}/hearings`]);
     });
 
     [
-      null, '', '{invalid-json', '{}', 'null',
+      null,
+      '',
+      '{invalid-json',
+      '{}',
+      'null',
       JSON.stringify({ caseId: '../other-route', jurisdiction: 'SSCS', caseType: 'Benefit' }),
       JSON.stringify({ caseId: caseInfo.caseReference }),
       JSON.stringify({ caseId: caseInfo.caseReference, jurisdiction: 'SSCS' }),
@@ -92,14 +107,18 @@ describe('Hearing journey refresh', () => {
       it(`falls back to the case list for ${name} without valid stored case info: ${storedCaseInfo}`, () => {
         hasCaseInfo = false;
         saved.set('caseInfo', storedCaseInfo);
-        create(store, config, router, storage).canActivate().subscribe((allowed) => expect(allowed).toBeFalse());
+        create(store, config, router, storage)
+          .canActivate()
+          .subscribe((allowed) => expect(allowed).toBeFalse());
         expect(router.navigate).toHaveBeenCalledOnceWith(['cases']);
       });
     });
 
     it(`denies ${name} navigation when the hearing feature is disabled`, () => {
       config.getHearingJurisdictionsConfig.and.returnValue(of([]));
-      create(store, config, router, storage).canActivate().subscribe((allowed) => expect(allowed).toBeFalse());
+      create(store, config, router, storage)
+        .canActivate()
+        .subscribe((allowed) => expect(allowed).toBeFalse());
       expect(router.navigate).toHaveBeenCalledOnceWith(['cases']);
     });
   });

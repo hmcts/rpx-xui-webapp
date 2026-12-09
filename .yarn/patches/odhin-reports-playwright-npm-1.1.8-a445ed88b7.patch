@@ -291,3 +291,119 @@ diff --git a/lib/generate.js b/lib/generate.js
          this.base = this.base.replaceAll("{{.Version}}", this.CURRENT_VERSION);
          this.base = this.base.replaceAll("{{.ShortVersion}}", "v1");
          // Create the final HTML report file
+diff --git a/lib/help.js b/lib/help.js
+--- a/lib/help.js
++++ b/lib/help.js
+@@ -79,6 +79,10 @@
+         };
+         return new ansi_to_html_1.default(config).toHtml(this.escapeHTML(text));
+     }
++    reportText(value) {
++        // Keep text literal through subsequent template replacements.
++        return this.escapeHTML(String(value ?? "")).replace(/\$/g, "&#36;");
++    }
+     printStep(id, count, testStep, space) {
+         let icon = "";
+         let statusClass = "";
+@@ -92,8 +96,7 @@
+             icon = `<span class="step-ok"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-check" viewBox="0 0 16 16"><path d="M10.97 4.97a.75.75 0 0 1 1.07 1.05l-3.99 4.99a.75.75 0 0 1-1.08.02L4.324 8.384a.75.75 0 1 1 1.06-1.06l2.094 2.093 3.473-4.425z"/></svg></span>`;
+             statusClass = "step-ok-hover";
+         }
+-        // Render step text literally through all subsequent template replacements.
+-        const stepTitle = this.escapeHTML(testStep.title).replace(/\$/g, "&#36;");
++        const stepTitle = this.reportText(testStep.title);
+         if (testStep.location !== undefined) {
+             title = `<p class="stepLine" style="padding-left: ${space}px">${icon +
+                 " " +
+diff --git a/lib/generate.js b/lib/generate.js
+--- a/lib/generate.js
++++ b/lib/generate.js
+@@ -795,6 +795,10 @@
+         }
+         this.testCases.forEach((testCase) => {
+             let testCaseId = testCase.testCase.id + "-" + testCase.result.retry;
++            const title = this.help.reportText(testCase.testCase.title);
++            const group = this.help.reportText(testCase.testCase.titlePath[3]);
++            const project = this.help.reportText(testCase.testCase.projectId);
++            const file = this.help.reportText(this.help.getShortFilePath(testCase.testCase.filename, this.execOptions.testFolder));
+             let testCaseHtml = this.testCaseTemplate;
+             testCaseHtml = testCaseHtml.replaceAll("{{.ModalID}}", testCaseId);
+             if (showRetries) {
+@@ -807,23 +811,23 @@
+             else {
+                 testCaseHtml = testCaseHtml.replaceAll("{{.Retry}}", "");
+             }
+-            testCaseHtml = testCaseHtml.replaceAll("{{.Title}}", testCase.testCase.title);
++            testCaseHtml = testCaseHtml.replaceAll("{{.Title}}", title);
+             testCaseHtml = testCaseHtml.replaceAll("{{.Status}}", testCase.result.status);
+             testCaseHtml = testCaseHtml.replaceAll("{{.Duration}}", this.help.convertMsToTime(testCase.result.duration));
+             let testCaseGroup = testCase.testCase.title !== testCase.testCase.titlePath[3]
+                 ? '<td class="{{.TDClassesCss}}">' +
+-                    testCase.testCase.titlePath[3] +
++                    group +
+                     "</td>"
+                 : '<td class="{{.TDClassesCss}}"></td>';
+             testCaseHtml = testCaseHtml.replaceAll("{{.Group}}", this.execOptions.testListColumns.includes("GROUP") ? testCaseGroup : "");
+             let testCaseProject = '<td class="{{.TDClassesCss}}">' +
+-                testCase.testCase.projectId +
++                project +
+                 "</td>";
+             testCaseHtml = testCaseHtml.replaceAll("{{.Project}}", this.execOptions.testListColumns.includes("PROJECT")
+                 ? testCaseProject
+                 : "");
+             let testCaseFile = '<td class="{{.TDClassesCss}}">' +
+-                this.help.getShortFilePath(testCase.testCase.filename, this.execOptions.testFolder) +
++                file +
+                 "</td>";
+             testCaseHtml = testCaseHtml.replaceAll("{{.File}}", this.execOptions.testListColumns.includes("FILE") ? testCaseFile : "");
+             testCaseHtml = testCaseHtml.replaceAll("{{.TRClassesCss}}", "result-status-" + testCase.result.status);
+@@ -833,15 +837,15 @@
+             testCaseDetailsHtml = testCaseDetailsHtml.replaceAll("{{.ModalID}}", testCaseId);
+             testCaseDetailsHtml = testCaseDetailsHtml.replaceAll("{{.ModalHeaderClassesCss}}", "label-status-" + testCase.result.status);
+             testCaseDetailsHtml = testCaseDetailsHtml.replaceAll("{{.ModalHeaderStatus}}", testCase.result.status);
+-            testCaseDetailsHtml = testCaseDetailsHtml.replaceAll("{{.Title}}", testCase.testCase.title);
++            testCaseDetailsHtml = testCaseDetailsHtml.replaceAll("{{.Title}}", title);
+             // Add run info
+             testCaseDetailsHtml = testCaseDetailsHtml.replaceAll("{{.Group}}", testCase.testCase.title !== testCase.testCase.titlePath[3]
+                 ? '<tr><th class="odhin-text-2">Group</th><td class="text-secondary-emphasis fst-italic">' +
+-                    testCase.testCase.titlePath[3] +
++                    group +
+                     "</td></tr>"
+                 : "");
+-            testCaseDetailsHtml = testCaseDetailsHtml.replaceAll("{{.InfoFilename}}", this.help.getShortFilePath(testCase.testCase.filename, this.execOptions.testFolder));
+-            testCaseDetailsHtml = testCaseDetailsHtml.replaceAll("{{.InfoProject}}", testCase.testCase.projectId);
++            testCaseDetailsHtml = testCaseDetailsHtml.replaceAll("{{.InfoFilename}}", file);
++            testCaseDetailsHtml = testCaseDetailsHtml.replaceAll("{{.InfoProject}}", project);
+             testCaseDetailsHtml = testCaseDetailsHtml.replaceAll("{{.InfoStartTime}}", testCase.result.startTime.toUTCString());
+             testCaseDetailsHtml = testCaseDetailsHtml.replaceAll("{{.InfoTotalExecutionTime}}", this.help.convertMsToTime(testCase.result.duration));
+             testCaseDetailsHtml = testCaseDetailsHtml.replaceAll("{{.InfoRetry}}", showRetries
+@@ -851,23 +855,24 @@
+                 : "");
+             testCaseDetailsHtml = testCaseDetailsHtml.replaceAll("{{.InfoTags}}", testCase.testCase.tags.length > 0
+                 ? '<tr><th class="odhin-text-2">Tags</th><td class="text-secondary-emphasis fst-italic">' +
+-                    testCase.testCase.tags.join(', ').toString() +
++                    this.help.reportText(testCase.testCase.tags.join(', ')) +
+                     "</td></tr>"
+                 : "");
+             if (testCase.testCase.annotations.length > 0) {
+                 let annotations = '<tr><th class="odhin-text-2 info-tr-space">Annotations</th><td class="text-secondary-emphasis fst-italic info-tr-space" ></td></tr>';
+                 testCase.testCase.annotations.forEach((annotation) => {
++                    const description = this.help.reportText(annotation.description);
+                     annotations +=
+                         '<tr><th class="odhin-text-2">' +
+-                            annotation.type +
++                            this.help.reportText(annotation.type) +
+                             '</th><td class="text-secondary-emphasis fst-italic">' +
+                             (this.help.isValidURL(annotation.description)
+                                 ? '<a target="_Blank" class="link-annotation" href="' +
+-                                    annotation.description +
++                                    description +
+                                     '">' +
+-                                    annotation.description +
++                                    description +
+                                     "</a>"
+-                                : annotation.description) +
++                                : description) +
+                             "</td></tr>";
+                 });
+                 annotations += "<tr><th></th><td></td></tr>";

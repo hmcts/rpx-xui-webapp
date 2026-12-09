@@ -71,7 +71,7 @@ const TRANSIENT_VALIDATE_STATUS_CODES = new Set([429, 500, 502, 503, 504]);
 const TRANSIENT_EVENT_TOKEN_STATUS_CODES = new Set([404, 429, 500, 502, 503, 504]);
 const TRANSIENT_USER_DETAILS_STATUS_CODES = new Set([429, 500, 502, 503, 504]);
 const TRANSIENT_AGGREGATED_STATUS_CODES = new Set([429, 500, 502, 503, 504]);
-const IDENTITY_DENIED_AGGREGATED_STATUS_CODES = new Set([401, 403, 404]);
+const IDENTITY_DENIED_AGGREGATED_STATUS_CODES = new Set([401, 403]);
 const TRANSIENT_API_REQUEST_ERROR_MARKERS = [
   'econnreset',
   'econnrefused',
@@ -244,7 +244,9 @@ async function createCaseViaApi(request: SetupCaseRequest): Promise<string | und
     return undefined;
   }
 
-  await request.page.goto(`/cases/case-details/${created.jurisdictionId}/${created.caseTypeId}/${created.caseNumber}`);
+  await request.page.goto(`/cases/case-details/${created.jurisdictionId}/${created.caseTypeId}/${created.caseNumber}`, {
+    waitUntil: 'domcontentloaded',
+  });
   await request.caseDetailsPage.exuiSpinnerComponent.wait();
   await request.caseDetailsPage.waitForCaseDetailsReady(DEFAULT_CASE_DETAILS_READY_TIMEOUT_MS);
   return request.caseDetailsPage.getCaseNumberFromUrl();
@@ -346,7 +348,7 @@ async function resolveApiIdsFromAggregatedJurisdictions({
   }
   if (status < 200 || status >= 300) {
     throw new Error(
-      `Direct CCD identity preflight rejected for '${request.scenario}': aggregated jurisdictions returned HTTP ${status}; ` +
+      `Direct CCD aggregated-jurisdictions preflight failed with HTTP ${status} for '${request.scenario}'; ` +
         `create access was not verified.`
     );
   }

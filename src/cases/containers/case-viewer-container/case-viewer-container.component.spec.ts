@@ -4,14 +4,14 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatTabsModule } from '@angular/material/tabs';
 import { By } from '@angular/platform-browser';
 import { BrowserAnimationsModule } from '@angular/platform-browser/animations';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, NavigationEnd, Router } from '@angular/router';
 import { RouterTestingModule } from '@angular/router/testing';
 import { CaseField, CaseTab, CaseView } from '@hmcts/ccd-case-ui-toolkit';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { FeatureToggleService, FeatureUser } from '@hmcts/rpx-xui-common-lib';
 import { StoreModule } from '@ngrx/store';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
-import { Observable, of } from 'rxjs';
+import { Observable, of, Subject } from 'rxjs';
 
 import { AppTestConstants } from '../../../app/app.test-constants.spec';
 import { LoggerService } from '../../../app/services/logger/logger.service';
@@ -284,6 +284,25 @@ describe('CaseViewerContainerComponent', () => {
     store = TestBed.inject(MockStore);
     store.overrideSelector(fromRoot.getUserDetails, initialState.appConfig.userDetails);
     fixture.detectChanges();
+  });
+
+  [
+    '/cases/case-details/IA/Asylum/1612270880026387#Hearings',
+    '/cases/case-details/IA/Asylum/1612270880026387/hearings',
+    '/cases/case-details/IA/Asylum/1612270880026387?foo=bar#Hearings',
+  ].forEach((url) => {
+    it(`preserves the entire destination when reloading a different case: ${url}`, () => {
+      const setLocation = spyOnProperty(dummyWindowAat.location, 'href', 'set').and.stub();
+      (TestBed.inject(Router).events as Subject<NavigationEnd>).next(new NavigationEnd(1, url, url));
+      expect(setLocation).toHaveBeenCalledOnceWith(url);
+    });
+  });
+
+  it('does not reload when selecting a tab on the current case', () => {
+    const setLocation = spyOnProperty(dummyWindowAat.location, 'href', 'set').and.stub();
+    const url = `/cases/case-details/SSCS/Benefit/${CASE_VIEW.case_id}#Hearings`;
+    (TestBed.inject(Router).events as Subject<NavigationEnd>).next(new NavigationEnd(1, url, url));
+    expect(setLocation).not.toHaveBeenCalled();
   });
 
   it('should return the two tabs', (done: DoneFn) => {

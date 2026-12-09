@@ -71,6 +71,7 @@ export const ROUTES: Routes = [
     resolve: { hearingCancelOptions: RefDataResolver },
     component: CancelHearingComponent,
     canActivate: [HearingsEditGuard],
+    canActivateChild: [HearingsEditGuard],
     data: {
       category: HearingCategory.CancelHearingReason,
     },
@@ -91,6 +92,7 @@ export const ROUTES: Routes = [
     },
     component: LinkedHearingsComponent,
     canActivate: [HearingsEditGuard],
+    canActivateChild: [HearingsEditGuard],
     children: [
       {
         path: '',
@@ -129,6 +131,7 @@ export const ROUTES: Routes = [
     },
     component: LinkedHearingsComponent,
     canActivate: [HearingsEditGuard],
+    canActivateChild: [HearingsEditGuard],
     data: {
       mode: Mode.MANAGE_HEARINGS,
     },
@@ -175,6 +178,7 @@ export const ROUTES: Routes = [
     path: 'actuals/:id',
     component: HearingActualsComponent,
     canActivate: [HearingsEditGuard],
+    canActivateChild: [HearingsEditGuard],
     resolve: {
       partyChannels: HearingActualPartyChannelResolverService,
       partySubChannels: HearingActualPartySubChannelResolverService,
@@ -251,6 +255,7 @@ export const ROUTES: Routes = [
     path: 'request',
     component: RequestHearingComponent,
     canActivate: [HearingsEditGuard],
+    canActivateChild: [HearingsEditGuard],
     children: [
       {
         path: '',
@@ -481,6 +486,7 @@ export const ROUTES: Routes = [
     path: 'view',
     component: ViewHearingComponent,
     canActivate: [HearingsViewGuard],
+    canActivateChild: [HearingsViewGuard],
     children: [
       {
         path: '',

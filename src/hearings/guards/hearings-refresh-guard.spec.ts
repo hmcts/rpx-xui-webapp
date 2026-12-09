@@ -1,4 +1,4 @@
-import { Router } from '@angular/router';
+import { DefaultUrlSerializer, Navigation, Router } from '@angular/router';
 import { Store } from '@ngrx/store';
 import { of } from 'rxjs';
 import * as fromAppStore from '../../app/store';
@@ -18,10 +18,13 @@ describe('Hearing journey refresh', () => {
   let saved: Map<string, string>;
   let hasCaseInfo: boolean;
   let hasHearingValues: boolean;
+  let currentCaseInfo: typeof caseInfo;
+  let navigation: Navigation;
 
   beforeEach(() => {
     saved = new Map();
     hasCaseInfo = true;
+    currentCaseInfo = caseInfo;
     hasHearingValues = true;
     storage = jasmine.createSpyObj('sessionStorage', ['getItem']);
     storage.getItem.and.callFake((key) => saved.get(key) ?? null);
@@ -34,14 +37,16 @@ describe('Hearing journey refresh', () => {
         caseType: caseInfo.caseType,
       })
     );
-    router = jasmine.createSpyObj('router', ['navigate']);
+    router = jasmine.createSpyObj('router', ['navigate', 'getCurrentNavigation']);
+    navigation = { extras: { state: {} }, initialUrl: new DefaultUrlSerializer().parse('/hearings/request') } as Navigation;
+    router.getCurrentNavigation.and.callFake(() => navigation);
     config = jasmine.createSpyObj('config', ['getHearingJurisdictionsConfig']);
     config.getHearingJurisdictionsConfig.and.returnValue(of([{ jurisdiction: 'SSCS', includeCaseTypes: ['Benefit'] }]));
     store = jasmine.createSpyObj('store', ['pipe', 'select']);
     store.pipe.and.returnValue(of({ userInfo: { roles: ['hearing-manager'] } }));
     store.select.and.callFake((selector: unknown) => {
       if (selector === fromHearingReducers.caseInfoSelector) {
-        return of(hasCaseInfo ? caseInfo : null);
+        return of(hasCaseInfo ? currentCaseInfo : null);
       }
       return of(hasHearingValues ? { hmctsServiceID: 'ABA5' } : null);
     });
@@ -76,13 +81,47 @@ describe('Hearing journey refresh', () => {
         .canActivate()
         .subscribe((allowed) => expect(allowed).toBeFalse());
 
-      expect(router.navigate).toHaveBeenCalledOnceWith([
-        '/cases/case-details',
-        caseInfo.jurisdictionId,
-        caseInfo.caseType,
-        caseInfo.caseReference,
-        'hearings',
-      ]);
+      expect(router.navigate).toHaveBeenCalledOnceWith(
+        ['/cases/case-details', caseInfo.jurisdictionId, caseInfo.caseType, caseInfo.caseReference],
+        { fragment: 'Hearings' }
+      );
+    });
+
+    [true, false].forEach((keepStore) => {
+      it(`returns to case A for ${name} after visiting B, with ${keepStore ? 'B in the store' : 'an empty store'}`, () => {
+        create(store, config, router, storage)
+          .canActivate()
+          .subscribe((allowed) => expect(allowed).toBeTrue());
+        saved.set('caseInfo', JSON.stringify({ caseId: '1111222233334444', jurisdiction: 'SSCS', caseType: 'Benefit' }));
+        currentCaseInfo = { ...caseInfo, caseReference: '1111222233334444' };
+        hasCaseInfo = keepStore;
+        create(store, config, router, storage)
+          .canActivate()
+          .subscribe((allowed) => expect(allowed).toBeFalse());
+        expect(router.navigate).toHaveBeenCalledOnceWith(['/cases/case-details', 'SSCS', 'Benefit', caseInfo.caseReference], {
+          fragment: 'Hearings',
+        });
+      });
+    });
+
+    it(`falls back safely for ${name} when the origin is unknown despite a valid session case`, () => {
+      hasCaseInfo = false;
+      create(store, config, router, storage)
+        .canActivate()
+        .subscribe((allowed) => expect(allowed).toBeFalse());
+      expect(router.navigate).toHaveBeenCalledOnceWith(['cases']);
+    });
+
+    ['link', 'manage-links'].forEach((path) => {
+      it(`rejects session case B for ${name} when the ${path} URL identifies A`, () => {
+        navigation.initialUrl = new DefaultUrlSerializer().parse(`/hearings/${path}/${caseInfo.caseReference}/group/hearing`);
+        hasCaseInfo = false;
+        saved.set('caseInfo', JSON.stringify({ caseId: '1111222233334444', jurisdiction: 'SSCS', caseType: 'Benefit' }));
+        create(store, config, router, storage)
+          .canActivate()
+          .subscribe((allowed) => expect(allowed).toBeFalse());
+        expect(router.navigate).toHaveBeenCalledOnceWith(['cases']);
+      });
     });
 
     it(`returns to the hearings tab once when ${name} hearing values are missing`, () => {
@@ -90,7 +129,9 @@ describe('Hearing journey refresh', () => {
       create(store, config, router, storage)
         .canActivate()
         .subscribe((allowed) => expect(allowed).toBeFalse());
-      expect(router.navigate).toHaveBeenCalledOnceWith([`/cases/case-details/SSCS/Benefit/${caseInfo.caseReference}/hearings`]);
+      expect(router.navigate).toHaveBeenCalledOnceWith(['/cases/case-details', 'SSCS', 'Benefit', caseInfo.caseReference], {
+        fragment: 'Hearings',
+      });
     });
 
     [

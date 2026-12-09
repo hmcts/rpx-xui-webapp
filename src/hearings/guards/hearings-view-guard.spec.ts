@@ -108,7 +108,7 @@ describe('HearingsViewGuard', () => {
 
   beforeEach(() => {
     sessionStorageMock = jasmine.createSpyObj<SessionStorageService>('sessionStorage', ['getItem']);
-    routerMock = jasmine.createSpyObj<Router>('router', ['navigate']);
+    routerMock = jasmine.createSpyObj<Router>('router', ['navigate', 'getCurrentNavigation']);
     storeMock = jasmine.createSpyObj<Store<fromAppStore.State>>('store', ['pipe', 'select']);
     hearingJurisdictionConfigMock = jasmine.createSpyObj<HearingJurisdictionConfigService>('hearingJurisdictionConfigService', [
       'getHearingJurisdictionsConfig',
@@ -188,8 +188,9 @@ describe('HearingsViewGuard', () => {
     const result$ = hearingsViewGuard.canActivate();
     const expected = cold('(b|)', { b: false });
     expect(result$).toBeObservable(expected);
-    expect(routerMock.navigate).toHaveBeenCalledWith([
-      `/cases/case-details/${CASE_INFO.jurisdictionId}/${CASE_INFO.caseType}/${CASE_INFO.caseReference}/hearings`,
-    ]);
+    expect(routerMock.navigate).toHaveBeenCalledWith(
+      ['/cases/case-details', CASE_INFO.jurisdictionId, CASE_INFO.caseType, CASE_INFO.caseReference],
+      { fragment: 'Hearings' }
+    );
   });
 });

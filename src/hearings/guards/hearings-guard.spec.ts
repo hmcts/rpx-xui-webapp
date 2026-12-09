@@ -105,7 +105,7 @@ describe('HearingsGuard', () => {
 
   beforeEach(() => {
     sessionStorageMock = jasmine.createSpyObj<SessionStorageService>('sessionStorage', ['getItem']);
-    routerMock = jasmine.createSpyObj<Router>('router', ['navigate']);
+    routerMock = jasmine.createSpyObj<Router>('router', ['navigate', 'getCurrentNavigation']);
     storeMock = jasmine.createSpyObj<Store<fromAppStore.State>>('store', ['pipe', 'select']);
     hearingJurisdictionConfigMock = jasmine.createSpyObj<HearingJurisdictionConfigService>('hearingJurisdictionConfigService', [
       'getHearingJurisdictionsConfig',

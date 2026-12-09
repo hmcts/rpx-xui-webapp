@@ -114,11 +114,11 @@ export class TaskListPage extends Base {
   readonly cancelledTaskMessage = this.page.getByText("You've cancelled a task. It has been removed from the task list.");
   readonly taskNoLongerAvailableMessage = this.page.getByText('The task is no longer available.');
 
-  readonly paginationControls = this.page.locator('.govuk-pagination');
-  readonly paginationNextButton = this.paginationControls.locator('.govuk-pagination__next');
-  readonly paginationEllipsisButton = this.paginationControls.locator('.govuk-pagination__item--ellipsis');
-  readonly paginationPreviousButton = this.paginationControls.locator('.govuk-pagination__prev');
-  readonly paginationCurrentPage = this.paginationControls.locator('.govuk-pagination__item--current');
+  readonly paginationControls = this.exuiBodyComponent.paginationControls;
+  readonly paginationNextButton = this.exuiBodyComponent.paginationNextButton;
+  readonly paginationEllipsisButton = this.exuiBodyComponent.paginationEllipsisButton;
+  readonly paginationPreviousButton = this.exuiBodyComponent.paginationPreviousButton;
+  readonly paginationCurrentPage = this.exuiBodyComponent.paginationCurrentPage;
 
   readonly submitButton = this.page.locator('#submit-button');
   readonly continueButton = this.page.locator('.govuk-button').filter({ hasText: 'Continue' });
@@ -909,7 +909,7 @@ export class TaskListPage extends Base {
   async openPaginationPage(pageNumber: number) {
     const pageText = pageNumber.toString();
     const labelledPageControl = await this.findVisiblePaginationControl(
-      this.page.getByLabel(`Page ${pageText}`, { exact: true })
+      this.paginationControls.getByLabel(new RegExp(`^Page ?${pageText}$`))
     );
     if (labelledPageControl) {
       await labelledPageControl.click();

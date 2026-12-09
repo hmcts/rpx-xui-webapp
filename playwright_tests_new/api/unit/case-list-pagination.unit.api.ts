@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { CaseListPage } from '../../E2E/page-objects/pages/exui/caseList.po';
+import { TaskListPage } from '../../E2E/page-objects/pages/exui/taskList.po';
 
 test.describe('case list pagination', { tag: '@svc-internal' }, () => {
   for (const layout of ['legacy', 'current'] as const) {
@@ -21,6 +22,21 @@ test.describe('case list pagination', { tag: '@svc-internal' }, () => {
       await expect(caseList.paginationPrevious).toBeHidden();
       await expect(caseList.paginationNext).toBeVisible();
       expect(await caseList.getPaginationFinalItem()).toBe('Next');
+    });
+  }
+});
+
+test.describe('work list pagination', { tag: '@svc-internal' }, () => {
+  for (const layout of ['legacy', 'current'] as const) {
+    test(`opens the requested work page in the ${layout} layout`, async ({ page }) => {
+      const pagerClass = layout === 'legacy' ? 'ngx-pagination' : 'govuk-pagination';
+      const pageLabel = layout === 'legacy' ? 'Page3' : 'Page 3';
+      await page.setContent(`<nav class="${pagerClass}"><a aria-label="${pageLabel}" href="#page-3">3</a></nav>`);
+
+      const workList = new TaskListPage(page);
+      await expect(workList.paginationControls).toBeVisible({ timeout: 1000 });
+      await workList.openPaginationPage(3);
+      await expect(page).toHaveURL(/#page-3$/);
     });
   }
 });

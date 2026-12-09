@@ -14,7 +14,7 @@ export class ExuiBodyComponent {
 
   readonly paginationControls = this.page.locator('.govuk-pagination, .ngx-pagination');
   readonly paginationNextButton = this.paginationControls.locator('.govuk-pagination__next, .pagination-next:not(.disabled)');
-  readonly paginationEllipsisButton = this.paginationControls.locator('.govuk-pagination__item--ellipsis');
+  readonly paginationEllipsisButton = this.paginationControls.locator('.govuk-pagination__item--ellipsis, .ellipsis');
   readonly paginationPreviousButton = this.paginationControls.locator(
     '.govuk-pagination__prev, .pagination-previous:not(.disabled)'
   );

@@ -27,6 +27,14 @@ export class ExuiHeaderComponent {
 
   readonly results = this.page.locator('ccd-search-result');
   readonly headerMenuItems = this.page.locator('.govuk-service-navigation li.govuk-service-navigation__item');
+  readonly primaryNavigationLinks = this.header.locator(
+    '.exui-service-navigation__item--menu .govuk-service-navigation__link, ' +
+      '.hmcts-primary-navigation__nav .hmcts-primary-navigation__link'
+  );
+  readonly searchNavigationLinks = this.header.locator(
+    '.exui-service-navigation__item--search a.govuk-service-navigation__link, ' +
+      '.hmcts-primary-navigation__search a.hmcts-primary-navigation__link'
+  );
   readonly appHeaderLink = this.header.locator('a.exui-header__service-name').first();
 
   readonly languageToggle = this.header.locator('button.language').first();

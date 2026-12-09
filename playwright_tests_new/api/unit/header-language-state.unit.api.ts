@@ -1,4 +1,4 @@
-import { test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { ExuiHeaderComponent } from '../../E2E/page-objects/components/exui/exui-header.component';
 
 test.describe('rendered header language state', { tag: '@svc-internal' }, () => {
@@ -19,7 +19,10 @@ test.describe('rendered header language state', { tag: '@svc-internal' }, () => 
         sessionStorage.setItem('clientContext', JSON.stringify({ client_context: { user_language: { language: 'en' } } }));
       });
 
-      await new ExuiHeaderComponent(page).switchLanguage('English');
+      const header = new ExuiHeaderComponent(page);
+      await header.switchLanguage('English');
+      await expect(header.appHeaderLink).toHaveText('Manage Cases', { timeout: 1000 });
+      await expect(header.signOutLink).toHaveText('Sign out', { timeout: 1000 });
     });
   }
 });

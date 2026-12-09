@@ -3,6 +3,8 @@ import { Page } from '@playwright/test';
 import { logger } from '../../../utils/logger.utils';
 
 export class ExuiHeaderComponent {
+  private static readonly SERVICE_NAME_LINK = 'a.exui-header__service-name, a.hmcts-header__link';
+  private static readonly ACCOUNT_LINK = '.exui-header__account-link, a.hmcts-header__navigation-link';
   private static readonly LANGUAGE_STATE_TIMEOUT_MS = 20_000;
   private static readonly LANGUAGE_STATE_MAX_TIMEOUT_MS = 60_000;
   private static readonly LANGUAGE_STATE_ACTIVITY_WINDOW_MS = 5_000;
@@ -35,11 +37,11 @@ export class ExuiHeaderComponent {
     '.exui-service-navigation__item--search a.govuk-service-navigation__link, ' +
       '.hmcts-primary-navigation__search a.hmcts-primary-navigation__link'
   );
-  readonly appHeaderLink = this.header.locator('a.exui-header__service-name').first();
+  readonly appHeaderLink = this.header.locator(ExuiHeaderComponent.SERVICE_NAME_LINK).first();
 
   readonly languageToggle = this.header.locator('button.language').first();
 
-  readonly signOutLink = this.header.locator('.exui-header__account-link').first();
+  readonly signOutLink = this.header.locator(ExuiHeaderComponent.ACCOUNT_LINK).first();
 
   readonly notificationBanner = this.page.locator('.govuk-notification-banner');
   readonly notificationBannerTitle = this.notificationBanner.locator('.govuk-notification-banner__title');
@@ -96,14 +98,19 @@ export class ExuiHeaderComponent {
 
     const waitForState = (timeoutMs: number) =>
       this.page.waitForFunction(
-        ({ expectedAppHeaderLink, expectedLanguageCode, expectedSignOutLink, expectedToggleLabel }) => {
-          const appHeaderLink = document.querySelector(
-            'exui-header a.exui-header__service-name, exui-header a.hmcts-header__link'
-          );
-          const languageToggle = document.querySelector('exui-header button.language');
-          const accountLinks = document.querySelectorAll(
-            'exui-header .exui-header__account-link, exui-header a.hmcts-header__navigation-link'
-          );
+        ({
+          accountLinkSelector,
+          expectedAppHeaderLink,
+          expectedLanguageCode,
+          expectedSignOutLink,
+          expectedToggleLabel,
+          serviceNameSelector,
+        }) => {
+          const header = document.querySelector('exui-header');
+          if (!header) return false;
+          const appHeaderLink = header.querySelector(serviceNameSelector);
+          const languageToggle = header.querySelector('button.language');
+          const accountLinks = header.querySelectorAll(accountLinkSelector);
           const appHeaderText = appHeaderLink?.textContent?.trim() ?? '';
           const toggleText = languageToggle?.textContent?.trim() ?? '';
           const hasSignOutLink = Array.from(accountLinks).some((link) => link.textContent?.trim().includes(expectedSignOutLink));
@@ -126,10 +133,12 @@ export class ExuiHeaderComponent {
           }
         },
         {
+          accountLinkSelector: ExuiHeaderComponent.ACCOUNT_LINK,
           expectedAppHeaderLink: renderState.appHeaderLink,
           expectedLanguageCode: target.code,
           expectedSignOutLink: renderState.signOutLink,
           expectedToggleLabel: renderState.toggleLabel,
+          serviceNameSelector: ExuiHeaderComponent.SERVICE_NAME_LINK,
         },
         { timeout: timeoutMs }
       );

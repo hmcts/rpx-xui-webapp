@@ -38,18 +38,26 @@ test('smoke uses a distinct report filename while retaining explicit overrides a
   );
 });
 
-test('Accessibility only skips the smoke runner before report cleanup or browser launch', (context) => {
+test('Accessibility only removes stale smoke artifacts before skipping the browser run', (context) => {
   const reportDir = fs.mkdtempSync(path.join(os.tmpdir(), 'preview-smoke-'));
+  const outputDir = fs.mkdtempSync(path.join(os.tmpdir(), 'preview-smoke-results-'));
   context.after(() => fs.rmSync(reportDir, { recursive: true, force: true }));
-  const existingReport = path.join(reportDir, 'index.html');
-  fs.writeFileSync(existingReport, 'existing report');
+  context.after(() => fs.rmSync(outputDir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(reportDir, 'index.html'), 'existing report');
+  fs.writeFileSync(path.join(outputDir, 'trace.zip'), 'existing trace');
 
   const result = spawnSync(process.execPath, [path.join(__dirname, 'run-playwright-smoke.cjs')], {
     encoding: 'utf8',
-    env: { PW_SKIP_PREVIEW_SMOKE: 'true', PLAYWRIGHT_SMOKE_REPORT_FOLDER: reportDir },
+    env: {
+      PW_SKIP_PREVIEW_SMOKE: 'true',
+      CI: 'true',
+      PLAYWRIGHT_SMOKE_REPORT_FOLDER: reportDir,
+      PLAYWRIGHT_OUTPUT_DIR: outputDir,
+    },
   });
 
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /Skipping Playwright smoke/);
-  assert.equal(fs.readFileSync(existingReport, 'utf8'), 'existing report');
+  assert.equal(fs.existsSync(reportDir), false);
+  assert.equal(fs.existsSync(outputDir), false);
 });

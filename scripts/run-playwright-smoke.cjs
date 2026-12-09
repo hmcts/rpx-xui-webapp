@@ -64,6 +64,9 @@ const buildSmokeEnvironment = (env = process.env) => ({
 
 const run = () => {
   if (process.env.PW_SKIP_PREVIEW_SMOKE === 'true') {
+    const smokeEnvironment = buildSmokeEnvironment();
+    fs.rmSync(smokeEnvironment.PLAYWRIGHT_REPORT_FOLDER, { recursive: true, force: true });
+    fs.rmSync(smokeEnvironment.PLAYWRIGHT_OUTPUT_DIR, { recursive: true, force: true });
     process.stdout.write('Skipping Playwright smoke for the Accessibility only preview mode.\n');
     return;
   }

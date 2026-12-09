@@ -6,20 +6,25 @@ def aborted = loader.parseClass(
 )
 
 def source = new File('Jenkinsfile_CNP').text
-for (parameter in ['RUN_PLAYWRIGHT_ACCESSIBILITY', 'INCLUDE_PLAYWRIGHT_ACCESSIBILITY']) {
+for (parameter in ['RUN_PLAYWRIGHT_ACCESSIBILITY_ONLY', 'INCLUDE_PLAYWRIGHT_ACCESSIBILITY']) {
     assert (source =~ /booleanParam\(\s*name: '${parameter}',\s*defaultValue: false/).find()
 }
 assert !source.contains('PREVIEW_PLAYWRIGHT_MODE')
-def start = source.indexOf('    def previewAccessibilityOnly =')
+assert !(source =~ /booleanParam\(\s*name: 'RUN_PLAYWRIGHT_ACCESSIBILITY',/).find()
+def start = source.indexOf('    def accessibilityOnly =')
 assert start >= 0 : 'Preview needs a smoke skip hook before the library invokes the runner'
 def runSuites = source.substring(source.indexOf('def runPreviewPlaywrightSuites('), source.indexOf('withPipeline(type, product, component)'))
 def callbacks = source.substring(start, source.indexOf("    afterAlways('smoketest:aat')", start))
 
-def validate = { accessibilityOnly, includeAccessibility, standardFailure, expected ->
+def validate = { accessibilityOnly, includeAccessibility, standardFailure, expected, legacyAccessibilityOnly = null ->
     def calls = []
     def env = [:]
     def context = new Binding([
-        params: [RUN_PLAYWRIGHT_ACCESSIBILITY: accessibilityOnly, INCLUDE_PLAYWRIGHT_ACCESSIBILITY: includeAccessibility],
+        params: [
+            RUN_PLAYWRIGHT_ACCESSIBILITY_ONLY: accessibilityOnly,
+            INCLUDE_PLAYWRIGHT_ACCESSIBILITY: includeAccessibility,
+            RUN_PLAYWRIGHT_ACCESSIBILITY: legacyAccessibilityOnly
+        ],
         env: env,
         before: { name, body -> body() },
         afterAlways: { name, body ->
@@ -75,6 +80,7 @@ validate(false, false, null, standard)
 validate(true, false, null, ['accessibility'])
 validate(false, true, null, standard + 'accessibility')
 validate(true, true, null, ['accessibility'])
+validate(null, null, null, ['accessibility'], true)
 def failure = new RuntimeException('standard suite failed')
 validate(false, false, failure, standard)
 validate(false, true, failure, standard + 'accessibility')

@@ -473,9 +473,9 @@ The functional pipeline behavior is defined in `Jenkinsfile_CNP`, `Jenkinsfile_n
 - E2E runs `yarn test:playwrightE2E:raw` with `FUNCTIONAL_TESTS_WORKERS=7`.
 - In a PR job, use **Build with Parameters** to choose the Playwright suites:
   - Leave both accessibility checkboxes clear for **Standard** (Smoke, API, Integration and E2E).
-  - Check `RUN_PLAYWRIGHT_ACCESSIBILITY` for **Accessibility only**. This skips all four standard Playwright suites and takes precedence if both boxes are checked.
+  - Check `RUN_PLAYWRIGHT_ACCESSIBILITY_ONLY` for **Accessibility only**. This skips all four standard Playwright suites and takes precedence if both boxes are checked.
   - Check only `INCLUDE_PLAYWRIGHT_ACCESSIBILITY` to run the accessibility pack after the standard suites. The accessibility pack remains report-only.
-- The existing `RUN_PLAYWRIGHT_ACCESSIBILITY` checkbox continues to select accessibility-only functional suites for AAT.
+- The `RUN_PLAYWRIGHT_ACCESSIBILITY_ONLY` checkbox also applies to AAT and continues to select accessibility-only functional suites for AAT.
 - CNP exposes tag include/exclude parameters for API, E2E, and integration, plus `PLAYWRIGHT_IGNORE_GLOBAL_EXCLUDES`.
 
 ### Nightly Pipeline

@@ -247,6 +247,7 @@ describe('CaseViewerContainerComponent', () => {
       isTermsAndConditionsFeatureEnabled: null,
       useIdleSessionTimeout: null,
       userDetailsVersion: 0,
+      roleAssignmentInfo: null,
       decorate16digitCaseReferenceSearchBoxInHeader: false,
     },
   };
@@ -437,6 +438,7 @@ describe('CaseViewerContainerComponent - Hearings tab visible', () => {
       isTermsAndConditionsFeatureEnabled: null,
       useIdleSessionTimeout: null,
       userDetailsVersion: 0,
+      roleAssignmentInfo: null,
       decorate16digitCaseReferenceSearchBoxInHeader: false,
     },
   };
@@ -565,6 +567,7 @@ describe('CaseViewerContainerComponent - retrieving user info when no roles are 
       isTermsAndConditionsFeatureEnabled: null,
       useIdleSessionTimeout: null,
       userDetailsVersion: 0,
+      roleAssignmentInfo: null,
       decorate16digitCaseReferenceSearchBoxInHeader: false,
     },
   };
@@ -647,6 +650,7 @@ describe('CaseViewerContainerComponent - Hearings tab hidden', () => {
       isTermsAndConditionsFeatureEnabled: null,
       useIdleSessionTimeout: null,
       userDetailsVersion: 0,
+      roleAssignmentInfo: null,
       decorate16digitCaseReferenceSearchBoxInHeader: false,
     },
   };

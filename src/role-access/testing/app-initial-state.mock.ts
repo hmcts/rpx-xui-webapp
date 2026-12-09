@@ -46,6 +46,7 @@ export const initialMockState: State = {
     isTermsAndConditionsFeatureEnabled: null,
     useIdleSessionTimeout: null,
     userDetailsVersion: 0,
+    roleAssignmentInfo: null,
     decorate16digitCaseReferenceSearchBoxInHeader: false,
   },
 };

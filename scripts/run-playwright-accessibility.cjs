@@ -2,6 +2,7 @@
 /* global module, process, require */
 /* eslint-disable @typescript-eslint/no-require-imports */
 
+const { randomUUID } = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const { enhanceGeneratedReport } = require('../playwright_tests_new/common/reporters/odhin-report-enhancer.cjs');
 
@@ -47,13 +48,22 @@ function buildAccessibilityEnvironment(sourceEnv = process.env, args = process.a
 
 function runAccessibility(args = process.argv.slice(2), sourceEnv = process.env) {
   const extraArgs = normaliseExtraArgs(args);
-  const env = buildAccessibilityEnvironment(sourceEnv, args);
+  const isListOnlyRun = extraArgs.includes('--list');
+  const env = { ...buildAccessibilityEnvironment(sourceEnv, args), PW_A11Y_EVIDENCE_RUN_ID: randomUUID() };
   const strictMode = ['1', 'true', 'yes', 'on'].includes((env.A11Y_STRICT || '').trim().toLowerCase());
-  const result = spawnSync(
-    'npx',
-    ['playwright', 'test', '--config=playwright.e2e.config.ts', '--grep', '@accessibility', ...extraArgs, '--retries=0'],
-    { env, stdio: 'inherit' }
-  );
+  const playwrightArgs = [
+    'playwright',
+    'test',
+    '--config=playwright.e2e.config.ts',
+    '--grep',
+    '@accessibility',
+    ...extraArgs,
+    '--retries=0',
+  ];
+  // Listing must not initialize artifact reporters or overwrite a previous run's evidence.
+  if (isListOnlyRun) playwrightArgs.push('--reporter=list');
+  const result = spawnSync('npx', playwrightArgs, { env, stdio: 'inherit' });
+  if (isListOnlyRun) process.exit(result.status ?? 1);
 
   try {
     enhanceGeneratedReport(env.PLAYWRIGHT_REPORT_FOLDER, []);

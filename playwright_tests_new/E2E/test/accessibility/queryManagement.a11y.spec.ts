@@ -1,5 +1,5 @@
+import { expect, test } from '../../utils/test-setup/accessibilityTestFixture';
 import { isLocalAccessibilityRun, setupAccessibilityMockSession } from '../../utils/accessibility/accessibilityMockSession';
-import { expect, test } from '../../fixtures';
 import { openSolicitorRaiseQueryFromNextStep } from '../../../integration/helpers';
 import { QUERY_MANAGEMENT_CASE_REFERENCE } from '../../../integration/mocks/queryManagement.mock';
 import { attachAccessibilityReachabilityFailureEvidence } from '../../utils/accessibility/screenReaderLikeAccessibility';

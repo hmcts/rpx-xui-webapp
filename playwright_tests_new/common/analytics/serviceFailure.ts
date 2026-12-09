@@ -1,4 +1,5 @@
 import type { Page, TestInfo } from '@playwright/test';
+import { noteHttpCall } from './attemptTelemetry';
 
 /**
  * Producer-contract section 3: a `service-failure` attachment names the logical service behind an HTTP failure.
@@ -30,6 +31,8 @@ export type ServiceFailureInput = {
   /** Logical service name; derived from the path when omitted. */
   service?: string;
   correlationId?: string;
+  /** Where the call was seen; defaults to `api_fixture`. */
+  origin?: 'browser' | 'api_fixture' | 'global_setup';
 };
 
 // Route prefix to logical service. Anything not matched is attributed to the XUI node layer, never left unnamed.
@@ -116,9 +119,11 @@ export async function attachServiceFailure(
   try {
     if (!testInfo) return false;
     const count = attachedCounts.get(testInfo) ?? 0;
-    if (count >= cap) return false;
     const record = buildServiceFailureRecord(input);
     if (!record || alreadyAttached(testInfo, record)) return false;
+    // The event stream keeps its own (larger) cap, so a call past the attachment cap is still recorded there.
+    noteHttpCall({ ...input, service: record.service, origin: input.origin }, testInfo);
+    if (count >= cap) return false;
     attachedCounts.set(testInfo, count + 1);
     await testInfo.attach(SERVICE_FAILURE_ATTACHMENT_NAME, { body: JSON.stringify(record), contentType: 'application/json' });
     return true;
@@ -146,6 +151,7 @@ export function recordServiceFailure(input: ServiceFailureInput, testInfo?: Pick
     }
     const record = buildServiceFailureRecord(input);
     if (!record) return;
+    noteHttpCall({ ...input, service: record.service, origin: 'global_setup' });
     const store = pendingStore();
     if (store.records.length < MAX_PENDING) store.records.push(record);
     process.stderr.write(`[service-failure] ${JSON.stringify(record)}\n`);
@@ -204,7 +210,13 @@ export function listenForBrowserServiceFailures(
       const started = startedAt.get(request);
       const duration = started === undefined ? undefined : now() - started;
       if (status < 400 && !(duration !== undefined && duration > slowMs)) return;
-      const input = { url: response.url(), method: request.method(), status, durationMs: duration };
+      const input: ServiceFailureInput = {
+        url: response.url(),
+        method: request.method(),
+        status,
+        durationMs: duration,
+        origin: 'browser',
+      };
       const record = buildServiceFailureRecord(input);
       if (!record) return;
       const key = `${record.method} ${record.url_path} ${record.status}`;

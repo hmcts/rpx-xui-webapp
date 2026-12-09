@@ -5,6 +5,7 @@ import { Observable, of } from 'rxjs';
 import { map, switchMap, tap } from 'rxjs/operators';
 import { UserRole } from '../../app/models';
 import * as fromAppStore from '../../app/store';
+import { SessionStorageService } from '../../app/services/session-storage/session-storage.service';
 import { HearingsGuard } from './hearings-guard';
 import { HearingJurisdictionConfigService } from 'src/app/services/hearing-jurisdiction-config/hearing-jurisdiction-config.service';
 
@@ -14,9 +15,10 @@ export class HearingsViewGuard extends HearingsGuard {
     protected readonly appStore: Store<fromAppStore.State>,
     protected readonly hearingStore: Store<fromAppStore.State>,
     protected readonly hearingJurisdictionConfigService: HearingJurisdictionConfigService,
-    protected readonly router: Router
+    protected readonly router: Router,
+    protected readonly sessionStorageService: SessionStorageService
   ) {
-    super(appStore, hearingJurisdictionConfigService, hearingStore, router);
+    super(appStore, hearingJurisdictionConfigService, hearingStore, router, sessionStorageService);
   }
 
   public canActivate(): Observable<boolean> {
@@ -31,18 +33,16 @@ export class HearingsViewGuard extends HearingsGuard {
                   userRoles.includes(UserRole.HearingViewer) ||
                   userRoles.includes(UserRole.ListedHearingViewer) ||
                   userRoles.includes(UserRole.HearingManager)
-              )
+              ),
+              tap((canActivate) => {
+                if (!canActivate) {
+                  this.router.navigate([HearingsGuard.DEFAULT_URL]);
+                }
+              })
             );
           }
 
           return of(false);
-        })
-      )
-      .pipe(
-        tap((canActive) => {
-          if (!canActive) {
-            this.router.navigate([HearingsGuard.DEFAULT_URL]);
-          }
         })
       );
   }

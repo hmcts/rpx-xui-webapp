@@ -128,6 +128,7 @@ export const ROUTES: Routes = [
       hearingStageOptions: HearingStageResolver,
     },
     component: LinkedHearingsComponent,
+    canActivate: [HearingsEditGuard],
     data: {
       mode: Mode.MANAGE_HEARINGS,
     },
@@ -135,7 +136,6 @@ export const ROUTES: Routes = [
       {
         path: '',
         component: LinkedHearingsCheckYourAnswersComponent,
-        canActivate: [HearingsEditGuard],
         data: {
           title: 'HMCTS Hearings | Linked Hearings | Selected Hearings',
         },

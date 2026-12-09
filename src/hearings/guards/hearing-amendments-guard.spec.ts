@@ -3,6 +3,7 @@ import { Store } from '@ngrx/store';
 import { cold } from 'jasmine-marbles';
 import { UserDetails } from '../../app/models';
 import * as fromAppStore from '../../app/store';
+import { SessionStorageService } from '../../app/services/session-storage/session-storage.service';
 import { FeatureVariation } from '../../cases/models/feature-variation.model';
 import { HearingsEditGuard } from './hearings-edit-guard';
 import { HearingJurisdictionConfigService } from '../../app/services/hearing-jurisdiction-config/hearing-jurisdiction-config.service';
@@ -56,7 +57,10 @@ describe('HearingsAmendmentsGuard', () => {
   let storeMock: jasmine.SpyObj<Store<fromAppStore.State>>;
   let hearingJurisdictionConfigMock: jasmine.SpyObj<HearingJurisdictionConfigService>;
 
+  let sessionStorageMock: jasmine.SpyObj<SessionStorageService>;
+
   beforeEach(() => {
+    sessionStorageMock = jasmine.createSpyObj<SessionStorageService>('sessionStorage', ['getItem']);
     routerMock = jasmine.createSpyObj<Router>('router', ['navigate']);
     storeMock = jasmine.createSpyObj<Store<fromAppStore.State>>('store', ['pipe', 'select']);
     hearingJurisdictionConfigMock = jasmine.createSpyObj<HearingJurisdictionConfigService>('hearingJurisdictionConfigService', [
@@ -68,7 +72,7 @@ describe('HearingsAmendmentsGuard', () => {
     storeMock.pipe.and.returnValue(of(USER_1));
     storeMock.select.and.returnValue(of(CASE_INFO));
     hearingJurisdictionConfigMock.getHearingJurisdictionsConfig.and.returnValue(of(FEATURE_FLAG));
-    hearingsEditGuard = new HearingsEditGuard(storeMock, storeMock, hearingJurisdictionConfigMock, routerMock);
+    hearingsEditGuard = new HearingsEditGuard(storeMock, storeMock, hearingJurisdictionConfigMock, routerMock, sessionStorageMock);
     const result$ = hearingsEditGuard.canActivate();
     const canActive = true;
     const expected = cold('(b|)', { b: canActive });
@@ -79,7 +83,7 @@ describe('HearingsAmendmentsGuard', () => {
     storeMock.pipe.and.returnValue(of(USER_2));
     storeMock.select.and.returnValue(of(CASE_INFO));
     hearingJurisdictionConfigMock.getHearingJurisdictionsConfig.and.returnValue(of(FEATURE_FLAG));
-    hearingsEditGuard = new HearingsEditGuard(storeMock, storeMock, hearingJurisdictionConfigMock, routerMock);
+    hearingsEditGuard = new HearingsEditGuard(storeMock, storeMock, hearingJurisdictionConfigMock, routerMock, sessionStorageMock);
     const result$ = hearingsEditGuard.canActivate();
     const canActive = false;
     const expected = cold('(b|)', { b: canActive });

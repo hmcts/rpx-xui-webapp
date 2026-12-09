@@ -38,7 +38,7 @@ export class HearingsGuard {
             null
           );
           const caseReference = storedCaseInfo?.caseId;
-          this.router.navigate(
+          void this.router.navigate(
             typeof caseReference === 'string' &&
               /^\d{16}$/.test(caseReference) &&
               typeof storedCaseInfo.jurisdiction === 'string' &&
@@ -59,13 +59,13 @@ export class HearingsGuard {
                     Utils.hasMatchedJurisdictionAndCaseType(featureVariation, caseInfo.jurisdictionId, caseInfo.caseType)
                   );
                   if (!hasMatchedJurisdiction) {
-                    this.router.navigate([HearingsGuard.DEFAULT_URL]);
+                    void this.router.navigate([HearingsGuard.DEFAULT_URL]);
                   }
                   return hasMatchedJurisdiction;
                 })
               );
             }
-            this.router.navigate([
+            void this.router.navigate([
               `/cases/case-details/${caseInfo.jurisdictionId}/${caseInfo.caseType}/${caseInfo.caseReference}/hearings`,
             ]);
             return of(false);

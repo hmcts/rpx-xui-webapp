@@ -74,7 +74,12 @@ test.describe('odhin report enhancer', { tag: '@svc-internal' }, () => {
     expect(renderer.updateHtml('{{.Asset}}', '{{.Asset}}', "value.replace(pattern, '$&')", 'js', 'asset.js')).toContain(
       "value.replace(pattern, '$&')"
     );
-    const step = renderer.printStep('failed', 0, { title: stepTitle, error: {}, duration: 0 }, 10);
+    const step = renderer.printStep(
+      'failed',
+      0,
+      { title: stepTitle, error: {}, duration: 0, location: { file: 'evalmachine.<anonymous>', line: 298 } },
+      10
+    );
     const html = `<html><head></head><body><div id="TabDashboard"></div><div id="TabTests">
       <table id="test-list-table"><tbody><tr><td>Failed API test</td></tr></tbody></table>
       <div id="failed" class="modal">${step}</div></div></body></html>`;
@@ -83,6 +88,7 @@ test.describe('odhin report enhancer', { tag: '@svc-internal' }, () => {
     expect(report.querySelector('#TabTests #test-list-table')).not.toBeNull();
     expect(report.querySelector('#TabDashboard #test-list-table')).toBeNull();
     expect(report.querySelector('#failed .stepLine')?.textContent).toContain(stepTitle);
+    expect(report.querySelector('#failed .stepLine')?.textContent).toContain('evalmachine.<anonymous>:298');
     expect(report.querySelector('#failed anonymous')).toBeNull();
   });
 

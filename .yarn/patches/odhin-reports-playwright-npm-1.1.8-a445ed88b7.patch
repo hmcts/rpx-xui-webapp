@@ -407,3 +407,15 @@ diff --git a/lib/generate.js b/lib/generate.js
                              "</td></tr>";
                  });
                  annotations += "<tr><th></th><td></td></tr>";
+diff --git a/lib/help.js b/lib/help.js
+--- a/lib/help.js
++++ b/lib/help.js
+@@ -102,7 +102,7 @@
+                 " " +
+                 stepTitle +
+                 " | <span class='fst-italic'>" +
+-                testStep.location.file.replace(path_1.default.resolve("./") + "/", "") +
++                this.reportText(testStep.location.file.replace(path_1.default.resolve("./") + "/", "")) +
+                 ":" +
+                 testStep.location.line}</span><label class="stepLineDuration">${this.convertMsToTime(testStep.duration)}</label></p>`;
+             let code = this.printCode(testStep.location.file, testStep.location.line, this.stepCodeLinesToPrint);

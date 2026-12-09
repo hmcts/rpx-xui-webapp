@@ -221,7 +221,9 @@ export class CaseListPage extends Base {
   }
 
   async getPaginationFinalItem(): Promise<string | undefined> {
-    const nextTitle = this.pagination.locator('.govuk-pagination__next .govuk-pagination__link-title');
+    const nextTitle = this.pagination.locator(
+      '.govuk-pagination__next .govuk-pagination__link-title, .pagination-next:not(.disabled) a'
+    );
     if (await nextTitle.count()) {
       const label = await nextTitle.first().evaluate((element) =>
         Array.from(element.childNodes)

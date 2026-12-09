@@ -12,11 +12,13 @@ export class ExuiBodyComponent {
   readonly table = this.page.locator('table.govuk-table');
   readonly tableHeaders = this.table.locator('thead th');
 
-  readonly paginationControls = this.page.locator('.govuk-pagination');
-  readonly paginationNextButton = this.paginationControls.locator('.govuk-pagination__next');
+  readonly paginationControls = this.page.locator('.govuk-pagination, .ngx-pagination');
+  readonly paginationNextButton = this.paginationControls.locator('.govuk-pagination__next, .pagination-next:not(.disabled)');
   readonly paginationEllipsisButton = this.paginationControls.locator('.govuk-pagination__item--ellipsis');
-  readonly paginationPreviousButton = this.paginationControls.locator('.govuk-pagination__prev');
-  readonly paginationCurrentPage = this.paginationControls.locator('.govuk-pagination__item--current');
+  readonly paginationPreviousButton = this.paginationControls.locator(
+    '.govuk-pagination__prev, .pagination-previous:not(.disabled)'
+  );
+  readonly paginationCurrentPage = this.paginationControls.locator('.govuk-pagination__item--current, .current');
 
   constructor(private readonly page: Page) {}
 }

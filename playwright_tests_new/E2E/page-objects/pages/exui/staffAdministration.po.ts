@@ -40,7 +40,8 @@ export class StaffAdministrationPage {
   readonly secondPage = this.page
     .locator('exui-staff-user-list')
     .getByRole('navigation', { name: 'Pagination' })
-    .getByRole('link', { name: 'Page 2', exact: true });
+    .getByRole('link', { name: 'Page 2', exact: true })
+    .or(this.page.locator('exui-staff-user-list #pagination-label a').filter({ hasText: /^page\s+2$/ }));
   readonly missingPrimaryLocationError = this.page.locator('#location-required-error');
   readonly noResults = this.page.locator('#user-list-no-results');
 

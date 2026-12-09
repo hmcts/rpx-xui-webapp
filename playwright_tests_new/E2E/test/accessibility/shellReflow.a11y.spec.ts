@@ -81,16 +81,24 @@ test.describe('Web App shell reflow', { tag: ['@accessibility', '@a11y'] }, () =
           const primaryNavigation = header.getByRole('navigation', { name: 'Primary navigation', exact: true });
           await expect(primaryNavigation.getByRole('link', { name: 'Case list', exact: true })).toBeVisible();
         }
-        await skipLink.focus();
-        await expect(skipLink).toBeFocused();
+        await header.locator('#focusService-elementIdToFocus').focus();
         await page.keyboard.press('Tab');
-        await expect(skipLink).not.toBeFocused();
-        await page.keyboard.press('Shift+Tab');
         await expect(skipLink).toBeFocused();
+        const main = page.getByRole('main');
+        await expect(main).toHaveAttribute('id', 'content');
+        const mainUrl = new URL(page.url());
+        mainUrl.hash = 'content';
+        await page.keyboard.press('Enter');
+        await expect(page).toHaveURL(mainUrl.href);
+        const mainWithFocus = main.and(page.locator(':focus-within'));
+        // A non-focusable fragment target sets the starting point for the next Tab.
+        if (!(await mainWithFocus.count())) await page.keyboard.press('Tab');
+        await expect(mainWithFocus).toBeVisible();
 
         const cookiesLink = footer.getByRole('link', { name: /Cookies/i });
         await expect(cookiesLink).toBeVisible();
-        await cookiesLink.focus();
+        await footer.getByRole('link', { name: /Terms and conditions/i }).focus();
+        await page.keyboard.press('Tab');
         await expect(cookiesLink).toBeFocused();
         const popupPromise = page.waitForEvent('popup');
         await page.keyboard.press('Enter');

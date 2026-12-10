@@ -1,4 +1,5 @@
 import type { Page, TestInfo } from '@playwright/test';
+import { collectRadioGroupFindings } from './accessibilityAssertions';
 import { collectPurposeAndOperationFindings, type WaveLikeFindingLevel } from './purposeAndOperationRules';
 import { collectTextSpacingClipping } from './textSpacingAccessibility';
 import { guidanceForRule } from './waveLikeGuidance';
@@ -312,7 +313,12 @@ export async function collectWaveLikeAccessibilityViolations(page: Page): Promis
 
     return violations;
   });
-  return [...violations, ...(await collectTextSpacingClipping(page)), ...(await collectPurposeAndOperationFindings(page))];
+  return [
+    ...violations,
+    ...(await collectTextSpacingClipping(page)),
+    ...(await collectPurposeAndOperationFindings(page)),
+    ...(await collectRadioGroupFindings(page)),
+  ];
 }
 
 export async function attachWaveLikeAccessibilityEvidence(
@@ -688,6 +694,10 @@ function adviceForRule(rule: string): string {
       'Check all page headings, including shared banners. Follow the GOV.UK convention of one main page h1; choose other levels by section hierarchy, not visual size. Multiple h1 elements alone do not establish a WCAG failure.',
     'heading-order':
       'Check whether the heading hierarchy represents the content. Use nested levels for subsections; do not insert empty headings just to satisfy the check.',
+    'radio-group-name':
+      'Give every radio in the question the same name attribute, unique to that question. In Angular, [name] on an input with formControl/formControlName only feeds the radio directive; add [attr.name] (or a static name) so the attribute reaches the DOM.',
+    'radio-group-shared-name':
+      'Use a different name for each radio question. Names built from a field id must include the collection index or parent path.',
     'image-alt': 'Add meaningful alt text for informative images; use alt="" or role="presentation" only for decorative images.',
     'main-landmark':
       'Render exactly one usable main element or role="main" in the app shell/page template; do not nest duplicate mains.',

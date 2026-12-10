@@ -430,6 +430,149 @@ export async function expectSkipLinkBypassesToMain(page: Page): Promise<void> {
   }
 }
 
+/** A radio group whose radios have no `name`, so the browser does not treat it as a separate group. */
+export const RADIO_GROUP_NAME_RULE = 'radio-group-name';
+/** One `name` reused by radios in different questions, so they form one group across those questions. */
+export const RADIO_GROUP_SHARED_NAME_RULE = 'radio-group-shared-name';
+
+export type RadioGroupFinding = {
+  rule: typeof RADIO_GROUP_NAME_RULE | typeof RADIO_GROUP_SHARED_NAME_RULE;
+  level: 'error';
+  message: string;
+  selector: string;
+  html: string;
+  codeLocation: { tag: string; id?: string; accessibleName?: string };
+};
+
+/**
+ * Browsers and screen readers group radios by `name` and form owner, not by fieldset. Radios with no `name` are each
+ * a separate Tab stop and Chrome announces them as one set ("2 of 10") across every question on the page; a `name`
+ * reused across questions joins those questions into one group. Both fail 1.3.1 (A) and 4.1.2 (A).
+ *
+ * Angular's radio form directive has its own `name` input, so `[name]="..."` on an input with `formControl` or
+ * `formControlName` never reaches the DOM; the template also needs `[attr.name]` (or a static `name="..."`).
+ */
+export async function collectRadioGroupFindings(page: Page): Promise<RadioGroupFinding[]> {
+  return page.evaluate(() => {
+    const visible = (element: Element): boolean => {
+      const style = window.getComputedStyle(element);
+      return style.visibility !== 'hidden' && style.display !== 'none' && element.getClientRects().length > 0;
+    };
+    const legendText = (group: Element): string =>
+      (
+        group.querySelector(':scope > legend')?.textContent ??
+        group.getAttribute('aria-label') ??
+        (group.getAttribute('aria-labelledby') ?? '')
+          .split(/\s+/)
+          .map((id) => document.getElementById(id)?.textContent ?? '')
+          .join(' ')
+      )
+        .replace(/\s+/g, ' ')
+        .trim();
+    const selectorFor = (element: Element): string => {
+      if (element.id) return `#${CSS.escape(element.id)}`;
+      const parts: string[] = [];
+      let current: Element | null = element;
+      while (current && current !== document.body && parts.length < 4) {
+        const parent: Element | null = current.parentElement;
+        const sameTag = parent ? Array.from(parent.children).filter((child) => child.tagName === current!.tagName) : [];
+        const nth = sameTag.length > 1 ? `:nth-of-type(${sameTag.indexOf(current) + 1})` : '';
+        parts.unshift(current.id ? `#${CSS.escape(current.id)}` : `${current.tagName.toLowerCase()}${nth}`);
+        if (current.id) break;
+        current = parent;
+      }
+      return parts.join(' > ');
+    };
+    const groupOf = (radio: Element): Element =>
+      radio.closest('fieldset, [role="radiogroup"]') ?? radio.closest('.govuk-radios') ?? radio.parentElement ?? radio;
+    const finding = (
+      rule: 'radio-group-name' | 'radio-group-shared-name',
+      group: Element,
+      message: string
+    ): {
+      rule: 'radio-group-name' | 'radio-group-shared-name';
+      level: 'error';
+      message: string;
+      selector: string;
+      html: string;
+      codeLocation: { tag: string; id?: string; accessibleName?: string };
+    } => {
+      const question = legendText(group);
+      return {
+        rule,
+        level: 'error',
+        message,
+        selector: selectorFor(group),
+        html: group.outerHTML.replace(/\s+/g, ' ').slice(0, 500),
+        codeLocation: {
+          tag: group.tagName.toLowerCase(),
+          ...(group.id ? { id: group.id } : {}),
+          ...(question ? { accessibleName: question.slice(0, 160) } : {}),
+        },
+      };
+    };
+
+    const radios = Array.from(document.querySelectorAll<HTMLInputElement>('input[type="radio"]')).filter(visible);
+    const groups = new Map<Element, HTMLInputElement[]>();
+    radios.forEach((radio) => groups.set(groupOf(radio), [...(groups.get(groupOf(radio)) ?? []), radio]));
+
+    const findings: ReturnType<typeof finding>[] = [];
+    groups.forEach((members, group) => {
+      const unnamed = members.filter((radio) => !radio.getAttribute('name')?.trim());
+      if (unnamed.length > 0) {
+        const question = legendText(group);
+        findings.push(
+          finding(
+            'radio-group-name',
+            group,
+            `${unnamed.length} of ${members.length} radios in ${question ? `"${question.slice(0, 80)}"` : 'this group'} have no name attribute, so assistive technology does not expose them as a separate group (ids: ${unnamed
+              .map((radio) => radio.id || '(none)')
+              .slice(0, 4)
+              .join(', ')}).`
+          )
+        );
+      }
+    });
+
+    // The same name in the same form owner across different questions. Only explicit question groups (fieldset or
+    // radiogroup) count: one radio per table row sharing a name is a single group laid out across rows.
+    const byName = new Map<string, Set<Element>>();
+    radios.forEach((radio) => {
+      const name = radio.getAttribute('name')?.trim();
+      const question = radio.closest('fieldset, [role="radiogroup"]');
+      if (!name || !question) return;
+      const key = `${name}\u0000${radio.form ? Array.from(document.forms).indexOf(radio.form) : 'none'}`;
+      byName.set(key, (byName.get(key) ?? new Set()).add(question));
+    });
+    byName.forEach((groupSet, key) => {
+      if (groupSet.size < 2) return;
+      const name = key.split('\u0000')[0];
+      const questions = Array.from(groupSet)
+        .map((group) => legendText(group) || '(no legend)')
+        .map((text) => `"${text.slice(0, 60)}"`)
+        .join(', ');
+      findings.push(
+        finding(
+          'radio-group-shared-name',
+          Array.from(groupSet)[1],
+          `Radios named "${name}" appear in ${groupSet.size} separate questions (${questions}), so they behave as one group.`
+        )
+      );
+    });
+    return findings;
+  });
+}
+
+export async function expectRadioGroupsToHaveDistinctNames(page: Page): Promise<void> {
+  const findings = await collectRadioGroupFindings(page);
+  if (findings.length > 0) {
+    throw new AccessibilityCheckProblemsError(
+      ['Each radio question should be its own named group (1.3.1, 4.1.2).', `Current URL: ${page.url()}`].join('\n'),
+      findings.map(({ rule, message, html }) => ({ rule, message, html }))
+    );
+  }
+}
+
 export async function expectNarrowViewportReflow(page: Page): Promise<void> {
   const originalViewport = page.viewportSize();
   expect(originalViewport, 'A fixed viewport is required for the narrow-layout check.').not.toBeNull();

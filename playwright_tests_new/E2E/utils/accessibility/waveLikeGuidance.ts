@@ -22,6 +22,16 @@ export function guidanceForRule(rule: string): {
       'Without a group question, individual radio or checkbox labels may not provide enough context.',
       'Inspect the fieldset accessible name in browser accessibility tools, then focus its controls with a screen reader and confirm the group question is announced.',
     ],
+    'radio-group-name': [
+      'Radio grouping defect — radios have no name',
+      'Screen readers announce the radios as one set across separate questions ("2 of 10") and each radio becomes its own Tab stop, so users may think only one answer can be chosen on the page.',
+      'Inspect the radios in browser dev tools and confirm each has a name; then Tab and arrow through the question with a screen reader and confirm it is announced as "1 of N" for its own options only.',
+    ],
+    'radio-group-shared-name': [
+      'Radio grouping defect — one name across questions',
+      'Choosing an answer in one question clears the answer in another, and screen readers count the options of both questions together.',
+      'Select an option in each affected question and confirm the others keep their selection; check the "x of N" announcement with a screen reader.',
+    ],
     'accessible-name': [
       'Name heuristic — confirm the computed accessible name',
       'An unnamed control may give screen-reader or speech-input users no way to identify its purpose.',
@@ -161,6 +171,8 @@ export function guidanceForRule(rule: string): {
     'image-alt': ['https://www.w3.org/WAI/tutorials/images/', 'W3C WAI: text alternatives for images'],
     'table-headers': ['https://www.w3.org/WAI/tutorials/tables/', 'W3C WAI: accessible tables'],
     'h1-count': ['https://www.w3.org/WAI/tutorials/page-structure/headings/', 'W3C WAI: page headings'],
+    'radio-group-name': ['https://www.w3.org/WAI/tutorials/forms/grouping/', 'W3C WAI: grouping controls'],
+    'radio-group-shared-name': ['https://www.w3.org/WAI/tutorials/forms/grouping/', 'W3C WAI: grouping controls'],
     'heading-order': ['https://www.w3.org/WAI/tutorials/page-structure/headings/', 'W3C WAI: page headings'],
   };
   const [url, title] = links[rule] ?? ['https://www.w3.org/WAI/tutorials/', 'W3C WAI: accessibility tutorials'];
@@ -175,6 +187,8 @@ export function guidanceForRule(rule: string): {
     'duplicate-id':
       'Inspect affected relationships against 1.3.1 (A) or 4.1.2 (A); duplicate IDs alone do not prove either failure.',
     'error-summary-target': 'Related: 2.4.3 (A) and 3.3.1 (A). Confirm keyboard focus and identification of the error.',
+    'radio-group-name': '1.3.1 (A) and 4.1.2 (A): the radio group relationship is not exposed to assistive technology.',
+    'radio-group-shared-name': '1.3.1 (A) and 4.1.2 (A): separate questions are exposed as one radio group.',
     'image-alt': 'Related: 1.1.1 (A). The required alternative depends on image purpose.',
     'table-headers': 'Related: 1.3.1 (A). Verify data-cell header relationships.',
     'document-title': 'Related: 2.4.2 (A). The title must describe the page topic or purpose.',

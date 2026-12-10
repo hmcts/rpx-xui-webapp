@@ -30,6 +30,7 @@
             >
               <ccd-workbasket-filters
                 *ngIf="isVisible"
+                exuiCollectionAddButtonAccessibility
                 [jurisdictions]="jurisdictions"
                 [defaults]="defaults"
                 (onApply)="applyFilter($event)"

@@ -83,6 +83,12 @@ describe('HearingActualsTimingComponent', () => {
     expect(component).toBeTruthy();
   });
 
+  it('should render the pause and resume radios as one named group', () => {
+    const radios = Array.from<HTMLInputElement>(fixture.nativeElement.querySelectorAll('#pauseResumeYes, #pauseResumeNo'));
+    expect(radios.length).toBe(2);
+    radios.forEach((radio) => expect(radio.getAttribute('name')).toBe('recordTimes'));
+  });
+
   it('should create form', () => {
     expect(component.formGroup.value.hearingStartTime).toBe('09:00');
     expect(component.formGroup.value.hearingEndTime).toBe('10:00');

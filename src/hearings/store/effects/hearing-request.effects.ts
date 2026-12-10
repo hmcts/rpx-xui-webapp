@@ -171,12 +171,10 @@ export class HearingRequestEffects {
         switchMap((payload) => {
           return this.hearingsService.submitHearingRequest(payload).pipe(
             tap(() => {
-              this.router
-                .navigate(['hearings', 'request', 'hearing-confirmation'])
-                .catch((err) => {
-                  this.hearingsService.errorReporter('navigate')(err);
-                  this.loggerService.error('Error navigating to /hearings/request/hearing-confirmation', err);
-                });
+              this.router.navigate(['hearings', 'request', 'hearing-confirmation']).catch((err) => {
+                this.hearingsService.errorReporter('navigate')(err);
+                this.loggerService.error('Error navigating to /hearings/request/hearing-confirmation', err);
+              });
               this.resetHearingRequestState();
             }),
             catchError((error) => {
@@ -211,12 +209,10 @@ export class HearingRequestEffects {
         switchMap((payload) => {
           return this.hearingsService.updateHearingRequest(payload).pipe(
             tap(() => {
-              this.router
-                .navigate(['hearings', 'request', 'hearing-confirmation'])
-                .catch((err) => {
-                  this.hearingsService.errorReporter('navigate')(err);
-                  this.loggerService.error('Error navigating to /hearings/request/hearing-confirmation', err);
-                });
+              this.router.navigate(['hearings', 'request', 'hearing-confirmation']).catch((err) => {
+                this.hearingsService.errorReporter('navigate')(err);
+                this.loggerService.error('Error navigating to /hearings/request/hearing-confirmation', err);
+              });
               this.resetHearingRequestState();
             }),
             catchError((error) => {

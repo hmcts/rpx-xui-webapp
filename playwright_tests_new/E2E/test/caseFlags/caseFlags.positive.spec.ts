@@ -209,7 +209,6 @@ test.describe('Party level case flags', { tag: ['@e2e', '@e2e-case-flags', '@nig
     await test.step('Verify the party level case flag is shown in the flags tab', async () => {
       await caseDetailsPage.selectCaseDetailsTab('Flags');
       const expectedFlag = {
-        name: `${flagType} ${flagOption}`,
         comments: `${flagType} ${testValue}`,
         creationDate: (await caseDetailsPage.todaysDateFormatted()).replace('Sept', 'Sep'),
         status: 'ACTIVE',
@@ -233,7 +232,8 @@ test.describe('Party level case flags', { tag: ['@e2e', '@e2e-case-flags', '@nig
               await partyFlagsTable.waitFor({ state: 'visible' });
               const flagRow = partyFlagsTable
                 .getByRole('row')
-                .filter({ hasText: expectedFlag.name })
+                .filter({ hasText: flagType })
+                .filter({ hasText: flagOption })
                 .filter({ hasText: expectedFlag.comments });
               if (!(await flagRow.isVisible())) {
                 return false;

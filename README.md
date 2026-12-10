@@ -44,7 +44,7 @@ Use Playwright integration tests for local UI coverage with mocked backend route
 ### Prerequisites
 
 ```bash
-node -v   # requires >= 24.22.1
+node -v   # requires >= 24.22.2
 yarn install
 ```
 
@@ -142,6 +142,8 @@ Detailed suite documentation and architecture:
 
 For AAT and DEMO, generate and source the local Playwright env first with `yarn env:populate:playwright:aat` or `yarn env:populate:playwright:demo`, then `set -a; source .env; set +a`. For ITHC, export the required credentials through an approved local secret mechanism and keep passwords out of command history.
 
+Note: If you run `set -a; source .env; set +a` and see `.env:{line}: command not found: {includedWord}` or similar please ensure double quotes surround the relevant line (e.g. VARIABLE="{secret}").
+
 ### How tests operate
 
 - **Session management:** Playwright uses lazy session capture and shared `.sessions/` storage to avoid repeated logins during parallel runs.
@@ -197,6 +199,10 @@ Run `yarn pact-stub` to run the PACT stub server.
  | Master | production  | Flux           |
  |---------------------------------------|
 ```
+
+## Preview testing
+
+For PR builds deployed to `preview`, add the `enable_keep_helm` label to the pull request when you need the Helm release to stay available after Jenkins completes. This is useful when you want to continue testing against the preview environment without the release being cleaned up at the end of the pipeline run.
 
 # Path to configuration
 
@@ -517,4 +523,4 @@ Extended version of script below:
 (https://robferguson.org/blog/2017/09/09/a-simple-logging-service-for-angular-4/)
 
 END
-Trigger2 Trigger3 Trigger4
+Trigger2 Trigger3

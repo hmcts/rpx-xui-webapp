@@ -72,16 +72,15 @@ export class BookingCheckComponent {
       this.bookingService
         .createBooking(payload)
         .pipe(
-          switchMap(() => this.bookingService.refreshRoleAssignments(this.userId)),
-          catchError((err) => {
-            if (!err.case) {
-              return throwError({ ...err, case: 'createBooking' });
-            }
-            return throwError({ ...err, case: 'refreshRoleAssignments' });
-          }),
+          catchError((err) => throwError({ ...err, case: 'createBooking' })),
+          switchMap(() =>
+            this.bookingService
+              .refreshRoleAssignments(this.userId)
+              .pipe(catchError((err) => throwError({ ...err, case: 'refreshRoleAssignments' })))
+          ),
           tap(() => {
             this.sessionStorageService.removeItem(MyWorkFilterComponent.FILTER_NAME);
-            this.windowService.removeSessionStorage(MyWorkFilterComponent.FILTER_NAME);
+            this.windowService.removeLocalStorage(MyWorkFilterComponent.FILTER_NAME);
           }),
           switchMap(() =>
             this.router.navigate(['/work/my-work/list'], {

@@ -5,6 +5,7 @@ import { version as appVersion } from './package.json';
 import {
   buildTagRegex,
   logResolvedTagFilters,
+  resolveActionTimeouts,
   resolveLocalWorktreeTestIgnorePatterns,
   resolveTagFilters,
   resolveWorkerCount,
@@ -72,7 +73,7 @@ const buildConfig = (env: EnvMap = process.env) => {
   const workerCount = resolveWorkerCount(env);
   const targetEnv = env.TEST_TYPE ?? resolveEnvironmentFromUrl(baseUrl);
   const runContext = env.CI ? 'ci' : 'local-run';
-  const testEnvironment = `${targetEnv} | ${runContext} | workers=${workerCount} | ${resolveAgentHardware()}`;
+  const testEnvironment = `${targetEnv} | ${runContext} | configured_workers=${workerCount} | ${resolveAgentHardware()}`;
   const e2eTagFilters = resolveTagFilters({
     env: e2eEnv,
     includeTagsEnvVar: 'E2E_PW_INCLUDE_TAGS',
@@ -88,6 +89,14 @@ const buildConfig = (env: EnvMap = process.env) => {
   logResolvedTagFilters('Cross-browser E2E', e2eTagFilters, e2eEnv);
   const reporter: [string, Record<string, unknown> | undefined][] = [
     [env.CI ? 'dot' : 'list', undefined],
+    [
+      './playwright_tests_new/common/reporters/test-ledger.reporter.cjs',
+      { outputFolder: resolveOdhinOutputFolder(env), repository: 'rpx-xui-webapp' },
+    ],
+    [
+      './playwright_tests_new/common/reporters/events.reporter.cjs',
+      { outputFolder: resolveOdhinOutputFolder(env), repository: 'rpx-xui-webapp', suite: 'nightly' },
+    ],
     ...(env.PW_ENABLE_PERFETTO !== 'false'
       ? [['perfetto', { outputFile: resolvePerfettoOutputFile(env) }] as [string, Record<string, unknown>]]
       : []),
@@ -123,11 +132,12 @@ const buildConfig = (env: EnvMap = process.env) => {
     ],
     use: {
       baseURL: baseUrl,
+      ...resolveActionTimeouts(env, { actionTimeout: 60_000, navigationTimeout: 60_000 }),
     },
     /* Run tests in files in parallel */
     fullyParallel: true,
     /* Fail the build on CI if you accidentally left test.only in the source code. */
-    forbidOnly: !!env.CI,
+    forbidOnly: true,
     /* Retry on CI only */
     retries: env.CI ? 1 : 0,
 

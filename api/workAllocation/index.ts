@@ -36,6 +36,14 @@ import { checkIfCaseAllocator } from './roleService';
 import * as roleServiceMock from './roleService.mock';
 import { handleTaskGet, handleTaskPost, handleTaskRolesGet, handleTaskSearch } from './taskService';
 import {
+  sendValidationError,
+  validateAllCasesBody,
+  validateGetUsersByServiceNameBody,
+  validateMyCasesBody,
+  validateSearchForCompletableBody,
+  validateSearchTaskBody,
+} from './validation';
+import {
   assignActionsToCases,
   assignActionsToUpdatedTasks,
   constructElasticSearchQuery,
@@ -160,6 +168,11 @@ export async function getTaskRoles(req: EnhancedRequest, res: Response, next: Ne
  */
 export async function searchTask(req: EnhancedRequest, res: Response, next: NextFunction) {
   try {
+    const validationFailure = validateSearchTaskBody(req.body);
+    if (validationFailure) {
+      return sendValidationError(res, validationFailure);
+    }
+
     const basePath: string = prepareSearchTaskUrl(baseWorkAllocationTaskUrl);
     const postTaskPath = preparePaginationUrl(req, basePath);
     const searchRequest = req.body.searchRequest;
@@ -270,7 +283,7 @@ export async function getTasksByCaseIdAndEventId(req: EnhancedRequest, res: Resp
   const traceProps = { functionCall: 'getTasksByCaseIdAndEventId' };
   try {
     const payload = { case_id: caseId, event_id: eventId, case_jurisdiction: jurisdiction, case_type: caseType };
-    const jurisdictions = getWASupportedJurisdictionsList();
+    const jurisdictions = getWASupportedJurisdictionsList(req);
     // Adding log in app insights for task completion journey
     trackTrace(`Search for completable task of eventId and caseId: ${eventId} ${caseId}`, traceProps);
     const { status, data } = jurisdictions.includes(jurisdiction)
@@ -363,7 +376,12 @@ export async function postTaskCompletionForAccess(
 
 export async function postTaskSearchForCompletable(req: EnhancedRequest, res: Response, next: NextFunction) {
   try {
-    const jurisdictions = getWASupportedJurisdictionsList();
+    const validationFailure = validateSearchForCompletableBody(req.body);
+    if (validationFailure) {
+      return sendValidationError(res, validationFailure);
+    }
+
+    const jurisdictions = getWASupportedJurisdictionsList(req);
     const postTaskPath: string = prepareTaskSearchForCompletable(baseWorkAllocationTaskUrl);
     const reqBody = {
       case_id: req.body.searchRequest.ccdId,
@@ -436,6 +454,11 @@ export async function getMyAccess(req: EnhancedRequest, res: Response): Promise<
 
 export async function getMyCases(req: EnhancedRequest, res: Response): Promise<Response> {
   try {
+    const validationFailure = validateMyCasesBody(req.body);
+    if (validationFailure) {
+      return sendValidationError(res, validationFailure);
+    }
+
     await refreshRoleAssignmentForUser(req.session.passport.user.userinfo, req);
     const roleAssignments: RoleAssignment[] = req.session.roleAssignmentResponse;
 
@@ -493,6 +516,11 @@ export async function getMyCases(req: EnhancedRequest, res: Response): Promise<R
 }
 
 export async function getCases(req: EnhancedRequest, res: Response, next: NextFunction): Promise<Response> {
+  const validationFailure = validateAllCasesBody(req.body);
+  if (validationFailure) {
+    return sendValidationError(res, validationFailure);
+  }
+
   const searchParameters = req.body.searchRequest.search_parameters as SearchTaskParameter[];
   const pagination = req.body.searchRequest.pagination_parameters as PaginationParameter;
 
@@ -581,6 +609,12 @@ export async function getTaskNames(req: EnhancedRequest, res: Response): Promise
  */
 export async function getUsersByServiceName(req: EnhancedRequest, res: Response, next: NextFunction): Promise<void> {
   try {
+    const validationFailure = validateGetUsersByServiceNameBody(req.body);
+    if (validationFailure) {
+      sendValidationError(res, validationFailure);
+      return;
+    }
+
     const currentUser: UserInfo = req.session.passport.user.userinfo;
     const term = req.body.term;
     const services = req.body.services;

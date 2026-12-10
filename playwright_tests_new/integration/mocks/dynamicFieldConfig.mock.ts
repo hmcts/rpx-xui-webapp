@@ -156,3 +156,56 @@ export function dynamicFieldConfigCaseData() {
     supplementary_data: null,
   };
 }
+
+export const DATE_OF_BIRTH_FIELD_LABEL = 'Date of birth';
+
+/**
+ * Create-case event with a mandatory CCD Date field, used to scan the date-of-birth interaction
+ * (fieldset and legend, hint, day/month/year inputs and the required-field error).
+ */
+export function dynamicFieldConfigDateOfBirthCaseData() {
+  const base = dynamicFieldConfigCaseData();
+  const caseTitle = base.case_fields.find((caseField) => caseField.id === 'CaseTitle');
+  return {
+    ...base,
+    case_fields: [
+      ...(caseTitle ? [caseTitle] : []),
+      field({
+        id: 'DateOfBirth',
+        label: DATE_OF_BIRTH_FIELD_LABEL,
+        hintText: 'For example, 31 3 1980',
+        displayContext: 'MANDATORY',
+        fieldType: textFieldType({ id: 'Date', type: 'Date' }),
+      }),
+    ],
+    wizard_pages: base.wizard_pages.map((wizardPage) => ({
+      ...wizardPage,
+      wizard_page_fields: ['CaseTitle', 'DateOfBirth'].map((case_field_id, index) => ({
+        case_field_id,
+        order: index + 1,
+        page_column_no: null,
+        complex_field_overrides: [],
+      })),
+    })),
+  };
+}
+
+export function dateOfBirthAccessibilityCaseData() {
+  const definition = dynamicFieldConfigCaseData();
+  definition.case_fields.push(
+    field({
+      id: 'dateOfBirth',
+      label: 'Date of birth',
+      hintText: 'For example, 15 6 1990',
+      fieldType: textFieldType({ id: 'Date', type: 'Date' }),
+      displayContext: 'MANDATORY',
+    })
+  );
+  definition.wizard_pages[0].wizard_page_fields.push({
+    case_field_id: 'dateOfBirth',
+    order: definition.case_fields.length,
+    page_column_no: null,
+    complex_field_overrides: [],
+  });
+  return definition;
+}

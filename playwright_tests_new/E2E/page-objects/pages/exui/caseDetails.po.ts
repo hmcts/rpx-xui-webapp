@@ -529,6 +529,7 @@ export class CaseDetailsPage extends Base {
     await this.page.goto(caseDetailsUrl);
     await this.caseActionsDropdown.waitFor({ state: 'visible', timeout: 60000 });
     await this.caseActionGoButton.waitFor({ state: 'visible', timeout: 60000 });
+    await this.waitForCaseDetailsReady(60000);
   }
 
   async getCaseViewerRowByName(rowName: string): Promise<Locator> {
@@ -651,12 +652,6 @@ export class CaseDetailsPage extends Base {
     await this.submitButton.click();
   }
 
-  async selectFirstRadioOption() {
-    await this.commonRadioButtons.first().getByRole('radio').check();
-    await this.submitCaseFlagButton.click();
-    await this.waitForSpinnerToComplete('after selecting first radio option');
-  }
-
   async todaysDateFormatted(): Promise<string> {
     return new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
   }
@@ -667,7 +662,7 @@ export class CaseDetailsPage extends Base {
     await this.submitCaseFlagButton.click();
   }
 
-  async selectPartyFlagTarget(target: string, flagType: string) {
+  async selectPartyFlagTarget(target: string, flagType: string, flagOption: string, comment = `${flagOption} ${target}`) {
     if (await this.hasCallbackValidationErrorAlert()) {
       throw new Error('Callback data failed validation before selecting party flag target.');
     }
@@ -678,8 +673,14 @@ export class CaseDetailsPage extends Base {
     await this.commonRadioButtons.getByLabel(flagType).check();
     await this.submitCaseFlagButton.click();
     await this.waitForSpinnerToComplete('after selecting party flag type');
-    await this.selectFirstRadioOption();
-    await this.addFlagComment(`${flagType} ${target}`);
+    const languageInput = this.page.getByRole('combobox', { name: 'Language search box' });
+    await languageInput.fill(flagOption);
+    const languageOption = this.page.getByRole('option', { name: flagOption, exact: true });
+    await languageOption.waitFor({ state: 'visible', timeout: 15_000 });
+    await languageOption.click();
+    await this.submitCaseFlagButton.click();
+    await this.waitForSpinnerToComplete('after selecting party flag option');
+    await this.addFlagComment(comment);
     await this.submitCaseFlagButton.click();
     await this.waitForSpinnerToComplete('after submitting party flag');
   }
@@ -774,7 +775,10 @@ export class CaseDetailsPage extends Base {
   }
 
   async waitForCaseDetailsReady(timeoutMs = 30_000): Promise<void> {
-    await this.waitForCaseDetailsTabsReady(timeoutMs);
+    const deadlineMs = Date.now() + timeoutMs;
+    const remaining = () => remainingNavigationTimeout(deadlineMs, 'waiting for case details readiness');
+    await this.waitForSpinnerToComplete('while waiting for case details readiness', remaining());
+    await this.waitForCaseDetailsTabsReady(remaining(), deadlineMs);
   }
 
   async openCaseDetails(jurisdiction: string, caseType: string, caseId: string, timeoutMs = 30_000): Promise<void> {

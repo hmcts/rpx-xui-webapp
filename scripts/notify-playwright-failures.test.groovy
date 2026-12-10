@@ -167,7 +167,7 @@ for (pipeline in ['Jenkinsfile_CNP', 'Jenkinsfile_nightly']) {
             def setup = source.substring(start, end)
             def prepared = false
             def disabled = new Binding([
-                params: [RUN_PLAYWRIGHT_ACCESSIBILITY: true],
+                accessibilityOnly: true,
                 resolveIntegrationRunConfigs: { ignored -> throw new AssertionError('Unused matrix was resolved') },
                 failureSummary: [prepare: { ignored -> prepared = true }]
             ])

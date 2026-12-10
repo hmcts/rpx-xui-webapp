@@ -1,0 +1,89 @@
+// Run: groovy scripts/preview-playwright-modes.test.groovy
+def loader = new GroovyClassLoader()
+def interrupted = loader.parseClass('package org.jenkinsci.plugins.workflow.steps; class FlowInterruptedException extends Exception {}')
+def aborted = loader.parseClass(
+    'package hudson; class AbortException extends Exception { AbortException(String message) { super(message) } }'
+)
+
+def source = new File('Jenkinsfile_CNP').text
+for (parameter in ['RUN_PLAYWRIGHT_ACCESSIBILITY_ONLY', 'INCLUDE_PLAYWRIGHT_ACCESSIBILITY']) {
+    assert (source =~ /booleanParam\(\s*name: '${parameter}',\s*defaultValue: false/).find()
+}
+assert !source.contains('PREVIEW_PLAYWRIGHT_MODE')
+assert !(source =~ /booleanParam\(\s*name: 'RUN_PLAYWRIGHT_ACCESSIBILITY',/).find()
+def start = source.indexOf('    def accessibilityOnly =')
+assert start >= 0 : 'Preview needs a smoke skip hook before the library invokes the runner'
+def runSuites = source.substring(source.indexOf('def runPreviewPlaywrightSuites('), source.indexOf('withPipeline(type, product, component)'))
+def callbacks = source.substring(start, source.indexOf("    afterAlways('smoketest:aat')", start))
+
+def validate = { accessibilityOnly, includeAccessibility, standardFailure, expected, legacyAccessibilityOnly = null ->
+    def calls = []
+    def env = [:]
+    def context = new Binding([
+        params: [
+            RUN_PLAYWRIGHT_ACCESSIBILITY_ONLY: accessibilityOnly,
+            INCLUDE_PLAYWRIGHT_ACCESSIBILITY: includeAccessibility,
+            RUN_PLAYWRIGHT_ACCESSIBILITY: legacyAccessibilityOnly
+        ],
+        env: env,
+        before: { name, body -> body() },
+        afterAlways: { name, body ->
+            if (env.PW_SKIP_PREVIEW_SMOKE != 'true') calls << 'smoke'
+            body()
+        },
+        stage: { name, body ->
+            body()
+        },
+        parallel: { suites ->
+            assert suites.failFast == false
+            calls.addAll(suites.keySet().findAll { it != 'failFast' })
+            if (standardFailure) throw standardFailure
+        },
+        withEnv: { vars, body -> body() },
+        load: { name -> [prepare: { true }, publish: { channel, phase, reports -> }] },
+        resolveIntegrationRunConfigs: { phase ->
+            assert !expected.equals(['accessibility'])
+            [[reportDir: 'integration-reports']]
+        },
+        channel: '#test',
+        ciLoadProfileEventsFile: 'events',
+        playwrightAccessibilityReportDir: 'accessibility-reports',
+        playwrightAccessibilityReportFile: 'index.html',
+        yarnBuilder: [yarn: { command ->
+            assert command == 'test:accessibility:playwright'
+            calls << 'accessibility'
+        }],
+        assertHtmlReportExists: { dir, file -> },
+        publishPlaywrightAccessibilityJUnit: { },
+        publishPlaywrightAccessibilityReport: { label -> },
+        recordPlaywrightLoadEvent: { file, label, state -> },
+        playwrightLoadProfileEventsFile: { phase -> 'events' },
+        publishHTML: { args -> },
+        archivePlaywrightDiagnostics: { },
+        writeBuildSummary: { phase, reports -> },
+        publishCiLoadProfile: { label -> },
+        echo: { message -> }
+    ])
+    Exception caught = null
+    try {
+        new GroovyShell(loader, context).evaluate(runSuites + '\n' + callbacks)
+    } catch (Exception error) {
+        caught = error
+    }
+    assert standardFailure ? caught.is(standardFailure) : caught == null
+    assert calls == expected
+}
+
+def standard = ['smoke', 'api', 'playwrightIntegration', 'playwrightE2E']
+validate(null, null, null, standard)
+validate(false, false, null, standard)
+validate(true, false, null, ['accessibility'])
+validate(false, true, null, standard + 'accessibility')
+validate(true, true, null, ['accessibility'])
+validate(null, null, null, ['accessibility'], true)
+def failure = new RuntimeException('standard suite failed')
+validate(false, false, failure, standard)
+validate(false, true, failure, standard + 'accessibility')
+validate(false, true, interrupted.getDeclaredConstructor().newInstance(), standard)
+validate(false, true, aborted.getDeclaredConstructor(String).newInstance('script returned exit code 143'), standard)
+println 'Preview checkbox matrix passed'

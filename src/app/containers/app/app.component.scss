@@ -44,6 +44,21 @@ body .govuk-width-container {
   cursor: pointer;
 }
 
+// Keep the desktop shell dimensions while letting shared controls wrap on narrow screens.
+@media (width < 1020px) {
+  header,
+  header .govuk-phase-banner,
+  footer.govuk-footer,
+  footer.govuk-footer .govuk-width-container,
+  footer.govuk-footer .govuk-footer__meta {
+    min-width: 0;
+  }
+
+  footer.govuk-footer .hmcts-footer__list--inline {
+    flex-wrap: wrap;
+  }
+}
+
 @import 'govuk-frontend/dist/govuk/all';
 @import '../../../style/hmcts-frontend';
 

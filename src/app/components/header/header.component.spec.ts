@@ -3,7 +3,7 @@ import { CUSTOM_ELEMENTS_SCHEMA, Pipe, PipeTransform } from '@angular/core';
 import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { RouterTestingModule } from '@angular/router/testing';
-import { FocusService } from '@hmcts/ccd-case-ui-toolkit';
+import { FocusService } from '@hmcts/ccd-case-ui-toolkit/core';
 import { Store } from '@ngrx/store';
 import { RpxTranslationService } from 'rpx-xui-translation';
 import { of } from 'rxjs';
@@ -67,6 +67,13 @@ describe('Header Component', () => {
     expect(element.getAttribute('href')).toEqual('http://localhost:8080/A/B#content');
     expect(element.textContent).toEqual('Skip to main content');
     expect(translatePipeSpy).toHaveBeenCalledWith('Skip to main content');
+  });
+
+  it('should point the skip link at the current path when currentUrl is not set', () => {
+    fixture.componentInstance.currentUrl = undefined;
+    const href = fixture.componentInstance.getSkipToMainContentUrl();
+    expect(href).toEqual(`${window.location.pathname}#content`);
+    expect(href).not.toContain('undefined');
   });
 
   it('should call emitNavigate with event and this.navigate', () => {

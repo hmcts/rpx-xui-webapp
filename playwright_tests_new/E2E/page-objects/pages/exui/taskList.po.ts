@@ -1,6 +1,15 @@
-import { errors, expect, Locator, Page, Request } from '@playwright/test';
+import { errors, expect, Locator, Page, Request, type Response } from '@playwright/test';
 import { Base } from '../../base';
 import { remainingNavigationTimeout } from '../../../utils/test-setup/navigationDeadline.js';
+
+function assertTaskListDocumentResponse(response: Response | null, context: string): void {
+  if (!response) return;
+
+  const status = response.status();
+  if (status >= 400) {
+    throw new Error(`Task list document GET ${response.url()} returned HTTP ${status} while ${context}.`);
+  }
+}
 
 const TASK_LIST_READY_TIMEOUT_MS = 30_000;
 const TASK_LIST_NAVIGATION_TIMEOUT_MS = 60_000;
@@ -114,11 +123,11 @@ export class TaskListPage extends Base {
   readonly cancelledTaskMessage = this.page.getByText("You've cancelled a task. It has been removed from the task list.");
   readonly taskNoLongerAvailableMessage = this.page.getByText('The task is no longer available.');
 
-  readonly paginationControls = this.page.locator('.ngx-pagination');
-  readonly paginationNextButton = this.paginationControls.locator('.pagination-next');
-  readonly paginationEllipsisButton = this.paginationControls.locator('.ellipsis');
-  readonly paginationPreviousButton = this.paginationControls.locator('.pagination-previous');
-  readonly paginationCurrentPage = this.paginationControls.locator('.current');
+  readonly paginationControls = this.page.locator('.govuk-pagination');
+  readonly paginationNextButton = this.paginationControls.locator('.govuk-pagination__next');
+  readonly paginationEllipsisButton = this.paginationControls.locator('.govuk-pagination__item--ellipsis');
+  readonly paginationPreviousButton = this.paginationControls.locator('.govuk-pagination__prev');
+  readonly paginationCurrentPage = this.paginationControls.locator('.govuk-pagination__item--current');
 
   readonly submitButton = this.page.locator('#submit-button');
   readonly continueButton = this.page.locator('.govuk-button').filter({ hasText: 'Continue' });
@@ -401,7 +410,8 @@ export class TaskListPage extends Base {
 
     for (let attempt = 1; attempt <= TASK_LIST_NAVIGATION_ATTEMPTS; attempt += 1) {
       try {
-        await this.page.goto(path, { waitUntil: 'commit', timeout: Math.min(15_000, remaining()) });
+        const response = await this.page.goto(path, { waitUntil: 'commit', timeout: Math.min(15_000, remaining()) });
+        assertTaskListDocumentResponse(response, context);
         break;
       } catch (error) {
         const navigationError = error as Error;
@@ -535,13 +545,15 @@ export class TaskListPage extends Base {
       context,
       url: this.page.url(),
     });
-    await this.page.reload({ waitUntil: 'commit', timeout: Math.min(5_000, remaining()) }).catch((error) => {
+    const response = await this.page.reload({ waitUntil: 'commit', timeout: Math.min(5_000, remaining()) }).catch((error) => {
       this.logger.warn('TASK_LIST_BLANK_DOCUMENT_RELOAD_TIMEOUT', {
         context,
         url: this.page.url(),
         error: String(error),
       });
+      return null;
     });
+    assertTaskListDocumentResponse(response, context);
     try {
       await this.page.waitForURL(urlPattern, { timeout: Math.min(remaining(), 5_000), waitUntil: 'commit' });
     } catch (cause) {
@@ -919,7 +931,9 @@ export class TaskListPage extends Base {
 
     const legacyPageControl = await this.findVisiblePaginationControl(
       this.paginationControls
-        .locator('li:not(.current):not(.ellipsis)')
+        .locator(
+          'li.govuk-pagination__item:not(.govuk-pagination__item--current):not(.govuk-pagination__item--ellipsis):not(.small-screen)'
+        )
         .filter({ hasText: new RegExp(String.raw`${pageText}\s*$`) })
         .locator('a, button, [tabindex="0"]')
     );

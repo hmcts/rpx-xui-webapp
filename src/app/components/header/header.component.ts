@@ -1,5 +1,5 @@
 import { Component, EventEmitter, Input, Output } from '@angular/core';
-import { FocusService } from '@hmcts/ccd-case-ui-toolkit';
+import { FocusService } from '@hmcts/ccd-case-ui-toolkit/core';
 import { Store } from '@ngrx/store';
 import { Observable } from 'rxjs';
 import { AppTitleModel } from '../../models/app-title.model';
@@ -43,7 +43,8 @@ export class HeaderComponent {
   }
 
   public getSkipToMainContentUrl(): string {
-    return this.currentUrl?.split('#')[0] + HeaderComponent.contentHash;
+    const url = this.currentUrl || (typeof window !== 'undefined' ? window.location.pathname : '');
+    return url.split('#')[0] + HeaderComponent.contentHash;
   }
 
   /**

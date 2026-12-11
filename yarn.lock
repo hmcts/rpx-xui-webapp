@@ -3215,12 +3215,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@hmcts/ccd-case-ui-toolkit@npm:7.4.28":
-  version: 7.4.28
-  resolution: "@hmcts/ccd-case-ui-toolkit@npm:7.4.28"
+"@hmcts/ccd-case-ui-toolkit@npm:7.4.29-9049-3":
+  version: 7.4.29-9049-3
+  resolution: "@hmcts/ccd-case-ui-toolkit@npm:7.4.29-9049-3"
   dependencies:
     "@edium/fsm": "npm:^3.0.2"
-    "@hmcts/ccpay-web-component": "npm:6.5.28"
+    "@hmcts/ccpay-web-component": "npm:6.7.1-beta6"
     "@hmcts/media-viewer": "npm:4.2.49"
     file-saver: "npm:^2.0.5"
     govuk-frontend: "npm:5.13.0"
@@ -3264,13 +3264,13 @@ __metadata:
     rxjs-compat: ^6.6.7
     underscore: ^1.9.1
     zone.js: ^0.15.1
-  checksum: 10/3909ec23c0ddb4fd982fb94ffe6f5b6595f45880a1e2fe3fd633e1e8a005e8f4a4cf422f1867162e8c68bda42e0d96c1d3408d8f755ff196fde8af6f3b2007ce
+  checksum: 10/ce14d6bb120454c9919e57790af4f3f6668ec39cc4a3d716818c55b8e065367345ea9c1e9dbd3a4addcc4c6a4db83cabc325fa96809a0b2c77bece5e88cc29a1
   languageName: node
   linkType: hard
 
-"@hmcts/ccpay-web-component@npm:6.5.28":
-  version: 6.5.28
-  resolution: "@hmcts/ccpay-web-component@npm:6.5.28"
+"@hmcts/ccpay-web-component@npm:6.7.1-beta6":
+  version: 6.7.1-beta6
+  resolution: "@hmcts/ccpay-web-component@npm:6.7.1-beta6"
   dependencies:
     exceljs: "npm:^4.4.0"
     file-saver: "npm:^2.0.2"
@@ -3278,7 +3278,7 @@ __metadata:
   peerDependencies:
     "@angular/common": ^20.3.1
     "@angular/core": ~20.3.1
-  checksum: 10/fb7de5a176d7284f17494e928565bc0f8157c1576234ed016ca6944e43e129f9bd6b09b7450675e36317b8e938b2072ebdf28a4dcc483d3267945c68eff25f88
+  checksum: 10/e15b3598976d3b875724ded8532ec1952a4c835068b891ded939b04556edf42c4ac2fa1f58c4f7879c4c767ca09aaa6d9b08b74a6cf9b6d30f3824811b76cc5d
   languageName: node
   linkType: hard
 
@@ -20122,8 +20122,8 @@ __metadata:
     "@eslint-community/eslint-plugin-eslint-comments": "npm:^4.8.1"
     "@eslint/js": "npm:^9.39.5"
     "@faker-js/faker": "npm:^9.2.0"
-    "@hmcts/ccd-case-ui-toolkit": "npm:7.4.28"
-    "@hmcts/ccpay-web-component": "npm:6.5.28"
+    "@hmcts/ccd-case-ui-toolkit": "npm:7.4.29-9049-3"
+    "@hmcts/ccpay-web-component": "npm:6.7.1-beta6"
     "@hmcts/media-viewer": "npm:4.2.49"
     "@hmcts/nodejs-healthcheck": "npm:^1.8.6"
     "@hmcts/playwright-common": "npm:1.1.8"

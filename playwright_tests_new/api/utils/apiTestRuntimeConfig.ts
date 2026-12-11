@@ -1,4 +1,8 @@
-import 'dotenv-extended/config';
+import { createRequire } from 'node:module';
+
+if (!process.env.PW_ENV_FILE) {
+  createRequire(import.meta.url)('dotenv-extended/config');
+}
 
 type TestEnvironment = 'aat' | 'demo' | 'ithc';
 

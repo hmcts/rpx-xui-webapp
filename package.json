@@ -286,7 +286,7 @@
     "dompurify": "^3.4.17",
     "exceljs/uuid": "11.1.1",
     "flat": "~5.0.1",
-    "form-data": "4.0.6",
+    "form-data": "4.0.7",
     "glob@npm:^10.0.0": "npm:glob@14.0.6",
     "jsdom": "^27.4.0",
     "jsonwebtoken@npm:^9.0.0": "npm:9.0.3",

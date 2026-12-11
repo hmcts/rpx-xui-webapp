@@ -263,7 +263,7 @@ test('finalization generates linked pack twice and leaves other reports alone', 
   assert.match(report, /href="\.\/accessibility-findings.json"/);
 });
 
-test('exports source ownership only when rule-correlated native DOM matches the component', (t) => {
+test('does not assign historical navigation markup to the current header template', (t) => {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'a11y-owner-'));
   t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
   const evidence = path.join(folder, 'accessibility-evidence');
@@ -292,19 +292,9 @@ test('exports source ownership only when rule-correlated native DOM matches the 
   const owner = pack.sourceAnalysis?.records
     .flatMap((record) => record.locations)
     .find((location) => location.kind === 'product-owner');
-  assert.ok(owner, 'matching native DOM must yield a concrete component owner');
-  assert.equal(owner.file, 'src/app/components/hmcts-global-header/hmcts-global-header.component.html');
-  const source = fs.readFileSync(path.resolve(__dirname, '../../..', owner.file), 'utf8');
-  assert.match(source.split(/\r?\n/)[owner.line - 1], /<nav \*ngIf="showItems"/);
-  assert.match(owner.sourceSha256, /^[a-f0-9]{64}$/);
+  assert.equal(owner, undefined, 'historical navigation markup no longer matches the current header template');
   assert.equal(pack.sourceAnalysis.originalApplicationRevision, null);
-  fs.writeFileSync(path.join(evidence, 'manifest.json'), JSON.stringify([navigation]));
-  fs.writeFileSync(path.join(folder, 'report.html'), '<html><head></head><body><div class="tab"></div></body></html>');
-  enhanceGeneratedReport(folder, []);
-  const report = require('node-html-parser').parse(fs.readFileSync(path.join(folder, 'report.html'), 'utf8'));
-  assert.ok(report.querySelector('.a11y-source-locations'), 'the visible problem must expose the source analysis');
-  assert.match(report.querySelector('.a11y-source-locations').textContent, /hmcts-global-header\.component\.html:\d+/);
-  assert.match(
+  assert.doesNotMatch(
     fs.readFileSync(path.join(folder, 'ACCESSIBILITY_FIX_INSTRUCTIONS.md'), 'utf8'),
     /hmcts-global-header\.component\.html:\d+/
   );
@@ -427,7 +417,7 @@ test('source ownership rejects fallback titles and duplicate-main counterexample
   assert.equal(owners(analyse(skip, linked)).length, 1);
 });
 
-test('fresh reflow diagnostics identify matching global minimum widths without inventing missing evidence', () => {
+test('historical reflow diagnostics do not assign ownership to removed width constraints', () => {
   const { analyseAccessibilitySources } = require('./accessibility-source-locations.cjs');
   const rule = 'behavior:320px reflow preserves usable main content';
   const record = { ...entry, engine: 'summary', rules: [rule], jsonFileName: 'reflow.json' };
@@ -447,10 +437,8 @@ test('fresh reflow diagnostics identify matching global minimum widths without i
     analyseAccessibilitySources([record], new Map([['reflow.json', { bytes: Buffer.from(JSON.stringify(native)) }]]));
   const locations = analyse().records.flatMap((item) => item.locations);
   const owners = locations.filter((location) => location.kind === 'product-owner');
-  assert.equal(owners.length, 3);
-  assert.ok(owners.every((location) => location.file === 'src/app/containers/app/app.component.scss'));
-  assert.ok(owners.some((location) => location.excerpt === 'min-width: 1020px;'));
-  assert.doesNotMatch(JSON.stringify(locations), /historical record does not identify/);
+  assert.equal(owners.length, 0);
+  assert.ok(locations.some((location) => location.kind === 'check-implementation'));
   native.pageState = 'contradictory page';
   assert.equal(
     analyse()

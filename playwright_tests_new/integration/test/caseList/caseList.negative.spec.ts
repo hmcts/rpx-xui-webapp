@@ -1,5 +1,5 @@
 import { expect, test } from '../../../E2E/fixtures';
-import { applySessionCookies } from '../../../common/sessionCapture';
+import { setupMigrationVisualRoutes } from '../../helpers/migrationVisualRoutes.helper';
 import { buildCaseListJurisdictionsMock, buildCaseListMock } from '../../mocks/caseList.mock';
 import { CASE_LIST_MALFORMED_JSON_BODY, CASE_LIST_ERROR_STATUS_CODES } from '../../testData';
 
@@ -8,7 +8,7 @@ const caseListJurisdictionsMock = buildCaseListJurisdictionsMock();
 const caseListMockResponse = buildCaseListMock(15);
 
 test.beforeEach(async ({ page }) => {
-  await applySessionCookies(page, userIdentifier);
+  await setupMigrationVisualRoutes(page, ['pui-case-manager', 'caseworker-divorce-solicitor']);
   await page.route('**/caseworkers/**/jurisdictions*', async (route) => {
     const body = JSON.stringify(caseListJurisdictionsMock);
     await route.fulfill({ status: 200, contentType: 'application/json', body });
@@ -53,6 +53,26 @@ test.describe(
 );
 
 test.describe(`Case list filter validation for ${userIdentifier}`, { tag: ['@integration', '@integration-case-list'] }, () => {
+  test('Date From and Date To calendars cannot navigate before January 1800', async ({ caseListPage, page }) => {
+    await page.route('**/data/internal/searchCases*', (route) => route.fulfill({ json: caseListMockResponse }));
+    await caseListPage.navigateTo();
+    await expect(caseListPage.caseListResultsAmount).toBeVisible();
+
+    // Start the calendars at the boundary without relying on the two-digit year input.
+    await page.clock.setFixedTime(new Date('1800-01-15T12:00:00Z'));
+    for (const field of ['dateFrom', 'dateTo']) {
+      await test.step(`Check the minimum calendar month for ${field}`, async () => {
+        const toggle = page.locator(`#${field}`).getByRole('button', { name: 'Open calendar' });
+        await toggle.click();
+        await expect(page.getByRole('button', { name: 'Choose month and year' })).toContainText(/^january 1800$/i);
+        await expect(page.getByRole('button', { name: 'Previous month' })).toBeDisabled();
+        await expect(page.getByRole('button', { name: 'Next month' })).toBeEnabled();
+        await page.keyboard.press('Escape');
+        await expect(page.getByRole('button', { name: 'Previous month' })).toBeHidden();
+      });
+    }
+  });
+
   test('prevents a search for an invalid date range and allows it after the range is corrected', async ({
     caseListPage,
     page,

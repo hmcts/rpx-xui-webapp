@@ -390,6 +390,7 @@ test.describe('640px viewport and 1.4.4 resize text', { tag: '@svc-internal' }, 
 
     const evidence = await collectReflowAccessibilityFindings(browserPage);
 
+    // GOV.UK v5.13 scales headings from 36px to 24px and body text from 19px to 16px.
     expect(evidence.findings).toEqual([
       expect.objectContaining({
         rule: 'resize-text-shrunk',

@@ -1,4 +1,5 @@
 import { createSelector } from '@ngrx/store';
+import { CurrentUserService } from '@hmcts/ccd-case-ui-toolkit';
 import * as fromFeature from '../reducers';
 import * as fromApp from '../reducers/app-config.reducer';
 
@@ -15,7 +16,14 @@ export const getIsTermsAndConditionsFeatureEnabled = createSelector(
   (state) => state.isTermsAndConditionsFeatureEnabled
 );
 
-export const getUserDetails = createSelector(getConfigState, fromApp.getUserDetails);
+// Unrelated app actions must not repeat routing and initialization.
+export const getUserDetailsVersion = createSelector(getConfigState, fromApp.getUserDetailsVersion);
+const getRoleAssignmentInfo = createSelector(getConfigState, (state) => state.roleAssignmentInfo);
+export const getUserDetails = createSelector(getUserDetailsVersion, getRoleAssignmentInfo, (_version, roleAssignmentInfo) => {
+  const details = CurrentUserService.readUserDetails(sessionStorage);
+  // The session record is capped. Access checks need the complete API response.
+  return details.userInfo && roleAssignmentInfo ? { ...details, roleAssignmentInfo } : details;
+});
 
 export const getUseIdleSessionTimeout = createSelector(getConfigState, fromApp.getUseIdleSessionTimeout);
 

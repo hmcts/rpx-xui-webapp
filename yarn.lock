@@ -3215,12 +3215,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@hmcts/ccd-case-ui-toolkit@npm:7.4.29-9049-1":
-  version: 7.4.29-9049-1
-  resolution: "@hmcts/ccd-case-ui-toolkit@npm:7.4.29-9049-1"
+"@hmcts/ccd-case-ui-toolkit@npm:7.4.29-9049-3":
+  version: 7.4.29-9049-3
+  resolution: "@hmcts/ccd-case-ui-toolkit@npm:7.4.29-9049-3"
   dependencies:
     "@edium/fsm": "npm:^3.0.2"
-    "@hmcts/ccpay-web-component": "npm:6.7.1-beta5"
+    "@hmcts/ccpay-web-component": "npm:6.7.1-beta6"
     "@hmcts/media-viewer": "npm:4.2.49"
     file-saver: "npm:^2.0.5"
     govuk-frontend: "npm:5.13.0"
@@ -3264,13 +3264,13 @@ __metadata:
     rxjs-compat: ^6.6.7
     underscore: ^1.9.1
     zone.js: ^0.15.1
-  checksum: 10/43028ed5451b3a1a03a6d09b9dec01a5997e0fc2cb16a9d6e465e071ec30335be897f4312e466ecc2efa4e1dc816d8908412023ae493dd0c2aecba6f4ea1becd
+  checksum: 10/ce14d6bb120454c9919e57790af4f3f6668ec39cc4a3d716818c55b8e065367345ea9c1e9dbd3a4addcc4c6a4db83cabc325fa96809a0b2c77bece5e88cc29a1
   languageName: node
   linkType: hard
 
-"@hmcts/ccpay-web-component@npm:6.7.1-beta5":
-  version: 6.7.1-beta5
-  resolution: "@hmcts/ccpay-web-component@npm:6.7.1-beta5"
+"@hmcts/ccpay-web-component@npm:6.7.1-beta6":
+  version: 6.7.1-beta6
+  resolution: "@hmcts/ccpay-web-component@npm:6.7.1-beta6"
   dependencies:
     exceljs: "npm:^4.4.0"
     file-saver: "npm:^2.0.2"
@@ -3278,7 +3278,7 @@ __metadata:
   peerDependencies:
     "@angular/common": ^20.3.1
     "@angular/core": ~20.3.1
-  checksum: 10/c26752554710f964adcfd25bd4f19e83a6f6712f8af56d260d1592401746174955f7dfd76a33aae4fbf7264f98436e0ae8400db34976c26f93aac8766a0cbc1d
+  checksum: 10/e15b3598976d3b875724ded8532ec1952a4c835068b891ded939b04556edf42c4ac2fa1f58c4f7879c4c767ca09aaa6d9b08b74a6cf9b6d30f3824811b76cc5d
   languageName: node
   linkType: hard
 
@@ -16715,23 +16715,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"minimatch@npm:^11.0.1":
-  version: 11.0.10
-  resolution: "minimatch@npm:11.0.10"
+"minimatch@npm:^11.0.1, minimatch@npm:^11.0.5, minimatch@npm:^11.0.8":
+  version: 11.0.12
+  resolution: "minimatch@npm:11.0.12"
   dependencies:
     "@isaacs/nonrecursive-glob-match": "npm:^1.1.0"
     brace-expansion: "npm:^5.0.12"
-  checksum: 10/1729832b0d6d1b0b66949f994d69d129d12c90f695bab5470a6cd9127f9ee5bd88ed85b7dc00774c66c5926491eeaa4000f11b28ecf754ecffbb24cab0c0c81b
-  languageName: node
-  linkType: hard
-
-"minimatch@npm:^11.0.5, minimatch@npm:^11.0.8":
-  version: 11.0.9
-  resolution: "minimatch@npm:11.0.9"
-  dependencies:
-    "@isaacs/nonrecursive-glob-match": "npm:^1.1.0"
-    brace-expansion: "npm:^5.0.12"
-  checksum: 10/5a17bd87033371c50dbabead4b461d3a40ffedb496939a2da14f67f1381813db959ec0d32716cfe4eaa83f3ae945cdee2343398be20f7d195799d8b12981565d
+  checksum: 10/e91cdc9fd73db09df01fac0265684b51afac62b45b99ffc4939f608b28ef6b2c4372d85e4ca3bf9198cd88c168edf385755746056842deeeec05befc5362867c
   languageName: node
   linkType: hard
 
@@ -20132,8 +20122,8 @@ __metadata:
     "@eslint-community/eslint-plugin-eslint-comments": "npm:^4.8.1"
     "@eslint/js": "npm:^9.39.5"
     "@faker-js/faker": "npm:^9.2.0"
-    "@hmcts/ccd-case-ui-toolkit": "npm:7.4.29-9049-1"
-    "@hmcts/ccpay-web-component": "npm:6.7.1-beta5"
+    "@hmcts/ccd-case-ui-toolkit": "npm:7.4.29-9049-3"
+    "@hmcts/ccpay-web-component": "npm:6.7.1-beta6"
     "@hmcts/media-viewer": "npm:4.2.49"
     "@hmcts/nodejs-healthcheck": "npm:^1.8.6"
     "@hmcts/playwright-common": "npm:1.1.8"
@@ -20418,8 +20408,8 @@ __metadata:
   linkType: hard
 
 "sass@npm:^1.97.3":
-  version: 1.108.0
-  resolution: "sass@npm:1.108.0"
+  version: 1.108.2
+  resolution: "sass@npm:1.108.2"
   dependencies:
     "@parcel/watcher": "npm:^2.4.1"
     chokidar: "npm:^5.0.0"
@@ -20430,7 +20420,7 @@ __metadata:
       optional: true
   bin:
     sass: sass.js
-  checksum: 10/deda2002ac451633be28c3b308b0177ce1c3e3966be285c037b46f684e41b1066b6801dde33cc1e27918825d5cb701a5ffb672bac8ac2623e2cc33f7fbaddd48
+  checksum: 10/44df98c784b0674281833cfcf516cc4474d9efb4d2d62dd045930b2e42b95326b8aaa0d4f41767aeed2ece51d15167028e7213794886d9aff29c2274356d56ef
   languageName: node
   linkType: hard
 

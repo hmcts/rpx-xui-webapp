@@ -40,9 +40,27 @@ test.beforeEach(async ({ page }, testInfo) => {
 
 test.describe('Find Case with lazy search session', { tag: ['@integration', '@integration-search-case'] }, () => {
   test('User can find an existing case from Find case filters', async ({ caseListPage, findCasePage, page }) => {
-    await test.step('Open Find case from main menu and apply filters with 16-digit reference', async () => {
+    await test.step('Open Find case from the case list', async () => {
       await caseListPage.navigateTo();
-      await findCasePage.startFindCaseJourney(existingCaseReference, FIND_CASE_CASE_TYPE_LABEL, FIND_CASE_JURISDICTION_LABEL);
+      await findCasePage.navigateToFindCase();
+      await expect(page).toHaveURL(/\/cases\/case-search/);
+    });
+
+    await test.step('Verify both required filter hints are visible and associated with their selects', async () => {
+      const filters = findCasePage.workBasketFilterPanel;
+      const jurisdictionHint = 'You must select a jurisdiction';
+      const caseTypeHint = 'You must select a case type';
+      await expect(filters.getByText(jurisdictionHint, { exact: true })).toBeVisible();
+      await expect(filters.getByText(caseTypeHint, { exact: true })).toBeVisible();
+      await expect(findCasePage.jurisdictionSelect).toHaveAccessibleName('Jurisdiction');
+      await expect(findCasePage.jurisdictionSelect).toHaveAccessibleDescription(jurisdictionHint);
+      await expect(findCasePage.caseTypeSelect).toHaveAccessibleName('Case type');
+      await expect(findCasePage.caseTypeSelect).toHaveAccessibleDescription(caseTypeHint);
+    });
+
+    await test.step('Apply filters with the existing case reference', async () => {
+      await findCasePage.fillSearchCriteria(existingCaseReference, FIND_CASE_CASE_TYPE_LABEL, FIND_CASE_JURISDICTION_LABEL);
+      await findCasePage.submitSearch();
     });
 
     await test.step('Verify result row contains the searched case reference', async () => {

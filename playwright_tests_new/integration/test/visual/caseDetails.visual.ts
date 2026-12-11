@@ -30,14 +30,20 @@ test('payments component renders a populated payment and its review control', as
   });
 });
 
-test('keeps the beta banner to Case record gap within the desktop baseline', async ({ page }, testInfo) => {
+test('keeps the beta banner to Case details heading gap within the desktop baseline', async ({ page }, testInfo) => {
   const banner = page.locator('.govuk-phase-banner');
   const heading = page.getByRole('heading', {
-    name: 'Case record',
+    level: 1,
+    name: 'Case details',
     exact: true,
   });
+  const caseTitle = page
+    .locator('ccd-case-header')
+    .getByRole('paragraph')
+    .filter({ hasText: /^Case record$/ });
   await expect(banner).toBeVisible();
   await expect(heading).toBeVisible();
+  await expect(caseTitle).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   const bannerBox = await banner.boundingBox();
   const headingBox = await heading.boundingBox();
@@ -49,14 +55,14 @@ test('keeps the beta banner to Case record gap within the desktop baseline', asy
     heading: headingBox,
     gapPixels: headingBox!.y - (bannerBox!.y + bannerBox!.height),
   };
-  await testInfo.attach('case-record-spacing', {
+  await testInfo.attach('case-details-spacing', {
     body: JSON.stringify(metrics, null, 2),
     contentType: 'application/json',
   });
-  await testInfo.attach('case-record-layout', {
+  await testInfo.attach('case-details-layout', {
     body: await page.screenshot({ fullPage: true }),
     contentType: 'image/png',
   });
-  // The 1280 × 800 baseline is 47px. Allow subpixel rounding.
-  expect(metrics.gapPixels, 'Beta banner to Case record gap should match the desktop baseline').toBeCloseTo(47, 0);
+  // The 1280 × 800 baseline is 40px. Allow subpixel rounding.
+  expect(metrics.gapPixels, 'Beta banner to Case details heading gap should match the desktop baseline').toBeCloseTo(40, 0);
 });

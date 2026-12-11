@@ -259,12 +259,16 @@ test.describe('Jenkins Playwright report publication', { tag: '@svc-internal' },
   });
 
   test('keeps a short session-capture failure cooldown for E2E instead of disabling it', () => {
-    const e2eStages = [...source.matchAll(/stage\('Playwright E2E'\) \{/g)].map((match) =>
-      source.slice(match.index, source.indexOf("stage('Playwright Accessibility Tests')", match.index))
-    );
+    const previewStart = source.indexOf("stage('Playwright E2E') {");
+    const aatStart = source.indexOf("afterAlways('smoketest:aat')", previewStart);
+    const aatE2EStart = source.indexOf("stage('Playwright E2E') {", aatStart);
+    const previewE2E = source.slice(previewStart, source.indexOf('\n                ]', previewStart));
+    const aatE2E = source.slice(aatE2EStart, source.indexOf('\n                ]', aatE2EStart));
 
-    expect(e2eStages).toHaveLength(2);
-    for (const stage of e2eStages) {
+    expect(previewStart).toBeGreaterThanOrEqual(0);
+    expect(aatStart).toBeGreaterThan(previewStart);
+    expect(aatE2EStart).toBeGreaterThan(aatStart);
+    for (const stage of [previewE2E, aatE2E]) {
       expect(stage).not.toContain('"PW_SESSION_CAPTURE_FAILURE_TTL_MS=0"');
       expect(stage.match(/"PW_SESSION_CAPTURE_FAILURE_TTL_MS=60000"/g)).toHaveLength(1);
     }
@@ -286,15 +290,20 @@ test.describe('Jenkins Playwright report publication', { tag: '@svc-internal' },
       'return (workersOverride?.trim() as boolean) || (configured && configured != defaultIntegrationProfileRun)'
     );
     expect(source).toContain('integrationProfileRunConfig(spec, testType, capWorkers)');
-    // The integration branch runs inside the parallel-suite block that sets PW_PARALLEL_SUITES.
-    for (const [suites, integrationStage] of [
-      ['previewFunctionalSuites', "runPlaywrightIntegrationProfileMatrix('preview', 'PREVIEW')"],
-      ['aatFunctionalSuites', "runPlaywrightIntegrationProfileMatrix('aat', 'AAT')"],
-    ]) {
-      const stageIndex = source.indexOf(integrationStage);
-      expect(stageIndex).toBeGreaterThan(source.indexOf(`def ${suites} = [`));
-      expect(stageIndex).toBeLessThan(source.indexOf(`withEnv(["PW_PARALLEL_SUITES=\${${suites}.size() - 1}"])`));
-    }
+    // The helper applies the parallel-suite worker cap around the standard suite map.
+    const helperStart = source.indexOf('def runPreviewPlaywrightSuites(');
+    const helper = source.slice(helperStart, source.indexOf('\n}\n\nwithPipeline', helperStart));
+    expect(helper).toContain('withEnv(["PW_PARALLEL_SUITES=${previewFunctionalSuites.size() - 1}"])');
+    expect(helper).toContain('parallel(previewFunctionalSuites)');
+    const previewIntegration = source.indexOf("runPlaywrightIntegrationProfileMatrix('preview', 'PREVIEW')");
+    expect(previewIntegration).toBeGreaterThan(source.indexOf('def previewFunctionalSuites = ['));
+    expect(source).toContain(
+      'runPreviewPlaywrightSuites(\n                    accessibilityOnly, includeAccessibility, previewFunctionalSuites, yarnBuilder,'
+    );
+
+    const aatIntegration = source.indexOf("runPlaywrightIntegrationProfileMatrix('aat', 'AAT')");
+    expect(aatIntegration).toBeGreaterThan(source.indexOf('def aatFunctionalSuites = ['));
+    expect(aatIntegration).toBeLessThan(source.indexOf('withEnv(["PW_PARALLEL_SUITES=${aatFunctionalSuites.size() - 1}"])'));
   });
 
   test('reproduces the old root-only diagnostic scan missing lane-local output', () => {

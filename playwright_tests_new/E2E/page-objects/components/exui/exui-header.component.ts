@@ -2,9 +2,6 @@ import { WaitUtils } from '@hmcts/playwright-common';
 import { Page } from '@playwright/test';
 import { logger } from '../../../utils/logger.utils';
 
-const SERVICE_NAME_SELECTOR = 'a.exui-header__service-name, a.hmcts-header__link[href="/"]';
-const ACCOUNT_LINK_SELECTOR = '.exui-header__account-link, .hmcts-header__navigation-link';
-
 export class ExuiHeaderComponent {
   private static readonly LANGUAGE_STATE_TIMEOUT_MS = 20_000;
   private static readonly LANGUAGE_STATE_MAX_TIMEOUT_MS = 60_000;
@@ -29,12 +26,12 @@ export class ExuiHeaderComponent {
   readonly errorHeaderListItems = this.errorHeader.locator('ul.govuk-error-summary__list li');
 
   readonly results = this.page.locator('ccd-search-result');
-  readonly headerMenuItems = this.page.locator('.govuk-service-navigation li.govuk-service-navigation__item');
-  readonly appHeaderLink = this.header.locator(SERVICE_NAME_SELECTOR).first();
+  readonly headerMenuItems = this.page.locator('.hmcts-primary-navigation li.hmcts-primary-navigation__item');
+  readonly appHeaderLink = this.header.locator('.hmcts-header a.hmcts-header__link').first();
 
   readonly languageToggle = this.header.locator('button.language').first();
 
-  readonly signOutLink = this.header.locator(ACCOUNT_LINK_SELECTOR).first();
+  readonly signOutLink = this.header.locator('.hmcts-header .hmcts-header__navigation-link').first();
 
   readonly notificationBanner = this.page.locator('.govuk-notification-banner');
   readonly notificationBannerTitle = this.notificationBanner.locator('.govuk-notification-banner__title');
@@ -91,18 +88,10 @@ export class ExuiHeaderComponent {
 
     const waitForState = (timeoutMs: number) =>
       this.page.waitForFunction(
-        ({
-          serviceNameSelector,
-          accountLinkSelector,
-          expectedAppHeaderLink,
-          expectedLanguageCode,
-          expectedSignOutLink,
-          expectedToggleLabel,
-        }) => {
-          const header = document.querySelector('exui-header');
-          const appHeaderLink = header?.querySelector(serviceNameSelector);
-          const languageToggle = header?.querySelector('button.language');
-          const signOutLink = header?.querySelector(accountLinkSelector);
+        ({ expectedAppHeaderLink, expectedLanguageCode, expectedSignOutLink, expectedToggleLabel }) => {
+          const appHeaderLink = document.querySelector('exui-header .hmcts-header a.hmcts-header__link');
+          const languageToggle = document.querySelector('exui-header button.language');
+          const signOutLink = document.querySelector('exui-header .hmcts-header .hmcts-header__navigation-link');
           const appHeaderText = appHeaderLink?.textContent?.trim() ?? '';
           const toggleText = languageToggle?.textContent?.trim() ?? '';
           const signOutText = signOutLink?.textContent?.trim() ?? '';
@@ -125,8 +114,6 @@ export class ExuiHeaderComponent {
           }
         },
         {
-          serviceNameSelector: SERVICE_NAME_SELECTOR,
-          accountLinkSelector: ACCOUNT_LINK_SELECTOR,
           expectedAppHeaderLink: renderState.appHeaderLink,
           expectedLanguageCode: target.code,
           expectedSignOutLink: renderState.signOutLink,

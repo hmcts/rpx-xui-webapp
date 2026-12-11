@@ -35,17 +35,12 @@ export class NocTimeFieldComponent extends AbstractFieldWriteComponent implement
   public ngAfterViewInit(): void {
     this.timeGroup.valueChanges.subscribe(() => {
       const val = [
-        this.padPart(this.timeGroup.value.hour),
-        this.padPart(this.timeGroup.value.minute),
-        this.padPart(this.timeGroup.value.second),
+        this.timeGroup.value.hour !== null ? AppUtils.pad(this.timeGroup.value.hour) : '',
+        this.timeGroup.value.minute !== null ? AppUtils.pad(this.timeGroup.value.minute) : '',
+        this.timeGroup.value.second !== null ? AppUtils.pad(this.timeGroup.value.second) : '',
       ].join(':');
       this.timeControl.setValue(val);
     });
-  }
-
-  // A cleared text input yields '', which must stay empty rather than be padded to '00'.
-  private padPart(value: string | null): string {
-    return value === null || value === undefined || value === '' ? '' : AppUtils.pad(value);
   }
 
   public hourId() {

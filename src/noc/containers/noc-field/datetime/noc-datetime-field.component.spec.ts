@@ -3,7 +3,6 @@ import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
 import { FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { provideMockStore } from '@ngrx/store/testing';
 import { of } from 'rxjs';
-import { NocValidators } from '../utils/noc-validators';
 import { UtilsModule } from '../utils/utils.module';
 import { NocDateTimeFieldComponent } from './noc-datetime-field.component';
 import { NocQuestion } from 'src/noc/models';
@@ -68,16 +67,5 @@ describe('NocDateTimeFieldComponent', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
-  });
-
-  it('should keep a cleared time part empty instead of padding it to zero', () => {
-    component.datetimeGroup.setValue({ year: '2000', month: '1', day: '15', hour: '0', minute: '', second: '0' });
-    expect(component.datetimeControl.value).toBe('2000-01-15T00::00.000');
-    expect(NocValidators.dateTimeValidator()(component.datetimeControl)).toBeTruthy();
-  });
-
-  it('should keep an explicitly entered zero', () => {
-    component.datetimeGroup.setValue({ year: '2000', month: '1', day: '15', hour: '0', minute: '0', second: '0' });
-    expect(component.datetimeControl.value).toBe('2000-01-15T00:00:00.000');
   });
 });

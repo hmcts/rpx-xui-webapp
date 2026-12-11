@@ -51,8 +51,8 @@ export async function uploadEmploymentDraftDocument(
 ): Promise<void> {
   await prepareEmploymentDraftUploadPage(createCasePage);
   await clickEmploymentDocumentCollectionAddButton(createCasePage);
-  await createCasePage.selectEmploymentDocumentCategory('Misc', 'Other');
   await createCasePage.uploadFile(fileName, mimeType, fileContent);
+  await createCasePage.selectEmploymentDocumentCategory('Misc', 'Other');
   await createCasePage.clickSubmitAndWait('after uploading employment document', {
     timeoutMs: 60_000,
     maxAutoAdvanceAttempts: 1,

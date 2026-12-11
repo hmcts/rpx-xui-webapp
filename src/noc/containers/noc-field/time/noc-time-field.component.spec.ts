@@ -3,7 +3,6 @@ import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
 import { FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { provideMockStore } from '@ngrx/store/testing';
 import { of } from 'rxjs';
-import { NocValidators } from '../utils/noc-validators';
 import { UtilsModule } from '../utils/utils.module';
 import { NocTimeFieldComponent } from './noc-time-field.component';
 import { NocQuestion } from 'src/noc/models';
@@ -68,16 +67,5 @@ describe('NocTimeFieldComponent', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
-  });
-
-  it('should keep a cleared part empty instead of padding it to zero', () => {
-    component.timeGroup.setValue({ hour: '', minute: '15', second: '0' });
-    expect(component.timeControl.value).toBe(':15:00');
-    expect(NocValidators.timeValidator()(component.timeControl)).toBeTruthy();
-  });
-
-  it('should keep an explicitly entered zero', () => {
-    component.timeGroup.setValue({ hour: '0', minute: '0', second: '0' });
-    expect(component.timeControl.value).toBe('00:00:00');
   });
 });

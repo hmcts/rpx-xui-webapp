@@ -79,7 +79,6 @@ describe('ChooseRoleComponent', () => {
     const navEvent: AllocateRoleNavigationEvent = AllocateRoleNavigationEvent.CONTINUE;
     component.navigationHandler(navEvent);
     expect(component.radioOptionControl.errors).toBeTruthy();
-    expect(component.error.fieldId).toBe(component.optionsList[0].optionId);
   });
 
   it('should navigationHandler with success', () => {

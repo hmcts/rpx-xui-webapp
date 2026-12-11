@@ -12,8 +12,11 @@
     padding: 2px;
   }
 }
+/**
+ * Used to override the border-bottom style being set by the GDS .govuk-table__cell
+ */
 .govuk-table__cell {
-  border: 0;
+  border: 0px;
   font-family: 'GDS Transport', arial, sans-serif;
 }
 
@@ -45,9 +48,10 @@
 }
 
 .govuk-table__row {
-  border-top: 1px solid var(--govuk-border-colour, #cecece);
-  border-bottom: 1px solid var(--govuk-border-colour, #cecece);
-
+  border-bottom: solid 1px #ddd;
+  th {
+    border-bottom-color: #bfc1c3;
+  }
   .cdk-column-manage {
     text-align: right;
   }

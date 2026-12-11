@@ -1,4 +1,3 @@
-import type { Route } from '@playwright/test';
 import { expect, test } from '../../../E2E/fixtures';
 import { setupCaseFileViewMockRoutes } from '../../helpers';
 import { buildEmptyCaseFileViewCategoriesMock } from '../../mocks/caseFileView.mock';
@@ -35,19 +34,24 @@ test.describe(`Case file view negative with ${userIdentifier}`, { tag: ['@integr
   test('Document binary failure keeps the case file view stable', async ({ caseDetailsPage, caseFileViewPage, page }) => {
     let failedBinaryRequest = false;
     await test.step('Set up case file view mocks with a failing binary endpoint', async () => {
-      // Pin the CDAM exclusion list so the binary path does not depend on the live LaunchDarkly flag.
-      await setupCaseFileViewMockRoutes(page, caseId, { cdamExclusionList: 'PRLAPPS' });
+      await setupCaseFileViewMockRoutes(page, caseId);
 
-      const failBinary = async (route: Route) => {
+      await page.route('**/documentsv2/*/binary', async (route) => {
         failedBinaryRequest = true;
         await route.fulfill({
           status: 500,
           contentType: 'application/json',
           body: JSON.stringify({ message: 'forced document binary failure' }),
         });
-      };
-      await page.route('**/documentsv2/*/binary', failBinary);
-      await page.route('**/documents/*/binary', failBinary);
+      });
+      await page.route('**/documents/*/binary', async (route) => {
+        failedBinaryRequest = true;
+        await route.fulfill({
+          status: 500,
+          contentType: 'application/json',
+          body: JSON.stringify({ message: 'forced document binary failure' }),
+        });
+      });
     });
 
     await test.step('Open the Case File View tab', async () => {

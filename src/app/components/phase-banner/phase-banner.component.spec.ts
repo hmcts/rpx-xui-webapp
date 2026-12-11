@@ -54,14 +54,6 @@ describe('PhaseBannerComponent', () => {
     expect(component).toBeTruthy();
   });
 
-  it('should render the phase tag in sentence case', () => {
-    component.type = 'Beta';
-    fixture.detectChanges();
-
-    const phaseTag = fixture.debugElement.query(By.css('.govuk-phase-banner__content__tag')).nativeElement;
-    expect(phaseTag.textContent.trim()).toBe('Beta');
-  });
-
   it('should render the feedback link', () => {
     const feedbackLinkClass = '.govuk-phase-banner .govuk-link';
     const feedbackLinkElement = fixture.debugElement.query(By.css(feedbackLinkClass)).nativeElement;

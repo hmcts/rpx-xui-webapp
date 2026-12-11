@@ -11,7 +11,7 @@
   <span id="more-detail-error" class="govuk-error-message" *ngIf="!formGroup.get(controlName).valid && submitted">
     <span class="govuk-visually-hidden">Error:</span> Enter details
   </span>
-  <div>
+  <fieldset class="govuk-fieldset" [attr.aria-label]="caption">
     <div id="more-detail-hint" class="govuk-hint">This information will be sent to the person requesting access to the case.</div>
     <textarea
       [ngClass]="{ 'govuk-textarea--error': !formGroup.get(controlName).valid && submitted }"
@@ -22,9 +22,7 @@
       name="more-detail"
       rows="5"
       [attr.aria-label]="title"
-      [attr.aria-describedby]="
-        !formGroup.get(controlName).valid && submitted ? 'more-detail-hint more-detail-error' : 'more-detail-hint'
-      "
+      aria-describedby="more-detail-hint"
     ></textarea>
-  </div>
+  </fieldset>
 </div>

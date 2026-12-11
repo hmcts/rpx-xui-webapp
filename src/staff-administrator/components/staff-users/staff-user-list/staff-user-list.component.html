@@ -16,6 +16,7 @@
           of <b>{{ tableData.totalItems }}</b> results
         </p>
       </div>
+
       <div>
         <table
           class="govuk-table"
@@ -27,8 +28,8 @@
           "
         >
           <ng-container cdkColumnDef="name">
-            <th scope="col" class="govuk-table__header" cdk-header-cell *cdkHeaderCellDef>Name</th>
-            <td class="govuk-table__cell" cdk-cell *cdkCellDef="let element">
+            <th cdk-header-cell *cdkHeaderCellDef>Name</th>
+            <td cdk-cell *cdkCellDef="let element">
               <a [routerLink]="'/staff/user-details/' + element.case_worker_id">
                 {{ element.first_name }} {{ element.last_name }}
               </a>
@@ -36,8 +37,8 @@
           </ng-container>
 
           <ng-container cdkColumnDef="services">
-            <th scope="col" class="govuk-table__header" cdk-header-cell *cdkHeaderCellDef>Service</th>
-            <td class="govuk-table__cell" cdk-cell *cdkCellDef="let element">
+            <th cdk-header-cell *cdkHeaderCellDef>Service</th>
+            <td cdk-cell *cdkCellDef="let element">
               <div *ngFor="let obj of element.services">
                 {{ obj.service }}
               </div>
@@ -45,8 +46,8 @@
           </ng-container>
 
           <ng-container cdkColumnDef="locations">
-            <th scope="col" class="govuk-table__header" cdk-header-cell *cdkHeaderCellDef>Location</th>
-            <td class="govuk-table__cell" cdk-cell *cdkCellDef="let element">
+            <th cdk-header-cell *cdkHeaderCellDef>Location</th>
+            <td cdk-cell *cdkCellDef="let element">
               <div *ngFor="let obj of element.base_locations">
                 {{ obj.location }}
               </div>
@@ -54,16 +55,16 @@
           </ng-container>
 
           <ng-container cdkColumnDef="jobTitle">
-            <th scope="col" class="govuk-table__header" cdk-header-cell *cdkHeaderCellDef>Job title</th>
-            <td class="govuk-table__cell" cdk-cell *cdkCellDef="let element">
+            <th cdk-header-cell *cdkHeaderCellDef>Job title</th>
+            <td cdk-cell *cdkCellDef="let element">
               <div *ngFor="let role of element.roles">
                 {{ role.role }}
               </div>
             </td>
           </ng-container>
 
-          <tr class="govuk-table__row" cdk-header-row *cdkHeaderRowDef="displayedColumns"></tr>
-          <tr class="govuk-table__row" cdk-row *cdkRowDef="let row; columns: displayedColumns"></tr>
+          <tr cdk-header-row *cdkHeaderRowDef="displayedColumns"></tr>
+          <tr cdk-row *cdkRowDef="let row; columns: displayedColumns"></tr>
         </table>
         <xuilib-hmcts-pagination
           (pageChange)="emitPageClickEvent($event)"

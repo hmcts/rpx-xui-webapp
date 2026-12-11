@@ -1,31 +1,19 @@
-@use 'govuk-frontend/dist/govuk/base' as govuk;
-
 .case-reference-container {
   display: flex;
   flex-direction: row;
 
-  // Wrap on narrow screens so the label, input and button never push the header past the viewport.
-  form {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    row-gap: govuk.govuk-spacing(1);
-    max-width: 100%;
-  }
-
   .case-reference-search-label {
+    color: white;
     font-weight: normal;
     margin: 8px 6px 0 0;
   }
 
   .govuk-input {
     width: 219px;
-    min-width: 0;
-    flex: 0 1 219px;
   }
 
-  .govuk-button {
-    width: auto;
-    margin: 0 0 0 govuk.govuk-spacing(2);
+  .govuk-button--secondary {
+    height: 36px;
+    margin: 2px 0 0 4px;
   }
 }

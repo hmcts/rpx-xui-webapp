@@ -465,9 +465,28 @@ test.describe('session capture retry', { tag: '@svc-internal' }, () => {
 
     expect(loginCalls).toBe(2);
     expect(retryWaitCalls).toBe(1);
-    expect(loginTargets).toEqual(['https://manage-case.example.test/', 'https://manage-case.example.test/']);
+    expect(loginTargets).toEqual(['https://manage-case.example.test/auth/login', 'https://manage-case.example.test/auth/login']);
     expect(contexts).toHaveLength(2);
     expect(contexts.map((context) => context.closeCalls)).toEqual([1, 1]);
+  });
+
+  test('reports a failed login document before waiting for the IDAM form', async () => {
+    const page = {
+      goto: async () => ({ status: () => 503 }),
+      url: () => 'https://manage-case.example.test/auth/login',
+    } as unknown as Page;
+
+    await expect(
+      sessionCaptureTest.executeLoginAttempt(
+        page,
+        commonArgs.idamFactory(page),
+        commonArgs.userIdentifier,
+        commonArgs.email,
+        commonArgs.password,
+        'https://manage-case.example.test/auth/login',
+        1
+      )
+    ).rejects.toThrow('Login navigation returned HTTP 503');
   });
 
   test('retries an observed service-down shell failure once', async () => {

@@ -21,6 +21,7 @@ export class RequestHearingComponent implements OnDestroy {
   public serviceHearingValuesModel: ServiceHearingValuesModel;
   public hearingRequestMainModel: HearingRequestMainModel;
   public showMismatchErrorMessage: boolean;
+  private submitRequestFailed = false;
   public validationErrors: { id: string; message: string[] };
 
   constructor(
@@ -31,6 +32,7 @@ export class RequestHearingComponent implements OnDestroy {
     this.hearingStateSub = this.hearingStore.pipe(select(fromHearingStore.getHearingsFeatureState)).subscribe((hearingState) => {
       this.serviceHearingValuesModel = { ...hearingState.hearingValues.serviceHearingValuesModel };
       this.hearingRequestMainModel = { ...hearingState.hearingRequest.hearingRequestMainModel };
+      this.submitRequestFailed = !!hearingState.hearingRequest.lastError;
     });
   }
 
@@ -57,7 +59,9 @@ export class RequestHearingComponent implements OnDestroy {
         this.hearingsService.recordValidationFailure('case-context-mismatch');
         this.showMismatchErrorMessage = true;
         this.validationErrors = { id: 'reload-error-message', message: HearingsUtils.DISCREPANCY_MESSAGE_LIST };
+        window.scrollTo({ left: 0, top: 0, behavior: 'smooth' });
       } else {
+        this.submitRequestFailed = false;
         this.hearingsService.hearingRequestForSubmitValid = true;
         this.hearingsService.navigateAction(action);
       }
@@ -73,7 +77,7 @@ export class RequestHearingComponent implements OnDestroy {
       return this.hearingsService.hearingRequestContinueDisabled;
     }
     if (action === ACTION.VIEW_EDIT_SUBMIT || action === ACTION.SUBMIT) {
-      return this.hearingsService.hearingRequestForSubmitValid;
+      return this.hearingsService.hearingRequestForSubmitValid && !this.submitRequestFailed;
     }
     return false;
   }

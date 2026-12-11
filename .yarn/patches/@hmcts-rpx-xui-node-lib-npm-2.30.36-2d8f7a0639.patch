@@ -1,0 +1,93 @@
+diff --git a/dist/auth/oidc/models/openid.class.d.ts b/dist/auth/oidc/models/openid.class.d.ts
+index b0e492e2faad0e5f20cb8166677feb5807a5e931..0673431acd2704d2ae2899d151b1c381882ba4a1 100644
+--- a/dist/auth/oidc/models/openid.class.d.ts
++++ b/dist/auth/oidc/models/openid.class.d.ts
+@@ -16,6 +16,7 @@ export declare class OpenID extends AuthStrategy {
+     getOpenIDOptions: (authOptions: AuthOptions, discoveryOptions: any) => OpenIDMetadata;
+     keepAliveHandler: (req: Request, res: Response, next: NextFunction) => Promise<void>;
+     discover: () => Promise<Issuer<Client>>;
++    isStrategyReady: () => boolean;
+     initialiseStrategy: (authOptions: AuthOptions) => Promise<void>;
+     convertTokenSet: (tokenset: TokenSet | undefined) => any;
+     verify: (tokenset: TokenSet, userinfo: UserinfoResponse, done: (err: any, user?: any, message?: any) => void) => void;
+diff --git a/dist/auth/oidc/models/openid.class.js b/dist/auth/oidc/models/openid.class.js
+index a7831f5acde422ac8651474de6150b622befef1a..bceb205007034683d6ca5e397eded02f2b6dfd50 100644
+--- a/dist/auth/oidc/models/openid.class.js
++++ b/dist/auth/oidc/models/openid.class.js
+@@ -116,10 +116,42 @@ class OpenID extends models_1.Strategy {
+             this.logger.log('discover metadata', metadata);
+             return this.newIssuer(metadata);
+         });
++        this.strategyReady = false;
++        this.isStrategyReady = () => this.strategyReady;
+         this.initialiseStrategy = (authOptions) => __awaiter(this, void 0, void 0, function* () {
++            this.strategyReady = false;
++            const retryDelayMs = 5000;
+             this.logger.log('initialiseStrategy start');
+-            const strategy = yield this.createNewStrategy(authOptions);
+-            this.useStrategy(this.strategyName, strategy);
++            while (!this.strategyReady) {
++                try {
++                    const strategy = yield this.createNewStrategy(authOptions);
++                    this.useStrategy(this.strategyName, strategy);
++                    this.strategyReady = true;
++                }
++                catch (error) {
++                    const status = error?.response?.statusCode;
++                    const hasHttpStatus = Number.isInteger(status) && status >= 100 && status <= 599;
++                    const code = error?.code;
++                    let reason = 'strategy-initialisation';
++                    if (code === 'OIDC_DISCOVERY_TIMEOUT' || code === 'ETIMEDOUT') {
++                        reason = 'discovery-timeout';
++                    }
++                    else if (hasHttpStatus && status >= 300) {
++                        reason = 'http-error';
++                    }
++                    else if (code === 'ENOTFOUND' || code === 'EAI_AGAIN') {
++                        reason = 'discovery-dns-error';
++                    }
++                    else if (['ECONNREFUSED', 'ECONNRESET', 'EPIPE', 'ERR_STREAM_PREMATURE_CLOSE'].includes(code)) {
++                        reason = 'discovery-connection-error';
++                    }
++                    else if (error instanceof SyntaxError) {
++                        reason = 'invalid-discovery-metadata';
++                    }
++                    this.emit('oidc.startup.failure', hasHttpStatus ? { reason, status } : { reason });
++                    yield new Promise((resolve) => setTimeout(resolve, retryDelayMs).unref());
++                }
++            }
+             this.logger.log('initialiseStrategy end');
+         });
+         this.convertTokenSet = (tokenset) => {
+@@ -140,7 +172,30 @@ class OpenID extends models_1.Strategy {
+             return done(null, { tokenset: this.convertTokenSet(tokenset), userinfo });
+         };
+         this.discoverIssuer = () => __awaiter(this, void 0, void 0, function* () {
+-            return yield openid_client_1.Issuer.discover(`${this.options.discoveryEndpoint}`);
++            const endpoint = new URL(this.options.discoveryEndpoint);
++            const Agent = endpoint.protocol === 'https:' ? require('node:https').Agent : require('node:http').Agent;
++            const agent = new Agent();
++            class DiscoveryIssuer extends openid_client_1.Issuer {}
++            DiscoveryIssuer[openid_client_1.custom.http_options] = () => ({ agent });
++            // The client only waits for its timeout until headers arrive.
++            let deadlineExceeded = false;
++            const deadline = setTimeout(() => {
++                deadlineExceeded = true;
++                agent.destroy();
++            }, 15000);
++            try {
++                return yield DiscoveryIssuer.discover(endpoint.href);
++            }
++            catch (error) {
++                if (deadlineExceeded) {
++                    throw Object.assign(new Error('OIDC discovery deadline exceeded'), { code: 'OIDC_DISCOVERY_TIMEOUT' });
++                }
++                throw error;
++            }
++            finally {
++                clearTimeout(deadline);
++                agent.destroy();
++            }
+         });
+         this.newIssuer = (metadata) => {
+             this.logger.log('newIssuer');

@@ -1,4 +1,4 @@
-import { AUTH, AuthOptions, SessionMetadata, xuiNode } from '@hmcts/rpx-xui-node-lib';
+import { AUTH, AuthOptions, oidc, SessionMetadata, xuiNode } from '@hmcts/rpx-xui-node-lib';
 import { CookieOptions, NextFunction, Response } from 'express';
 import { getConfigValue, showFeature } from '../configuration';
 import {
@@ -108,6 +108,9 @@ export const accessDeniedCallback = (
 xuiNode.on(AUTH.EVENT.AUTHENTICATE_SUCCESS, successCallback);
 xuiNode.on(AUTH.EVENT.AUTHENTICATE_FAILURE, failureCallback);
 xuiNode.on(AUTH.EVENT.AUTHENTICATE_ACCESS_DENIED, accessDeniedCallback);
+oidc.on('oidc.startup.failure', (failure: { reason: string; status?: number }) => {
+  logger.warn('OIDC strategy initialisation failed; retrying', failure);
+});
 
 export const getXuiNodeMiddleware = () => {
   const idamWebUrl = getConfigValue(SERVICES_IDAM_LOGIN_URL);

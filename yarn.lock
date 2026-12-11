@@ -3428,6 +3428,31 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@hmcts/rpx-xui-node-lib@patch:@hmcts/rpx-xui-node-lib@npm%3A2.30.36#~/.yarn/patches/@hmcts-rpx-xui-node-lib-npm-2.30.36-2d8f7a0639.patch":
+  version: 2.30.36
+  resolution: "@hmcts/rpx-xui-node-lib@patch:@hmcts/rpx-xui-node-lib@npm%3A2.30.36#~/.yarn/patches/@hmcts-rpx-xui-node-lib-npm-2.30.36-2d8f7a0639.patch::version=2.30.36&hash=f70265"
+  dependencies:
+    "@dr.pogodin/csurf": "npm:^1.17.1"
+    axios: "npm:^1.21.1"
+    connect-redis: "npm:^9.0.0"
+    debug: "npm:^4.4.3"
+    deepmerge-ts: "npm:^8.0.2"
+    express: "npm:^5.3.0"
+    express-session: "npm:^1.19.0"
+    joi: "npm:^18.3.2"
+    jwt-decode: "npm:^4.0.0"
+    openid-client: "npm:^5.7.1"
+    otplib: "npm:^13.4.0"
+    passport: "npm:^0.7.0"
+    passport-oauth2: "npm:^1.8.0"
+    redis: "npm:^6.1.0"
+    session-file-store: "npm:^1.5.0"
+  peerDependencies:
+    helmet: ^7.0.0
+  checksum: 10/1c010356083773009cb8e9ba410341a7b944548534dd9973bec899748c5073ac6a3f5d0f98b25379ac97d665554de5552b52662eaa071d1fa2e330042267bc5c
+  languageName: node
+  linkType: hard
+
 "@hono/node-server@npm:^1.19.9 || ^2.0.5":
   version: 2.1.6
   resolution: "@hono/node-server@npm:2.1.6"
@@ -20129,7 +20154,7 @@ __metadata:
     "@hmcts/playwright-common": "npm:1.1.8"
     "@hmcts/properties-volume": "npm:^1.4.1"
     "@hmcts/rpx-xui-common-lib": "npm:3.2.29"
-    "@hmcts/rpx-xui-node-lib": "npm:2.30.36"
+    "@hmcts/rpx-xui-node-lib": "patch:@hmcts/rpx-xui-node-lib@npm%3A2.30.36#~/.yarn/patches/@hmcts-rpx-xui-node-lib-npm-2.30.36-2d8f7a0639.patch"
     "@microsoft/applicationinsights-web": "npm:^3.4.3"
     "@ng-idle/core": "npm:^16.0.0"
     "@ng-idle/keepalive": "npm:^16.0.0"

@@ -1,7 +1,8 @@
 import * as HealthCheck from '@hmcts/nodejs-healthcheck';
-import { SESSION, xuiNode } from '@hmcts/rpx-xui-node-lib';
+import { oidc, SESSION, xuiNode } from '@hmcts/rpx-xui-node-lib';
 import { getConfigValue, showFeature } from '../configuration';
 import {
+  FEATURE_OIDC_ENABLED,
   FEATURE_REDIS_ENABLED,
   FEATURE_TERMS_AND_CONDITIONS_ENABLED,
   FEATURE_WORKALLOCATION_ENABLED,
@@ -95,5 +96,8 @@ export const addReformHealthCheck = (app) => {
     });
   }
   logger.info('config', config);
-  HealthCheck.addTo(app, config);
+  const readinessChecks = showFeature(FEATURE_OIDC_ENABLED)
+    ? { oidc: HealthCheck.raw(() => (oidc.isStrategyReady() ? HealthCheck.up() : HealthCheck.down())) }
+    : undefined;
+  HealthCheck.addTo(app, { ...config, readinessChecks });
 };

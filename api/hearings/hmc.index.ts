@@ -77,7 +77,6 @@ export async function getHearing(req: EnhancedRequest, res: Response, next: Next
  */
 export async function submitHearingRequest(req: EnhancedRequest, res: Response, next: NextFunction) {
   const reqBody = req.body;
-  reqBody.caseDetails.caseRef = ''; // THIS LINE HERE , MAKES THE CASEREF TO BE NULL
   const markupPath: string = `${hmcHearingsUrl}/hearing`;
   try {
     traceHearingsDiagnostic('submitHearingRequest', 'started');

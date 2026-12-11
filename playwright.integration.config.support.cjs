@@ -83,14 +83,7 @@ const resolveIntegrationRetries = (env = process.env) => {
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : 2;
 };
 
-const resolveBrowserChannel = (env = process.env) => {
-  const configured = env.PLAYWRIGHT_BROWSER_CHANNEL;
-  if (configured === undefined) {
-    return 'chrome';
-  }
-  const normalized = configured.trim();
-  return normalized.length > 0 ? normalized : undefined;
-};
+const resolveBrowserChannel = (env = process.env) => env.PLAYWRIGHT_BROWSER_CHANNEL?.trim() || undefined;
 
 const resolveFlag = (rawValue, defaultValue) => {
   if (rawValue === undefined) {

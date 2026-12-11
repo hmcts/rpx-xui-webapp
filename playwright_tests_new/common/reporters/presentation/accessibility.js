@@ -20,10 +20,14 @@
         (get('status').value && group.dataset.status !== get('status').value) ||
         ![...group.querySelectorAll('.a11y-evidence-card')].some((card) => !card.hidden);
     }
+    const families = [...root.querySelectorAll('.a11y-problem-family')];
+    families.forEach((family) => {
+      family.hidden = ![...family.querySelectorAll('.a11y-issue-group')].some((group) => !group.hidden);
+    });
     const records = [...get('all-records').querySelectorAll('.a11y-evidence-card')];
     const visibleGroups = groups.filter((group) => !group.hidden).length;
     get('results').textContent =
-      `${visibleGroups} of ${groups.length} issue groups · ${records.filter((card) => !card.hidden).length} of ${records.length} evidence records match`;
+      `${families.filter((family) => !family.hidden).length} of ${families.length} problem families · ${visibleGroups} target groups · ${records.filter((card) => !card.hidden).length} of ${records.length} evidence records match`;
     get('empty').hidden = visibleGroups > 0;
   }
   ['search', 'source', 'status'].forEach((id) => get(id).addEventListener('input', filter));

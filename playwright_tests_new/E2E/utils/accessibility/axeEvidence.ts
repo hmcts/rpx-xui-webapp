@@ -6,6 +6,44 @@ import { escapeAttribute, escapeHtml, publishAccessibilityEvidence } from './acc
 
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22a', 'wcag22aa'];
 
+/**
+ * axe tags heading, landmark and bypass rules as best-practice, so the WCAG tag filter alone never runs them.
+ * These rules give structural signal for 1.3.1 and 2.4.1. `region` is left out because content outside
+ * landmarks (for example the cookie banner) makes it fire on every page without pointing to a defect.
+ */
+export const AXE_STRUCTURAL_BEST_PRACTICE_RULES = [
+  'heading-order',
+  'page-has-heading-one',
+  'empty-heading',
+  'empty-table-header',
+  'landmark-one-main',
+  'landmark-unique',
+  'landmark-no-duplicate-banner',
+  'landmark-no-duplicate-contentinfo',
+  'landmark-no-duplicate-main',
+  'landmark-banner-is-top-level',
+  'landmark-contentinfo-is-top-level',
+  'landmark-main-is-top-level',
+  'skip-link',
+  'tabindex',
+  'label-title-only',
+  'aria-dialog-name',
+];
+
+/**
+ * Rules axe ships disabled because they can give false positives: paragraphs styled as headings and fake table
+ * captions (1.3.1), data cells without headers, orientation locked by CSS (1.3.4) and focusable elements with no
+ * interactive role. `hidden-content` is left out because it lists every hidden element. Their violations are moved to
+ * the review list by {@link demoteExperimentalViolations}, so they never fail a run.
+ */
+export const AXE_EXPERIMENTAL_REVIEW_RULES = [
+  'p-as-heading',
+  'table-fake-caption',
+  'td-has-header',
+  'css-orientation-lock',
+  'focus-order-semantics',
+];
+
 interface AuditOptions {
   exclude?: string | string[];
   include?: string | string[];
@@ -96,7 +134,7 @@ export class AxeUtils {
 export async function runAxeAudit(page: Page, options?: AuditOptions): Promise<AxeResults> {
   const builder = new AxeBuilder({
     page: page as unknown as import('playwright-core').Page,
-  }).withTags(WCAG_TAGS);
+  }).options(buildAxeRunOptions(normaliseArray(options?.disableRules)));
 
   for (const selector of normaliseArray(options?.exclude)) {
     builder.exclude(selector);
@@ -106,12 +144,36 @@ export async function runAxeAudit(page: Page, options?: AuditOptions): Promise<A
     builder.include(selector);
   }
 
-  const disabledRules = normaliseArray(options?.disableRules);
-  if (disabledRules.length > 0) {
-    builder.disableRules(disabledRules);
-  }
+  return demoteExperimentalViolations(await builder.analyze());
+}
 
-  return builder.analyze();
+/** Moves violations of experimental rules to `incomplete`, where they are counted for review and never fail. */
+export function demoteExperimentalViolations(results: AxeResults): AxeResults {
+  const experimental = results.violations.filter((violation) => violation.tags.includes('experimental'));
+  if (experimental.length === 0) return results;
+  return {
+    ...results,
+    violations: results.violations.filter((violation) => !violation.tags.includes('experimental')),
+    incomplete: [...(results.incomplete ?? []), ...experimental],
+  };
+}
+
+/**
+ * AxeBuilder.withTags and disableRules each overwrite part of the run options, so the tag filter,
+ * the extra best-practice rules and any disabled rules are built as one options object.
+ */
+export function buildAxeRunOptions(disabledRules: string[] = []): {
+  runOnly: { type: 'tag'; values: string[] };
+  rules: Record<string, { enabled: boolean }>;
+} {
+  const rules: Record<string, { enabled: boolean }> = {};
+  for (const rule of [...AXE_STRUCTURAL_BEST_PRACTICE_RULES, ...AXE_EXPERIMENTAL_REVIEW_RULES]) {
+    rules[rule] = { enabled: true };
+  }
+  for (const rule of disabledRules) {
+    rules[rule] = { enabled: false };
+  }
+  return { runOnly: { type: 'tag', values: [...WCAG_TAGS] }, rules };
 }
 
 export async function attachAccessibilityEvidence(
@@ -270,13 +332,20 @@ async function writePublishedEvidence(
       pageState: metadata?.pageState,
       violationCount: results.violations.length,
       rules: results.violations.map((violation) => violation.id),
-      findings: results.violations.map((violation, index) => ({
-        rule: violation.id,
-        targets: violation.nodes.flatMap((node) =>
-          node.target.map((target) => (typeof target === 'string' ? target : JSON.stringify(target)))
+      // Incomplete results and best-practice-only rules are review items for the audit, so they group as review too.
+      // A target with more than one part is an iframe or shadow-DOM path and is kept whole so it never resolves in
+      // the top document.
+      findings: [...results.violations, ...(results.incomplete ?? [])].map((result, index) => ({
+        rule: result.id,
+        targets: result.nodes.map((node) =>
+          node.target.length === 1 && typeof node.target[0] === 'string' ? node.target[0] : JSON.stringify(node.target)
         ),
-        summary: violation.help,
+        summary: result.help,
         anchor: `issue-${index + 1}`,
+        ...(index >= results.violations.length ||
+        (result.tags.includes('best-practice') && !result.tags.some((tag) => tag.startsWith('wcag')))
+          ? { review: true }
+          : {}),
       })),
       targets: [...results.violations, ...(results.incomplete ?? [])].flatMap((violation) =>
         violation.nodes.flatMap((node) =>

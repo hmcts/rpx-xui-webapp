@@ -1,10 +1,14 @@
 import { expect, test } from '../../../E2E/fixtures';
-import { applySessionCookies, setupCaseworkerJurisdictionsRoute, setupXuiAppShellBaseRoutes } from '../../helpers';
+import {
+  applyEventBehaviourSessionCookies,
+  setupCaseworkerJurisdictionsRoute,
+  setupEventBehaviourShellMockRoutes,
+} from '../../helpers';
 import { buildCaseEventTriggerMock } from '../../mocks/caseEventTrigger.builder';
 import { buildAsylumCaseMock } from '../../mocks/cases/asylumCase.mock';
 
 const reviewEvent = { id: 'reviewCase', name: 'Review case', order: 1 };
-const reviewNote = { id: 'reviewNote', label: 'Review note' };
+const reviewGuidance = { id: 'reviewGuidance', label: 'Check the case before continuing' };
 const jurisdictions = [
   { jurisdiction: 'IA', jurisdictionName: 'Immigration and Asylum', caseType: 'Asylum', caseId: '1900000000000001' },
   { jurisdiction: 'CIVIL', jurisdictionName: 'Civil', caseType: 'CIVIL', caseId: '1900000000000002' },
@@ -14,10 +18,11 @@ test.describe('Existing case event with empty data', { tag: ['@integration', '@i
   for (const { jurisdiction, jurisdictionName, caseType, caseId } of jurisdictions) {
     test(`${jurisdiction} ${caseType} opens and reviews a non-create event from empty case data`, async ({
       page,
+      baseURL,
       caseDetailsPage,
     }) => {
-      await applySessionCookies(page, 'STAFF_ADMIN');
-      await setupXuiAppShellBaseRoutes(page);
+      await applyEventBehaviourSessionCookies(page, baseURL);
+      await setupEventBehaviourShellMockRoutes(page);
       await setupCaseworkerJurisdictionsRoute(page, [jurisdiction], [{ serviceId: jurisdiction, serviceName: jurisdictionName }]);
 
       const caseDetails = buildAsylumCaseMock({
@@ -34,16 +39,16 @@ test.describe('Existing case event with empty data', { tag: ['@integration', '@i
         ...trigger,
         case_fields: [
           {
-            ...reviewNote,
+            ...reviewGuidance,
             value: null,
             formatted_value: null,
-            field_type: { id: 'Text', type: 'Text' },
-            display_context: 'OPTIONAL',
+            field_type: { id: 'Label', type: 'Label' },
+            display_context: 'READONLY',
           },
         ],
         wizard_pages: trigger.wizard_pages.map((wizardPage) => ({
           ...wizardPage,
-          wizard_page_fields: [{ case_field_id: reviewNote.id, order: 1 }],
+          wizard_page_fields: [{ case_field_id: reviewGuidance.id, order: 1 }],
         })),
       };
       const submittedEvents: string[] = [];
@@ -70,8 +75,11 @@ test.describe('Existing case event with empty data', { tag: ['@integration', '@i
       await page.route(`**/data/internal/cases/${caseId}/event-triggers/${reviewEvent.id}*`, (route) =>
         route.fulfill({ json: eventResponse })
       );
-      // Keep the optional note empty when CCD validates the event page.
-      await page.route(`**/data/case-types/${caseType}/validate*`, (route) => route.fulfill({ json: { data: {}, errors: [] } }));
+      const validationPath = `/data/case-types/${caseType}/validate`;
+      await page.route(`**${validationPath}?*`, (route) => {
+        const payload = route.request().postDataJSON() as { data: Record<string, unknown> };
+        return route.fulfill({ json: { data: payload.data, errors: [] } });
+      });
       await page.route(`**/data/cases/${caseId}/events*`, async (route) => {
         submittedEvents.push(route.request().method());
         await route.abort();
@@ -87,11 +95,30 @@ test.describe('Existing case event with empty data', { tag: ['@integration', '@i
       await caseDetailsPage.selectCaseAction(reviewEvent.name, { expectedLocator: wizardHeading });
       await expect(page).toHaveURL(new RegExp(`${triggerPath}(?:$|[/?#])`));
       await expect(wizardHeading).toBeVisible();
-      const emptyNote = page.getByRole('textbox', { name: /^Review note(?: \(Optional\))?$/ });
-      await expect(emptyNote).toBeEditable();
-      await expect(emptyNote).toHaveValue('');
+      // A configured guidance label renders a page without adding a case data control.
+      await expect(page.getByText(reviewGuidance.label, { exact: true })).toBeVisible();
 
-      await caseDetailsPage.continueCaseEvent();
+      const [validationRequest] = await Promise.all([
+        page.waitForRequest((request) => {
+          const url = new URL(request.url());
+          return (
+            request.method() === 'POST' &&
+            url.pathname === validationPath &&
+            url.searchParams.get('pageId') === trigger.wizard_pages[0].id
+          );
+        }),
+        caseDetailsPage.continueCaseEvent(),
+      ]);
+      const validationPayload = validationRequest.postDataJSON() as {
+        event: { id: string };
+        case_reference: string;
+        data: unknown;
+        event_data: unknown;
+      };
+      expect(validationPayload.event.id).toBe(reviewEvent.id);
+      expect(validationPayload.case_reference).toBe(caseId);
+      expect(validationPayload.data).toEqual({});
+      expect(validationPayload.event_data).toEqual({});
       await expect(page).toHaveURL(new RegExp(`${triggerPath}/submit(?:$|[?#])`));
       await expect(wizardHeading).toBeVisible();
       await expect(page.getByRole('heading', { name: 'Page refreshed', exact: true })).toBeHidden();

@@ -54,7 +54,7 @@ The System Load report labels the command's `--workers` override or `FUNCTIONAL_
 1. Install project dependencies with `yarn install --immutable`.
 2. Install browsers once, or let the wrapper scripts install them: `yarn test:setup:playwright-install-chromium` for Chromium-only runs or `yarn test:setup:playwright-install-all` for cross-browser.
 3. Populate `.env.aat` or `.env.demo` when you need real users or dynamic setup: `yarn env:populate:playwright:aat` or `yarn env:populate:playwright:demo`.
-4. Launch Playwright with `yarn test:playwright:env <aat|demo|local>` followed by the Playwright test arguments. AAT and demo use their separate populated files; local uses `.env.local`, or the file named by `PW_ENV_FILE`, and does not regenerate either remote file.
+4. Launch Playwright with `yarn test:playwright:env <aat|demo|local>` followed by the Playwright test arguments. AAT and demo use their separate populated files; local uses `.env.local` copied from [`.env.local.example`](../.env.local.example), or an explicit `PW_ENV_FILE`, and does not regenerate either remote file.
 5. For LOCAL UI runs, start the Node service as described in the root `README.md`, then run `yarn start:ng`, and use `yarn test:playwright:env local` (with `PW_TEST_TARGET_URL=http://localhost:3000` when the local file does not provide `TEST_URL`).
 6. Use the F5 VPN when a run talks to private AAT/DEMO services such as RD Professional, S2S testing support, or dynamic user/organisation APIs.
 
@@ -338,16 +338,13 @@ yarn env:populate:playwright:aat
 # DEMO
 yarn env:populate:playwright:demo
 
-# Generic form (env + custom output file)
-yarn env:populate:playwright aat .env
-
-# Direct helper form (vault, template, output)
-yarn get-secrets rpx-aat playwright_tests_new/.env.example .env
+# Generic form (env + custom profile output file)
+yarn env:populate:playwright aat .env.aat
 ```
 
-Run `yarn test:playwright:env aat` or `yarn test:playwright:env demo` with the suite arguments to load the corresponding file into the test process.
+Run `yarn test:playwright:env aat`, `yarn test:playwright:env demo`, or `yarn test:playwright:env local` with suite arguments to load the corresponding profile. Local mode requires `.env.local` or an explicit `PW_ENV_FILE` whose `TEST_ENV=local`; it rejects AAT/demo files.
 
-CI does not read the checked-out `.env` file. Jenkins loads Azure Key Vault secrets directly into environment variables in `Jenkinsfile_CNP`, `Jenkinsfile_nightly`, and `Jenkinsfile_parameterized`.
+CI does not read checked-out environment files. Jenkins loads Azure Key Vault secrets directly in `Jenkinsfile_CNP` and `Jenkinsfile_nightly`; `Jenkinsfile_parameterized` is a legacy deployment/report pipeline and is outside the AAT/demo launcher contract.
 
 Dynamic-user keys now available in Key Vault (`rpx-aat`, `rpx-demo`) and populated via tags:
 
@@ -464,7 +461,7 @@ Dynamic solicitor-style setup uses `E2E/utils/professional-user/runtime.ts`.
 
 ## Pipeline Execution and Reporting
 
-The functional pipeline behavior is defined in `Jenkinsfile_CNP`, `Jenkinsfile_nightly`, and `Jenkinsfile_parameterized`.
+The AAT/demo functional pipeline behavior is defined in `Jenkinsfile_CNP` and `Jenkinsfile_nightly`. `Jenkinsfile_parameterized` remains a legacy deployment/report pipeline and does not provide the AAT/demo profile selector.
 
 ### CNP Pipeline
 
@@ -703,7 +700,7 @@ API tests are located in `playwright_tests_new/api/` and run on the Playwright `
   - `TEST_ENV` (`aat`/`demo`)
   - IDAM/S2S endpoints used by `@hmcts/playwright-common`: `IDAM_WEB_URL`, `IDAM_TESTING_SUPPORT_URL`, `S2S_URL`, optional `S2S_SECRET`
 - User credentials are resolved from `api/utils/apiTestRuntimeConfig.ts` for the selected `TEST_ENV`
-- Use `yarn test:playwright:env <aat|demo> --project=node-api` for local API runs that need environment credentials.
+- Use `yarn test:playwright:env <aat|demo|local> --project=node-api` for local API runs; the selected profile file must match the requested mode.
 
 ### Running API Tests
 

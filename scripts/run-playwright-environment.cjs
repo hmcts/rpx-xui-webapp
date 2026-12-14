@@ -15,8 +15,7 @@ function resolveEnvironmentFile(environment, rootDirectory, hostEnvironment = pr
     return path.resolve(rootDirectory, hostEnvironment.PW_ENV_FILE.trim());
   }
 
-  const localFile = path.join(rootDirectory, '.env.local');
-  return existsSync(localFile) ? localFile : path.join(rootDirectory, '.env');
+  return path.join(rootDirectory, '.env.local');
 }
 
 function validateTarget(environment, target) {
@@ -77,6 +76,9 @@ function run() {
   if (environment !== 'local' && settings.TEST_ENV?.toLowerCase() !== environment) {
     throw new Error(`.env.${environment} must declare TEST_ENV=${environment}`);
   }
+  if (environment === 'local' && settings.TEST_ENV?.trim().toLowerCase() !== 'local') {
+    throw new Error(`${path.basename(file)} must declare TEST_ENV=local; do not use an AAT or demo profile for local mode`);
+  }
 
   const target = new URL(
     process.env.PW_TEST_TARGET_URL ||
@@ -93,8 +95,9 @@ function run() {
   const host =
     /^(PATH|Path|HOME|USERPROFILE|USER|LOGNAME|LANG|LC_\w+|TZ|TMPDIR|TMP|TEMP|SYSTEMROOT|WINDIR|NODE_EXTRA_CA_CERTS|SSL_CERT_FILE|SSL_CERT_DIR|HTTPS?_PROXY|NO_PROXY|https?_proxy|no_proxy|PLAYWRIGHT_BROWSERS_PATH)$/;
   const hostEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => host.test(key)));
-  const stateDir = path.join(root, '.sessions', environment, target.host.replace(':', '-'));
-  mkdirSync(stateDir, { recursive: true, mode: 0o700 });
+  const stateBase = path.join(root, '.sessions', environment, target.host.replace(':', '-'));
+  mkdirSync(stateBase, { recursive: true, mode: 0o700 });
+  const stateDir = mkdtempSync(path.join(stateBase, 'run-'));
   const reports = path.join(root, 'test-results', 'environment-runs');
   mkdirSync(reports, { recursive: true, mode: 0o700 });
   const runDir = mkdtempSync(path.join(reports, `${environment}-`));
@@ -112,6 +115,8 @@ function run() {
     PW_SESSION_DIR: stateDir,
     PW_IDENTITY_LEASE_DIR: path.join(stateDir, 'identity-leases'),
     PW_E2E_CCD_SETUP_GATE_DIR: path.join(stateDir, 'ccd-case-setup'),
+    PW_DYNAMIC_ORGANISATION_RUN_ID: path.basename(stateDir),
+    PW_DYNAMIC_ORGANISATION_CACHE_DIR: path.join(stateDir, 'dynamic-organisations'),
     PLAYWRIGHT_OUTPUT_DIR: path.join(runDir, 'results'),
     PLAYWRIGHT_REPORT_FOLDER: path.join(runDir, 'odhin-report'),
     PLAYWRIGHT_JUNIT_OUTPUT: path.join(runDir, 'junit.xml'),

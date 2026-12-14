@@ -148,3 +148,5 @@ Fortify Scan/
 /.env.aat.*
 /.env.demo
 /.env.demo.*
+/.env.local
+/.env.local.*

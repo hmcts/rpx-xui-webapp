@@ -693,6 +693,17 @@ describe('CaseHearingsListComponent', () => {
     expect(component).toBeTruthy();
   });
 
+  it('announces when a hearing has multiple scheduled dates', () => {
+    const hearingRow = fixture.debugElement.queryAll(By.css('tbody tr'))[2];
+
+    expect(hearingRow.query(By.css('img.status-icon')).nativeElement.getAttribute('alt')).toBe('');
+    const accessibleDescription = hearingRow
+      .query(By.css('.govuk-visually-hidden'))
+      .nativeElement.textContent.replace(/\s+/g, ' ')
+      .trim();
+    expect(accessibleDescription).toBe('Multiple hearing dates scheduled: 4 May 2021, 5 May 2021');
+  });
+
   it('should unsubscribe from feature changes when destroyed', () => {
     const unsubscribeSpy = spyOn((component as any).hearingAmendmentsSubscription, 'unsubscribe').and.callThrough();
 

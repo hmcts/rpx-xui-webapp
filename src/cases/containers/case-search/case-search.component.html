@@ -16,7 +16,8 @@
             [store]="store"
             [fromFeatureStore]="fromCasesFeature"
           >
-            <ccd-search-filters-wrapper #ccdComponent (onApply)="applyFilter($event)"> </ccd-search-filters-wrapper>
+            <ccd-search-filters-wrapper #ccdComponent exuiCollectionAddButtonAccessibility (onApply)="applyFilter($event)">
+            </ccd-search-filters-wrapper>
           </exui-ccd-connector>
         </div>
       </div>

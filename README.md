@@ -233,13 +233,13 @@ Prerequisites:
    - `rpx-aat`
    - `rpx-demo`
 
-Generate `.env` for AAT:
+Generate `.env.aat` for AAT:
 
 ```bash
 yarn env:populate:aat
 ```
 
-Generate `.env` for demo:
+Generate `.env.demo` for demo:
 
 ```bash
 yarn env:populate:demo
@@ -248,14 +248,14 @@ yarn env:populate:demo
 Optional custom output path and template:
 
 ```bash
-bash ./scripts/populate-env-from-keyvault.sh aat /tmp/xui.env .env.example
+bash ./scripts/populate-playwright-env-from-keyvault.sh aat /tmp/xui.env
 ```
 
 What the script does:
 
 - reads [`.env.example`](./.env.example)
 - looks up secrets in Azure Key Vault using the `e2e=<ENV_VAR_NAME>` tag
-- writes the resolved values into `.env`
+- writes the resolved values into the selected profile file atomically
 - applies compatibility fills for `CLIENT_ID`, `CREATE_USER_CLIENT_ID`, `CREATE_USER_CLIENT_SECRET`, `IDAM_API_URL`, `MANAGE_CASE_REDIRECT_URI`, `SOLICITOR_CASE_TYPE`, and `SOLICITOR_JURISDICTION`
 - leaves blank values in place when a value is intentionally local-only or no tagged secret exists
 

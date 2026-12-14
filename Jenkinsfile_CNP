@@ -559,8 +559,10 @@ def runPlaywrightIntegrationProfileMatrix = { String testType, String reportName
 
 def branchesToSync = ['perftest', 'ithc']
 
+def configuredPlaywrightEnvironment = (params.TEST_ENV ?: 'aat').trim().toLowerCase()
+
 def configurePlaywrightEnvironment = {
-    def targetEnvironment = (params.TEST_ENV ?: 'aat').trim().toLowerCase()
+    def targetEnvironment = configuredPlaywrightEnvironment
     if (!(targetEnvironment in ['aat', 'demo'])) {
         error("Unsupported TEST_ENV '${targetEnvironment}'. Use 'aat' or 'demo'.")
     }
@@ -573,7 +575,16 @@ def configurePlaywrightEnvironment = {
 
     def defaultS2sUrl = "http://rpe-service-auth-provider-${targetEnvironment}.service.core-compute-${targetEnvironment}.internal/testing-support/lease"
     def targetS2sUrl = (params.S2S_URL ?: defaultS2sUrl).trim()
-    if (!targetS2sUrl.contains("-${targetEnvironment}.service.core-compute-${targetEnvironment}.internal")) {
+    def expectedS2sHost = "rpe-service-auth-provider-${targetEnvironment}.service.core-compute-${targetEnvironment}.internal"
+    URI s2sUri
+    try {
+        s2sUri = new URI(targetS2sUrl)
+    } catch (Exception ignored) {
+        error("S2S_URL must be a valid ${targetEnvironment} testing-support lease URL.")
+    }
+    def normalizedS2sPath = (s2sUri.path ?: '').replaceAll('/+$', '')
+    if (!(s2sUri.scheme in ['http', 'https']) || s2sUri.userInfo || s2sUri.host != expectedS2sHost ||
+        normalizedS2sPath != '/testing-support/lease' || s2sUri.query || s2sUri.fragment) {
         error("S2S_URL must target ${targetEnvironment}; refusing a mixed environment run.")
     }
 
@@ -584,11 +595,10 @@ def configurePlaywrightEnvironment = {
 }
 
 def secrets = [
-  'rpx-${env}': [
+  "rpx-${configuredPlaywrightEnvironment}": [
     secret('mc-s2s-client-secret', 'S2S_SECRET'),
     secret('mc-idam-client-secret', 'IDAM_SECRET'),
     secret('idam-api-url', 'IDAM_API_URL'),
-    secret('s2s-url', 'S2S_URL'),
     secret('webapp-managed-redis-connection-string', 'REDISCLOUD_URL'),
     secret('test-email', 'TEST_EMAIL'),
     secret('test-password', 'TEST_PASSWORD'),
@@ -721,7 +731,6 @@ def secrets = [
     secret('citizen-password', 'CITIZEN_PASSWORD'),
     secret('court-admin-stoke-username', 'COURT_ADMIN_STOKE_USERNAME'),
     secret('court-admin-stoke-password', 'COURT_ADMIN_STOKE_PASSWORD'),
-    secret('s2s-token-url', 'S2S_URL'),
     secret('ccd-datastore-url', 'CCD_DATA_STORE_URL'),
     secret('manage-case-redirect-uri', 'MANAGE_CASE_REDIRECT_URI'),
     secret('idam-api-url', 'IDAM_API_URL'),

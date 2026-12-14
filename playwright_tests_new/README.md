@@ -54,11 +54,11 @@ The System Load report labels the command's `--workers` override or `FUNCTIONAL_
 1. Install project dependencies with `yarn install --immutable`.
 2. Install browsers once, or let the wrapper scripts install them: `yarn test:setup:playwright-install-chromium` for Chromium-only runs or `yarn test:setup:playwright-install-all` for cross-browser.
 3. Populate `.env.aat` or `.env.demo` when you need real users or dynamic setup: `yarn env:populate:playwright:aat` or `yarn env:populate:playwright:demo`.
-4. Launch Playwright with `yarn test:playwright:env <aat|demo>` followed by the Playwright test arguments.
-5. For LOCAL UI runs, start the Node service as described in the root `README.md`, then run `yarn start:ng`, and pass `TEST_URL=http://localhost:3000`.
+4. Launch Playwright with `yarn test:playwright:env <aat|demo|local>` followed by the Playwright test arguments. AAT and demo use their separate populated files; local uses `.env.local`, or the file named by `PW_ENV_FILE`, and does not regenerate either remote file.
+5. For LOCAL UI runs, start the Node service as described in the root `README.md`, then run `yarn start:ng`, and use `yarn test:playwright:env local` (with `PW_TEST_TARGET_URL=http://localhost:3000` when the local file does not provide `TEST_URL`).
 6. Use the F5 VPN when a run talks to private AAT/DEMO services such as RD Professional, S2S testing support, or dynamic user/organisation APIs.
 
-For AAT and demo, the environment launcher supplies the selected settings to Playwright and its helpers. Existing local and CI commands retain their original environment handling.
+For AAT and demo, the environment launcher supplies the selected settings to Playwright and its helpers. Local mode accepts only loopback targets and reuses the selected local settings file without changing AAT or demo files. Existing CI commands retain their original environment handling.
 
 For a Jenkins CNP or nightly verification run, set `TEST_ENV` to `aat` or `demo` and keep `TEST_URL` aligned with it. Leave `S2S_URL` empty to derive the matching environment target. The pipeline rejects unsupported environments and mixed AAT/demo URL or S2S values before starting Playwright. Demo runs still require approved demo identities, permissions, test data, and the required private network access.
 

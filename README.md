@@ -13,9 +13,10 @@ Use `demo` instead of `aat` when needed:
 yarn env:populate:demo
 ```
 
-This writes `.env` in the repo root using `.env.example` plus any Azure Key
-Vault secrets tagged with `e2e=<ENV_VAR_NAME>`. The generated `.env` is
-gitignored and must not be committed.
+This writes `.env.aat` or `.env.demo` in the repo root using `.env.example`
+plus any Azure Key Vault secrets tagged with `e2e=<ENV_VAR_NAME>`. The selected
+file is gitignored and must not be committed; populating one environment never
+rewrites the other.
 
 Then follow:
 

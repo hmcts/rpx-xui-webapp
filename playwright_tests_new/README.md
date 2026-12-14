@@ -60,6 +60,8 @@ The System Load report labels the command's `--workers` override or `FUNCTIONAL_
 
 For AAT and demo, the environment launcher supplies the selected settings to Playwright and its helpers. Existing local and CI commands retain their original environment handling.
 
+For a Jenkins CNP or nightly verification run, set `TEST_ENV` to `aat` or `demo` and keep `TEST_URL` aligned with it. Leave `S2S_URL` empty to derive the matching environment target. The pipeline rejects unsupported environments and mixed AAT/demo URL or S2S values before starting Playwright. Demo runs still require approved demo identities, permissions, test data, and the required private network access.
+
 ---
 
 ## Quick Command Reference (AAT, DEMO, ITHC and LOCAL)

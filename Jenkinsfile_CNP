@@ -11,6 +11,21 @@ properties([
     ]),
     parameters([
         string(
+            name: 'TEST_ENV',
+            defaultValue: 'aat',
+            description: 'Playwright target environment: aat or demo. The URL and S2S target are derived from this value unless explicitly overridden.'
+        ),
+        string(
+            name: 'TEST_URL',
+            defaultValue: 'https://manage-case.aat.platform.hmcts.net/',
+            description: 'Manage Cases base URL. It must match TEST_ENV exactly.'
+        ),
+        string(
+            name: 'S2S_URL',
+            defaultValue: '',
+            description: 'Optional S2S lease URL. Leave empty to derive the target from TEST_ENV; overrides must use the same environment.'
+        ),
+        string(
             name: 'API_PW_INCLUDE_TAGS',
             defaultValue: '',
             description: 'Optional comma/space separated Playwright API tags to include, for example @svc-ccd,@svc-work-allocation or @svc-auth @svc-cors'
@@ -534,6 +549,30 @@ def runPlaywrightIntegrationProfileMatrix = { String testType, String reportName
 
 def branchesToSync = ['perftest', 'ithc']
 
+def configurePlaywrightEnvironment = {
+    def targetEnvironment = (params.TEST_ENV ?: 'aat').trim().toLowerCase()
+    if (!(targetEnvironment in ['aat', 'demo'])) {
+        error("Unsupported TEST_ENV '${targetEnvironment}'. Use 'aat' or 'demo'.")
+    }
+
+    def expectedUrl = "https://manage-case.${targetEnvironment}.platform.hmcts.net"
+    def targetUrl = (params.TEST_URL ?: expectedUrl).trim().replaceAll('/+$', '')
+    if (targetUrl != expectedUrl) {
+        error("TEST_URL must be ${expectedUrl} when TEST_ENV=${targetEnvironment}; refusing a mixed environment run.")
+    }
+
+    def defaultS2sUrl = "http://rpe-service-auth-provider-${targetEnvironment}.service.core-compute-${targetEnvironment}.internal/testing-support/lease"
+    def targetS2sUrl = (params.S2S_URL ?: defaultS2sUrl).trim()
+    if (!targetS2sUrl.contains("-${targetEnvironment}.service.core-compute-${targetEnvironment}.internal")) {
+        error("S2S_URL must target ${targetEnvironment}; refusing a mixed environment run.")
+    }
+
+    env.TEST_ENV = targetEnvironment
+    env.TEST_URL = targetUrl
+    env.S2S_URL = targetS2sUrl
+    echo "Configured Playwright target: ${targetEnvironment} (${targetUrl})"
+}
+
 def secrets = [
   'rpx-${env}': [
     secret('mc-s2s-client-secret', 'S2S_SECRET'),
@@ -697,8 +736,7 @@ withPipeline(type, product, component) {
 
     enableSlackNotifications(channel)
     loadVaultSecrets(secrets)
-    env.TEST_ENV = 'aat'
-    env.TEST_URL = 'https://manage-case.aat.platform.hmcts.net'
+    configurePlaywrightEnvironment()
     env.PW_CIVIL_CASE_FLAGS_COURT_STAFF_ALIAS = 'CIVIL_COURT_STAFF'
     env.MICROSERVICE = env.MICROSERVICE ?: 'xui_webapp'
     env.S2S_MICROSERVICE_NAME = env.S2S_MICROSERVICE_NAME ?: env.MICROSERVICE

@@ -4,6 +4,8 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 
+import { buildAtceCoverage } from '../../E2E/utils/accessibility/atceCoverage';
+
 import {
   auditAccessibilityPage,
   isAccessibilityStrictMode,
@@ -19,6 +21,31 @@ import {
 const defaultEngines: AccessibilityEngine[] = ['axe', 'wave-like', 'screen-reader', 'lighthouse'];
 
 test.describe('Unified accessibility audit contract', { tag: '@svc-internal' }, () => {
+  test('keeps checks with their own ATCE criterion', () => {
+    const cases = buildAtceCoverage(
+      [],
+      [
+        { criterion: 2, name: 'Date of birth hint', status: 'passed' },
+        { criterion: 3, name: 'Validation error', status: 'passed' },
+      ]
+    );
+    expect(cases.find((item) => item.criterion === 'ATCE-2')?.checks.map(({ name }) => name)).toEqual(['Date of birth hint']);
+  });
+  test('marks a title and heading mismatch as an ATCE-16 failure', () => {
+    const cases = buildAtceCoverage([{ engine: 'wave-like', status: 'issues-found', rules: ['document-title-h1'] }], []);
+    expect(cases.find((item) => item.criterion === 'ATCE-16')).toMatchObject({
+      status: 'failed',
+      checks: expect.arrayContaining([expect.objectContaining({ status: 'failed', rules: ['document-title-h1'] })]),
+    });
+  });
+  test('marks a missing error title prefix as an ATCE-16 failure from the screen-reader scanner', () => {
+    const cases = buildAtceCoverage([{ engine: 'screen-reader', status: 'issues-found', rules: ['error-title-prefix'] }], []);
+    expect(cases.find((item) => item.criterion === 'ATCE-16')).toMatchObject({
+      status: 'failed',
+      checks: expect.arrayContaining([expect.objectContaining({ status: 'failed', rules: ['error-title-prefix'] })]),
+    });
+  });
+
   const previousEngines = process.env.A11Y_ENGINES;
   const previousPlaywrightEngines = process.env.PLAYWRIGHT_A11Y_ENGINES;
   const previousStrict = process.env.A11Y_STRICT;
@@ -42,9 +69,47 @@ test.describe('Unified accessibility audit contract', { tag: '@svc-internal' }, 
       },
     } as unknown as TestInfo;
     await expect(
-      auditAccessibilityPage({} as Page, info, { defaultEngines: ['axe'], feature: 'query', pageState: 'form' })
+      auditAccessibilityPage({} as Page, info, {
+        defaultEngines: ['axe'],
+        feature: 'query',
+        pageState: 'form',
+      })
     ).rejects.toThrow('skipped');
     expect(reason).toContain('No accessibility engines selected');
+  });
+
+  test('records error-summary focus before the keyboard engine changes focus', async ({ page }, testInfo) => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'a11y-summary-focus-'));
+    const previousDirectory = process.env.PW_A11Y_EVIDENCE_DIR;
+    const previousRunId = process.env.PW_A11Y_EVIDENCE_RUN_ID;
+    process.env.PW_A11Y_EVIDENCE_DIR = directory;
+    delete process.env.PW_A11Y_EVIDENCE_RUN_ID;
+    process.env.A11Y_ENGINES = 'keyboard';
+    delete process.env.PLAYWRIGHT_A11Y_ENGINES;
+    await page.setContent(
+      '<!doctype html><html lang="en"><head><title>Error: Create case</title><style>a:focus,input:focus,button:focus{outline:3px solid #0b0c0c}</style></head><body><main><div class="govuk-error-summary" tabindex="-1"><h2>There is a problem</h2><a href="#field">Enter a value</a></div><label for="field">Name</label><input id="field" aria-invalid="true" aria-describedby="error"><span id="error">Enter a value</span><button type="button">Continue</button></main></body></html>'
+    );
+    await page.locator('.govuk-error-summary').focus();
+
+    try {
+      await auditAccessibilityPage(page, testInfo, {
+        defaultEngines: ['keyboard'],
+        requiredEngines: [],
+        checkErrorSummary: true,
+        feature: 'create case',
+        pageState: 'required-field errors',
+        continueAfterFindings: true,
+      });
+      const manifest = JSON.parse(fs.readFileSync(path.join(directory, 'manifest.json'), 'utf8'));
+      const summary = manifest.find((entry: { engine: string }) => entry.engine === 'summary');
+      expect(summary.checks).toContainEqual(
+        expect.objectContaining({ name: 'ATCE-3: keyboard error summary to invalid field', status: 'passed' })
+      );
+    } finally {
+      restoreEnv('PW_A11Y_EVIDENCE_DIR', previousDirectory);
+      restoreEnv('PW_A11Y_EVIDENCE_RUN_ID', previousRunId);
+      fs.rmSync(directory, { recursive: true, force: true });
+    }
   });
 
   test('recognises Welsh skip links and rejects missing or unrelated targets', async () => {
@@ -212,6 +277,7 @@ test.describe('Unified accessibility audit contract', { tag: '@svc-internal' }, 
       await expect(
         auditAccessibilityPage(page, info, {
           defaultEngines: ['wave-like', 'lighthouse'],
+          requiredEngines: [],
           feature: 'header',
           pageState: 'dialog',
           context: { scenarioId: 'dialog', language: 'cy' },
@@ -228,13 +294,14 @@ test.describe('Unified accessibility audit contract', { tag: '@svc-internal' }, 
       const summary = JSON.parse(attachments.get('accessibility-audit-summary.json')!);
       expect(summary.outcomes).toHaveLength(2);
       expect(summary.outcomes.every((outcome: { status: string }) => outcome.status === 'error')).toBe(true);
-      expect(summary.checks).toEqual([{ name: 'focus returns', status: 'failed', message: 'focus stayed in dialog' }]);
+      expect(summary.checks).toContainEqual({ name: 'focus returns', status: 'failed', message: 'focus stayed in dialog' });
       expect(summary.context).toEqual({ scenarioId: 'dialog', language: 'cy' });
       const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
       expect(manifest[0]).toMatchObject({ status: 'error', context: summary.context });
       await expect(
         auditAccessibilityPage(page, info, {
           defaultEngines: ['lighthouse'],
+          requiredEngines: [],
           feature: 'header',
           pageState: 'dialog',
           runLighthouse: async () => {

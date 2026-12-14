@@ -18,6 +18,7 @@ describe('App Selectors', () => {
     isTermsAndConditionsFeatureEnabled: false,
     useIdleSessionTimeout: false,
     userDetailsVersion: 0,
+    roleAssignmentInfo: null,
     decorate16digitCaseReferenceSearchBoxInHeader: false,
   };
 
@@ -59,6 +60,7 @@ describe('App Selectors', () => {
     isTermsAndConditionsFeatureEnabled: false,
     useIdleSessionTimeout: false,
     userDetailsVersion: 0,
+    roleAssignmentInfo: null,
     decorate16digitCaseReferenceSearchBoxInHeader: false,
   };
 

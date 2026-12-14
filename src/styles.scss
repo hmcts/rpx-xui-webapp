@@ -22,3 +22,9 @@
     @include govuk-focused-text;
   }
 }
+
+ccd-money-gbp-input input {
+  // EXUI-5717 - Brought in to stop the input from being too narrow
+  // Note - can be changed to narrower min width if required
+  min-width: 10em;
+}

@@ -16,10 +16,14 @@ export const getIsTermsAndConditionsFeatureEnabled = createSelector(
   (state) => state.isTermsAndConditionsFeatureEnabled
 );
 
-// Only the version should trigger a user-details emission. Other app actions
-// update this reducer too and would otherwise repeat routing and initialization.
+// Unrelated app actions must not repeat routing and initialization.
 export const getUserDetailsVersion = createSelector(getConfigState, fromApp.getUserDetailsVersion);
-export const getUserDetails = createSelector(getUserDetailsVersion, () => CurrentUserService.readUserDetails(sessionStorage));
+const getRoleAssignmentInfo = createSelector(getConfigState, (state) => state.roleAssignmentInfo);
+export const getUserDetails = createSelector(getUserDetailsVersion, getRoleAssignmentInfo, (_version, roleAssignmentInfo) => {
+  const details = CurrentUserService.readUserDetails(sessionStorage);
+  // The session record is capped. Access checks need the complete API response.
+  return details.userInfo && roleAssignmentInfo ? { ...details, roleAssignmentInfo } : details;
+});
 
 export const getUseIdleSessionTimeout = createSelector(getConfigState, fromApp.getUseIdleSessionTimeout);
 

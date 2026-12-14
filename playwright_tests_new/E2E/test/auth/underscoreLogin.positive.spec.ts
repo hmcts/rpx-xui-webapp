@@ -3,7 +3,9 @@ import { expect, test } from '@playwright/test';
 import { SessionCapturePage } from '../../page-objects/pages/exui/sessionCapture.po';
 import { UserUtils } from '../../utils/user.utils';
 
-const aatIdamOrigin = 'https://idam-web-public.aat.platform.hmcts.net';
+const approvedSignInOrigins = ['https://idam-web-public.aat.platform.hmcts.net', 'https://hmcts-access.aat.platform.hmcts.net'];
+const aatManageCasesHosts = ['manage-case.aat.platform.hmcts.net', 'xui-webapp-staging.aat.platform.hmcts.net'];
+const previewManageCasesHost = /^xui-webapp-pr-\d+\.preview\.platform\.hmcts\.net$/;
 
 // The login form and authenticated user response contain credentials or session data.
 test.use({ storageState: { cookies: [], origins: [] }, trace: 'off', screenshot: 'off', video: 'off' });
@@ -17,7 +19,9 @@ test(
     }
     const target = new URL(baseURL);
     test.skip(
-      !/\.(aat|preview)\.platform\.hmcts\.net$/.test(target.hostname),
+      target.protocol !== 'https:' ||
+        Boolean(target.username || target.password || target.port) ||
+        !(aatManageCasesHosts.includes(target.hostname) || previewManageCasesHost.test(target.hostname)),
       'This scenario uses the approved AAT identity and sign-in service'
     );
     const { email, password } = new UserUtils().getUserCredentials('COURT_ADMIN');
@@ -25,26 +29,35 @@ test(
     const idam = new IdamPage(page);
     const session = new SessionCapturePage(page);
     const submit = session.idamPrimarySubmitButton();
+    const expectApprovedSignInForm = async () => {
+      const origin = new URL(page.url()).origin;
+      const actionOrigin = await submit.evaluate((button: HTMLButtonElement) => {
+        const action = button.getAttribute('formaction') ?? button.form?.getAttribute('action') ?? '';
+        return new URL(action, button.baseURI).origin;
+      });
+      expect(
+        approvedSignInOrigins.includes(origin) && approvedSignInOrigins.includes(actionOrigin),
+        'The sign-in form and its submit destination must use an approved AAT sign-in service'
+      ).toBe(true);
+    };
 
     await page.goto('/auth/login', { waitUntil: 'commit' });
     await expect(idam.usernameInput).toBeVisible();
-    expect(new URL(page.url()).origin === aatIdamOrigin, 'The username form must be on the approved AAT sign-in service').toBe(
-      true
-    );
+    await expectApprovedSignInForm();
     await idam.usernameInput.fill(email).catch(() => {
       throw new Error('Could not enter the approved test username');
     });
 
     if (!(await idam.passwordInput.isVisible())) {
+      await expectApprovedSignInForm();
       await submit.click();
       await expect(idam.passwordInput).toBeVisible();
     }
-    expect(new URL(page.url()).origin === aatIdamOrigin, 'The password form must be on the approved AAT sign-in service').toBe(
-      true
-    );
+    await expectApprovedSignInForm();
     await idam.passwordInput.fill(password).catch(() => {
       throw new Error('Could not enter the approved test password');
     });
+    await expectApprovedSignInForm();
     await submit.click();
 
     await page.waitForURL((url) => url.origin === target.origin);

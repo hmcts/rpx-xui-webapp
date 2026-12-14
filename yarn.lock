@@ -3215,13 +3215,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@hmcts/ccd-case-ui-toolkit@npm:7.4.28-5630-rc1":
-  version: 7.4.28-5630-rc1
-  resolution: "@hmcts/ccd-case-ui-toolkit@npm:7.4.28-5630-rc1"
+"@hmcts/ccd-case-ui-toolkit@npm:7.4.28-5630-rc2":
+  version: 7.4.28-5630-rc2
+  resolution: "@hmcts/ccd-case-ui-toolkit@npm:7.4.28-5630-rc2"
   dependencies:
     "@edium/fsm": "npm:^3.0.2"
     "@hmcts/ccpay-web-component": "npm:6.5.28"
-    "@hmcts/media-viewer": "npm:4.2.49-5630"
+    "@hmcts/media-viewer": "npm:4.2.49-5630.1"
     file-saver: "npm:^2.0.5"
     govuk-frontend: "npm:5.13.0"
     lz-string: "npm:^1.5.0"
@@ -3259,12 +3259,12 @@ __metadata:
     prosemirror-history: 1.5.0
     prosemirror-model: 1.25.11
     prosemirror-schema-list: 1.5.1
-    rpx-xui-translation: 1.2.19
+    rpx-xui-translation: 1.2.19-5630.1
     rxjs: ^7.8.1
     rxjs-compat: ^6.6.7
     underscore: ^1.9.1
     zone.js: ^0.15.1
-  checksum: 10/ab50134525d36d2621e3eeefc48451439adec4c406c2a336cb7a7f2aa97e9a6f36d28fd6403f842578b2688ea66f4c348f8086b8159f5b0e2ac14acf685ca550
+  checksum: 10/3f85c0e3bf666c98e78bad0e450a082da813f4d814596c259c4cd895c4b1bebb27dd85b95cd699521235e2e1e7d011f37884650d27b939e665b5638884c6166a
   languageName: node
   linkType: hard
 
@@ -3282,15 +3282,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@hmcts/media-viewer@npm:4.2.49-5630":
-  version: 4.2.49-5630
-  resolution: "@hmcts/media-viewer@npm:4.2.49-5630"
+"@hmcts/media-viewer@npm:4.2.49-5630.1":
+  version: 4.2.49-5630.1
+  resolution: "@hmcts/media-viewer@npm:4.2.49-5630.1"
   dependencies:
     "@swimlane/ngx-datatable": "npm:^23.0.1"
     moment-timezone: "npm:^0.6.2"
-    mutable-div: "npm:^2.0.0"
     pdfjs-dist: "npm:^4.10.38"
-    socket.io-client: "npm:^4.8.0"
+    socket.io-client: "npm:^4.8.4"
     tslib: "npm:^2.3.0"
     uuid: "npm:^11.1.1"
   peerDependencies:
@@ -3305,9 +3304,9 @@ __metadata:
     "@ngrx/store": ^20
     "@ngrx/store-devtools": ^20
     ngx-chips: 3.0.0
-    rpx-xui-translation: 1.2.18
+    rpx-xui-translation: 1.2.19-5630.1
     rxjs: ^7.8.2
-  checksum: 10/b7dbadbe48f85612014cd759e5aca33b932da44111a4d347715982b16c6fc464d14a4d13b0308078eebf8d8740bd31da9f902f6188c69f07be4ae6b61e20a254
+  checksum: 10/ec907cec9bf89812dbc47a4af0f9911da054753b38f58e4c5222613e9bb0e6598f6c62a0609da8bb838077aa868526d8aa2fbe3c1cbcbc08b9e509bdc48d26a1
   languageName: node
   linkType: hard
 
@@ -3374,9 +3373,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@hmcts/rpx-xui-common-lib@npm:3.2.29-5630":
-  version: 3.2.29-5630
-  resolution: "@hmcts/rpx-xui-common-lib@npm:3.2.29-5630"
+"@hmcts/rpx-xui-common-lib@npm:3.2.29-5630.1":
+  version: 3.2.29-5630.1
+  resolution: "@hmcts/rpx-xui-common-lib@npm:3.2.29-5630.1"
   dependencies:
     govuk-frontend: "npm:5.13.0"
     tslib: "npm:^2.0.0"
@@ -3396,16 +3395,16 @@ __metadata:
     "@ng-idle/keepalive": ^16.0.0
     launchdarkly-js-client-sdk: ^3.3.0
     ngx-pagination: ^3.2.1
-    rpx-xui-translation: 1.2.19
+    rpx-xui-translation: 1.2.19-5630.1
     rxjs: ^7.8.1
     zone.js: ~0.15.1
-  checksum: 10/f05add327a5667a527acb8fb5462a3e051532796fbccdb775981b2befed244b7e4e21ffcb4694b8d7a93a2e3512c9c980a0d65fb6fc245c00e50bfb60b7ad8b5
+  checksum: 10/470ced8c49c9e58d7ab75f73dd0fc9e3146a7271c6c2fe809999b6c22dec398ef8dfc2c17fc3176762eb5437e32cac1546281294ed9de73c9dad33caa4ef0857
   languageName: node
   linkType: hard
 
-"@hmcts/rpx-xui-node-lib@npm:2.30.36-5630":
-  version: 2.30.36-5630
-  resolution: "@hmcts/rpx-xui-node-lib@npm:2.30.36-5630"
+"@hmcts/rpx-xui-node-lib@npm:2.30.36-5630.1":
+  version: 2.30.36-5630.1
+  resolution: "@hmcts/rpx-xui-node-lib@npm:2.30.36-5630.1"
   dependencies:
     "@dr.pogodin/csurf": "npm:^1.17.1"
     axios: "npm:^1.21.1"
@@ -3424,7 +3423,7 @@ __metadata:
     session-file-store: "npm:^1.5.0"
   peerDependencies:
     helmet: ^7.0.0
-  checksum: 10/ce72a334c31a5965e9307c0b9d118835f0f4602939e0cff55468e332ecda568bed2117a70e752b0835234e7d41c21230945594b3bbc54564e6a087765fab50b6
+  checksum: 10/628b2567e724e2adb321678b68f6559628546cf882266baa75bb00f4d8aa157dc3030fe89ae610a00e343b62a46372957be51e8219911932bc17f6f15f9cd9ef
   languageName: node
   linkType: hard
 
@@ -17083,19 +17082,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"mutable-div@npm:^2.0.0":
-  version: 2.0.0
-  resolution: "mutable-div@npm:2.0.0"
-  dependencies:
-    tslib: "npm:^2.0.0"
-  peerDependencies:
-    "@angular/common": ^16.2.12
-    "@angular/core": ^16.2.12
-    hammerjs: ^2.0.8
-  checksum: 10/d1d30ef2a2413d7a30b73e71391d5d344e246b0fed96a14d97a478dcf13b5cbabc9f79d7cdf47766374c75c939c8b82b68e37ff55f796c1652b042ddfd973494
-  languageName: node
-  linkType: hard
-
 "mutation-server-protocol@npm:~0.4.0":
   version: 0.4.1
   resolution: "mutation-server-protocol@npm:0.4.1"
@@ -20140,14 +20126,14 @@ __metadata:
     "@eslint-community/eslint-plugin-eslint-comments": "npm:^4.8.1"
     "@eslint/js": "npm:^9.39.5"
     "@faker-js/faker": "npm:^9.2.0"
-    "@hmcts/ccd-case-ui-toolkit": "npm:7.4.28-5630-rc1"
+    "@hmcts/ccd-case-ui-toolkit": "npm:7.4.28-5630-rc2"
     "@hmcts/ccpay-web-component": "npm:6.5.28"
-    "@hmcts/media-viewer": "npm:4.2.49-5630"
+    "@hmcts/media-viewer": "npm:4.2.49-5630.1"
     "@hmcts/nodejs-healthcheck": "npm:^1.8.6"
     "@hmcts/playwright-common": "npm:1.1.8"
     "@hmcts/properties-volume": "npm:^1.4.1"
-    "@hmcts/rpx-xui-common-lib": "npm:3.2.29-5630"
-    "@hmcts/rpx-xui-node-lib": "npm:2.30.36-5630"
+    "@hmcts/rpx-xui-common-lib": "npm:3.2.29-5630.1"
+    "@hmcts/rpx-xui-node-lib": "npm:2.30.36-5630.1"
     "@microsoft/applicationinsights-web": "npm:^3.4.3"
     "@ng-idle/core": "npm:^16.0.0"
     "@ng-idle/keepalive": "npm:^16.0.0"
@@ -20245,7 +20231,7 @@ __metadata:
     playwright-core: "npm:1.65.1"
     prettier: "npm:^3.9.5"
     proper-lockfile: "npm:^4.1.2"
-    rpx-xui-translation: "npm:1.2.19-5630"
+    rpx-xui-translation: "npm:1.2.19-5630.1"
     rx-polling-hmcts: "npm:1.1.1"
     rxjs: "npm:^7.8.2"
     sass: "npm:^1.97.3"
@@ -20276,9 +20262,9 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"rpx-xui-translation@npm:1.2.19-5630":
-  version: 1.2.19-5630
-  resolution: "rpx-xui-translation@npm:1.2.19-5630"
+"rpx-xui-translation@npm:1.2.19-5630.1":
+  version: 1.2.19-5630.1
+  resolution: "rpx-xui-translation@npm:1.2.19-5630.1"
   dependencies:
     dexie: "npm:^4.4.4"
     luxon: "npm:^2.5.2"
@@ -20287,7 +20273,7 @@ __metadata:
     "@angular/common": ^20.3.35
     "@angular/core": ^20.3.35
     rxjs: ^7.8.0
-  checksum: 10/97c75ed630bfbdede4e765edd35f0a5d4a65fff03d3bcd806f0536bae60d5df19c9b66117835f35bfdc95688270fbae960b85a02ee162d8510c4b75b73d81fee
+  checksum: 10/dde0c6becdfaa2eae1d02cd5c4c73be33b029a94a0a8f276c199e37a7073ad7fc61817c56c5f0938f4ac14772e109d13def3148dd352110456c63507baca17d3
   languageName: node
   linkType: hard
 
@@ -20918,7 +20904,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"socket.io-client@npm:^4.8.0":
+"socket.io-client@npm:^4.8.4":
   version: 4.8.4
   resolution: "socket.io-client@npm:4.8.4"
   dependencies:

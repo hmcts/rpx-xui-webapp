@@ -1,7 +1,7 @@
 # Manage Cases
 
-To generate a local repo-root `.env` from Azure Key Vault, use the checked-in
-template [`.env.example`](./.env.example) with the population script:
+To generate an environment-specific Playwright profile from Azure Key Vault,
+use the checked-in template [`.env.example`](./.env.example) with the population script:
 
 ```bash
 yarn env:populate:aat
@@ -221,9 +221,10 @@ values contained within values.preview.template.yaml and values.aat.template.yam
 
 # Setting up Secrets locally (Required)
 
-Before you run local flows, generate a repo-root `.env` from Azure Key Vault.
-This keeps the local env file aligned with the checked-in
-[`.env.example`](./.env.example) template and avoids committing live secrets.
+Before you run remote Playwright flows, generate the required `.env.aat` or
+`.env.demo` profile from Azure Key Vault. For a locally stood-up service, copy
+the safe [`.env.local.example`](./.env.local.example) to `.env.local` and add
+only approved local settings; never copy AAT or Demo credentials into it.
 
 Prerequisites:
 
@@ -261,7 +262,7 @@ What the script does:
 
 Notes:
 
-- [`.env`](./.env) is gitignored and must not be committed
+- [`.env.aat`](./.env.aat) and [`.env.demo`](./.env.demo) are gitignored and must not be committed
 - if a generated value is blank, either add or fix the Key Vault tag/secret, or set the value locally if it is intentionally not stored in Key Vault
 - this section replaces the old local mount-point secret setup instructions for this branch
 
@@ -269,7 +270,7 @@ Notes:
 
 If you add a new credential to [`.env.example`](./.env.example), you must add it
 to the relevant Key Vault with the correct `e2e` tag so the population script
-can write it into `.env`.
+can write it into the selected environment profile.
 
 Use these vaults:
 
@@ -339,8 +340,8 @@ az keyvault secret set \
 ```
 
 ```bash
-yarn env:populate:aat
-yarn env:populate:demo
+yarn env:populate:playwright:aat
+yarn env:populate:playwright:demo
 ```
 
 Quick checklist when adding a new credential:

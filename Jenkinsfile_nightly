@@ -16,8 +16,8 @@ properties([
       ),
       string(
         name: 'TEST_URL',
-        defaultValue: 'https://manage-case.aat.platform.hmcts.net/',
-        description: 'Manage Cases base URL. It must match TEST_ENV exactly.'
+        defaultValue: '',
+        description: 'Optional Manage Cases base URL override. Leave empty to derive the URL from TEST_ENV.'
       ),
       string(
         name: 'S2S_URL',

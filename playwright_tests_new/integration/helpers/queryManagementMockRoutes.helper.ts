@@ -78,6 +78,7 @@ type QueryManagementMockRoutesOptions = {
   caseTasks?: unknown[];
   completableTasks?: unknown[];
   includeQueryTab?: boolean;
+  skipSessionCookies?: boolean;
   queryCollection?: QueryManagementCaseQueriesCollection;
   raiseQueryEventTrigger?: QueryManagementRouteOverride;
   respondQueryEventTrigger?: QueryManagementRouteOverride;
@@ -366,7 +367,7 @@ export async function openSolicitorRaiseQueryFromNextStep(
   queryManagementPage = new QueryManagementPage(page),
   options: QueryManagementMockRoutesOptions = {}
 ): Promise<QueryManagementSubmissionCapture> {
-  await applySessionCookies(page, TEST_USERS.SOLICITOR);
+  if (!options.skipSessionCookies) await applySessionCookies(page, TEST_USERS.SOLICITOR);
   const capture = await setupQueryManagementMockRoutes(page, options);
 
   await caseDetailsPage.openCaseDetails(

@@ -1,15 +1,20 @@
-import { expect, test } from '../../fixtures';
+import { expect, test } from '../../utils/test-setup/accessibilityTestFixture';
 import {
   auditAccessibilityPage,
+  INTERACTIVE_ACCESSIBILITY_ENGINES,
   isAccessibilityStrictMode,
+  REQUIRED_PAGE_STATE_ENGINES,
   resolveAccessibilityEngines,
 } from '../../utils/accessibility/accessibilityAudit';
 import { attachAccessibilityReachabilityFailureEvidence } from '../../utils/accessibility/screenReaderLikeAccessibility';
+import { assertAccessibilityStateCoverage } from '../../utils/accessibility/accessibilityStateCoverage';
+import { expandedAccessibilityInventory } from '../../utils/accessibility/expandedAccessibilityInventory';
 import { accessTaskAccessibilityStates } from '../../utils/test-setup/accessibilityAccessTaskStates';
 import { caseJourneyAccessibilityStates } from '../../utils/test-setup/accessibilityCaseJourneyStates';
 import { hearingBookingAccessibilityStates } from '../../utils/test-setup/accessibilityHearingBookingStates';
 
 const states = [...accessTaskAccessibilityStates, ...caseJourneyAccessibilityStates, ...hearingBookingAccessibilityStates];
+assertAccessibilityStateCoverage(states, expandedAccessibilityInventory);
 
 test.describe('Expanded accessibility journeys — mocked identities and backend @accessibility @a11y', () => {
   for (const state of states) {
@@ -34,10 +39,7 @@ test.describe('Expanded accessibility journeys — mocked identities and backend
         },
         testInfo
       ) => {
-        test.skip(
-          resolveAccessibilityEngines(['axe', 'wave-like', 'screen-reader']).length === 0,
-          'No applicable engines selected.'
-        );
+        test.skip(resolveAccessibilityEngines(INTERACTIVE_ACCESSIBILITY_ENGINES).length === 0, 'No applicable engines selected.');
         const context = {
           scenarioId: `${state.feature}-${state.title}`.replace(/[^a-z0-9]+/gi, '-').toLowerCase(),
           persona: state.persona,
@@ -45,20 +47,19 @@ test.describe('Expanded accessibility journeys — mocked identities and backend
           authentication: 'mocked-session',
           dataMode: 'mocked-backend',
         };
+        const accessibilityFixtures = {
+          page,
+          accessRequestPage,
+          taskListPage,
+          caseDetailsPage,
+          createCasePage,
+          caseFileViewPage,
+          hearingsTabPage,
+          bookingUiPage,
+        };
+        let reached: Awaited<ReturnType<typeof state.setup>>;
         try {
-          const reached = await state.setup(
-            {
-              page,
-              accessRequestPage,
-              taskListPage,
-              caseDetailsPage,
-              createCasePage,
-              caseFileViewPage,
-              hearingsTabPage,
-              bookingUiPage,
-            },
-            testInfo
-          );
+          reached = await state.setup(accessibilityFixtures, testInfo);
           await expect(page).toHaveURL(reached.url);
           expect(reached.ready.length, 'Every scan must prove a distinct screen or state').toBeGreaterThan(0);
           for (const marker of reached.ready) await expect(marker).toBeVisible();
@@ -72,11 +73,41 @@ test.describe('Expanded accessibility journeys — mocked identities and backend
           });
           throw error;
         }
+        if (state.interaction) {
+          try {
+            reached = await state.interaction(accessibilityFixtures, testInfo);
+            await expect(page).toHaveURL(reached.url);
+            expect(reached.ready.length, 'Every scan must prove a distinct screen or state').toBeGreaterThan(0);
+            for (const marker of reached.ready) await expect(marker).toBeVisible();
+          } catch (error) {
+            await testInfo.attach(`${state.feature}-${state.title}-interaction-result.json`, {
+              contentType: 'application/json',
+              body: JSON.stringify({
+                feature: state.feature,
+                scenario: state.title,
+                status: 'failed',
+                outcome: 'behavioral interaction failure',
+                error: error instanceof Error ? error.message : String(error),
+              }),
+            });
+            await attachAccessibilityReachabilityFailureEvidence(page, testInfo, {
+              feature: state.feature,
+              pageState: `${state.title} case-details scan`,
+              context,
+              error: 'The keyboard interaction failed before the case-details scan could run.',
+              strict: isAccessibilityStrictMode(),
+            });
+            throw error;
+          }
+        }
         await auditAccessibilityPage(page, testInfo, {
-          defaultEngines: ['axe', 'wave-like', 'screen-reader'],
+          defaultEngines: INTERACTIVE_ACCESSIBILITY_ENGINES,
+          requiredEngines: REQUIRED_PAGE_STATE_ENGINES,
+          checkErrorSummary: state.checkErrorSummary,
           feature: state.feature,
           pageState: state.title,
           context,
+          checks: state.checks?.(accessibilityFixtures),
         });
       }
     );

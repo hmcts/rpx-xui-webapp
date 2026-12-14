@@ -56,8 +56,9 @@
     [ngClass]="{ 'govuk-form-group--error': !checkValidationWhenRequested }"
   >
     <span *ngIf="!checkValidationWhenRequested" id="party-selection-error" class="govuk-error-message">
-      <span class="govuk-visually-hidden">{{ 'Error:' | rpxTranslate }}</span
-      >{{ 'Select a specialism for the panel member(s).' | rpxTranslate }}
+      <span class="govuk-visually-hidden">{{ 'Error:' | rpxTranslate }}</span>{{
+        'Select a specialism for the panel member(s).' | rpxTranslate
+      }}
     </span>
     <label class="govuk-label">{{ 'Choose specialism' | rpxTranslate }}</label>
     <select formControlName="item" class="govuk-select" id="select1" name="select-name">

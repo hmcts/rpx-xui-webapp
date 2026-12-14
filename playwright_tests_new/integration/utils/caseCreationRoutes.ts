@@ -7,6 +7,12 @@ export const CREATED_CASE_TYPE = 'xuiTestJurisdiction';
 export const CREATED_CASE_DETAILS_PATH = `/cases/case-details/${CREATED_CASE_JURISDICTION}/${CREATED_CASE_TYPE}/${CREATED_CASE_ID}`;
 
 type SubmittedCaseData = {
+  EvidenceDocument?: {
+    document_filename: string;
+    document_url: string;
+    document_binary_url: string;
+    document_hash?: string;
+  };
   Gender?: string;
   TextField0?: string;
   TextField1?: string;
@@ -133,6 +139,16 @@ function buildCreatedCaseDetails(createdCaseId: string, submittedData: Submitted
           buildTextCaseField('Person1FirstName', 'First Name', submittedData.Person1?.FirstName),
           buildTextCaseField('Person1LastName', 'Last Name', submittedData.Person1?.LastName),
           buildTextCaseField('Person1Gender', 'Gender', submittedData.Person1?.PersonGender),
+          ...(submittedData.EvidenceDocument
+            ? [
+                {
+                  ...buildTextCaseField('EvidenceDocument', 'Evidence document', undefined),
+                  value: submittedData.EvidenceDocument,
+                  formatted_value: submittedData.EvidenceDocument,
+                  field_type: { id: 'Document', type: 'Document' },
+                },
+              ]
+            : []),
         ],
       },
       {

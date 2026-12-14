@@ -9,6 +9,9 @@ export const welshTranslationsSmall = {
     'Case list': {
       translation: 'Rhestr achosion',
     },
+    'Skip to main content': {
+      translation: 'Neidio i’r prif gynnwys',
+    },
     'Create case': {
       translation: 'Creu achos',
     },

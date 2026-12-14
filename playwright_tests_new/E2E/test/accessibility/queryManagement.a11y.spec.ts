@@ -1,48 +1,58 @@
-import { expect, test } from '../../fixtures';
+import { expect, test } from '../../utils/test-setup/accessibilityTestFixture';
+import { isLocalAccessibilityRun, setupAccessibilityMockSession } from '../../utils/accessibility/accessibilityMockSession';
 import { openSolicitorRaiseQueryFromNextStep } from '../../../integration/helpers';
 import { QUERY_MANAGEMENT_CASE_REFERENCE } from '../../../integration/mocks/queryManagement.mock';
 import { attachAccessibilityReachabilityFailureEvidence } from '../../utils/accessibility/screenReaderLikeAccessibility';
 import {
   auditAccessibilityPage,
   isAccessibilityStrictMode,
+  REQUIRED_PAGE_STATE_ENGINES,
   resolveAccessibilityEngines,
 } from '../../utils/accessibility/accessibilityAudit';
+import { assertAccessibilityStateCoverage } from '../../utils/accessibility/accessibilityStateCoverage';
 import { reachQueryAccessibilityState, type QueryAccessibilityState } from '../../utils/test-setup/accessibilityJourneyStates';
+import type { QueryManagementPage } from '../../page-objects/pages/exui/queryManagement.po';
 
-const states: QueryAccessibilityState[] = [
-  'options',
-  'option validation',
-  'details',
-  'details validation',
-  'review',
-  'confirmation',
-];
+const queryAccessibilityStates = (
+  ['options', 'option validation', 'details', 'details validation', 'review', 'confirmation'] as QueryAccessibilityState[]
+).map((state) => ({
+  state,
+  title: `solicitor raise query ${state}`,
+  feature: 'query management',
+  setup: (query: QueryManagementPage) => reachQueryAccessibilityState(query, state),
+}));
+assertAccessibilityStateCoverage(queryAccessibilityStates);
 
 test.describe('Query accessibility — solicitor real session, mocked backend @accessibility @a11y', () => {
-  for (const state of states) {
+  for (const registeredState of queryAccessibilityStates) {
+    const { state } = registeredState;
     test(
-      `raise query — ${state}`,
+      `raise query — ${registeredState.state}`,
       {
         annotation: [
           { type: 'feature', description: 'query management' },
           { type: 'page-state', description: `solicitor raise query ${state}` },
         ],
       },
-      async ({ page, caseDetailsPage, queryManagementPage }, testInfo) => {
+      async ({ page, caseDetailsPage, queryManagementPage, baseURL }, testInfo) => {
         test.skip(
-          resolveAccessibilityEngines(['axe', 'wave-like', 'screen-reader']).length === 0,
+          resolveAccessibilityEngines(['axe', 'wave-like', 'screen-reader'], REQUIRED_PAGE_STATE_ENGINES).length === 0,
           'No applicable accessibility engines selected.'
         );
+        const mockSession = isLocalAccessibilityRun(baseURL);
         const context = {
           scenarioId: `query-raise-${state.replaceAll(' ', '-')}`,
           persona: 'solicitor',
           language: 'en',
-          authentication: 'real-session',
+          authentication: mockSession ? 'mocked-session' : 'real-session',
           dataMode: 'mocked-backend',
         };
         try {
-          await openSolicitorRaiseQueryFromNextStep(page, caseDetailsPage, queryManagementPage);
-          await reachQueryAccessibilityState(queryManagementPage, state);
+          if (mockSession) await setupAccessibilityMockSession(page);
+          await openSolicitorRaiseQueryFromNextStep(page, caseDetailsPage, queryManagementPage, {
+            skipSessionCookies: mockSession,
+          });
+          await registeredState.setup(queryManagementPage);
 
           await expect(page).toHaveURL(new RegExp(`/query-management/query/${QUERY_MANAGEMENT_CASE_REFERENCE}(?:$|[/?#])`));
           const headings = {
@@ -73,9 +83,12 @@ test.describe('Query accessibility — solicitor real session, mocked backend @a
           throw error;
         }
         await auditAccessibilityPage(page, testInfo, {
-          feature: 'query management',
-          pageState: `solicitor raise query ${state}`,
+          feature: registeredState.feature,
+          pageState: registeredState.title,
           defaultEngines: ['axe', 'wave-like', 'screen-reader'],
+          requiredEngines: REQUIRED_PAGE_STATE_ENGINES,
+          checkSkipLink: true,
+          checkNarrowViewport: true,
           context,
           checks:
             state === 'details validation'

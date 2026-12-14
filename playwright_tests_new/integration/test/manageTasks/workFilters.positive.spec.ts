@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { expect, test } from '../../../E2E/fixtures';
-import { myCasesRoutePattern, setupManageTasksBaseRoutes } from '../../helpers';
+import { myCasesRoutePattern, setupManageTasksBaseRoutes, setupPlatformServicesCaseListRoutes } from '../../helpers';
 import {
   buildWorkFiltersFullLocationResponses,
   buildWorkFiltersLocationSearchRequest,
@@ -55,6 +55,59 @@ test.beforeAll(async ({ browserName: _browserName }, testInfo) => {
 });
 
 test.describe(`Work filters as ${workFiltersUserIdentifier}`, { tag: ['@integration', '@integration-manage-tasks'] }, () => {
+  test('does not show Work Allocation navigation for an SSCS-only user when only IA is enabled', async ({
+    caseListPage,
+    page,
+  }) => {
+    await setupPlatformServicesCaseListRoutes(page, {
+      roles: ['caseworker-sscs', 'hmcts-legal-operations'],
+      roleAssignmentInfo: [
+        {
+          jurisdiction: 'SSCS',
+          substantive: 'Y',
+          roleType: 'ORGANISATION',
+          roleCategory: 'LEGAL_OPERATIONS',
+          roleName: 'hmcts-legal-operations',
+        },
+      ],
+    });
+    await page.route('**/api/wa-supported-jurisdiction/get*', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(['IA']) })
+    );
+
+    const supportedServices = page.waitForResponse(
+      (response) => new URL(response.url()).pathname === '/api/wa-supported-jurisdiction/get' && response.ok()
+    );
+    await caseListPage.navigateTo();
+    await supportedServices;
+    await expect(caseListPage.exuiHeader.header.getByRole('link', { name: 'Case list' })).toBeVisible();
+    await expect(caseListPage.exuiHeader.header.getByRole('link', { name: 'My work' })).toHaveCount(0);
+  });
+
+  test('My work offers only services enabled for Work Allocation', async ({ taskListPage, page }) => {
+    const roleAssignments = ['IA', 'SSCS'].map((jurisdiction) => ({
+      jurisdiction,
+      substantive: 'Y',
+      roleType: 'ORGANISATION',
+      roleCategory: 'LEGAL_OPERATIONS',
+      roleName: 'hmcts-legal-operations',
+    }));
+    const roles = ['caseworker-ia', 'caseworker-sscs', 'hmcts-legal-operations'];
+
+    await setupManageTasksBaseRoutes(page, {
+      taskListResponse: buildTaskListMock(6, workFiltersUserId, myActionsList),
+      supportedJurisdictions: ['IA'],
+      supportedJurisdictionDetails: [{ serviceId: 'IA', serviceName: 'Immigration and Asylum' }],
+      user: { replaceRoleAssignments: true, roleAssignments, roles, userId: workFiltersUserId },
+    });
+    await setupWorkFiltersUser(page, { roles, roleAssignments });
+
+    await taskListPage.gotoAndWaitForTaskRow('checking Work Allocation supported services');
+    await expect(page.locator('.hmcts-primary-navigation__nav').getByRole('link', { name: 'My work' })).toBeVisible();
+    await expect(await taskListPage.waitForServiceFilterOptionVisible('Immigration and Asylum')).toBeVisible();
+    await expect(taskListPage.filterPanel.getByRole('checkbox', { name: /^Social security and child support$/i })).toHaveCount(0);
+  });
+
   test('show and hide work filters across My tasks, Available tasks, and My cases', async ({ taskListPage, page }) => {
     const taskListResponse = buildTaskListMock(6, workFiltersUserId, myActionsList);
     const myCasesResponse = buildMyCasesMock();

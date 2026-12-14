@@ -42,3 +42,7 @@ export async function setupAccessibilityMockSession(page: Page, options: Accessi
     await fulfillJson(route, {});
   });
 }
+
+export function isLocalAccessibilityRun(baseURL?: string): boolean {
+  return Boolean(baseURL && ['localhost', '127.0.0.1', '[::1]'].includes(new URL(baseURL).hostname));
+}

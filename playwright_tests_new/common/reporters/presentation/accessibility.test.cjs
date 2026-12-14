@@ -54,6 +54,35 @@ const { parse } = require('node-html-parser');
   );
   assert.equal(grouped.querySelector('.a11y-issue-group[data-source="axe"]').getAttribute('data-count'), '2');
   assert.equal(grouped.querySelectorAll('.a11y-issue-group[open]').length, 0, 'evidence starts collapsed');
+  const distinct = parse(
+    enhanceDashboardHtml(
+      shell,
+      [],
+      [
+        entries[0],
+        { ...entries[0], testTitle: 'Repeated screen' },
+        { ...entries[0], targets: ['#different-control'] },
+        { ...entries[0], feature: 'Unrelated feature' },
+        { ...entries[0], engine: 'wave-like' },
+        { ...entries[0], targets: [], testTitle: 'Unmapped one' },
+        { ...entries[0], targets: [], testTitle: 'Unmapped two' },
+      ]
+    )
+  );
+  assert.equal(
+    distinct.querySelectorAll('.a11y-issue-group').length,
+    6,
+    'repeat screens together but keep different targets, features, scanners and unmapped occurrences separate'
+  );
+  assert.match(distinct.querySelector('.a11y-issue-group').textContent, /2 affected contexts/);
+  assert.equal(
+    distinct.querySelectorAll('.a11y-problem-family').length,
+    2,
+    'overview groups evidence by scanner and rule without merging separate target groups'
+  );
+  assert.match(distinct.textContent, /Source location not established/);
+  assert.doesNotMatch(distinct.textContent, /Candidate source locations/);
+  assert.match(distinct.textContent, /Failed tests count executions, not distinct accessibility defects/);
   const contracts = parse(
     enhanceDashboardHtml(
       shell,
@@ -171,13 +200,25 @@ const { parse } = require('node-html-parser');
     const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
     page.setDefaultTimeout(10_000);
     await page.goto(pathToFileURL(report).href);
+    if (nativeRows.length) {
+      assert.equal(
+        await page.getByRole('button', { name: 'Compact view', exact: true }).count(),
+        1,
+        'saved report controls must not duplicate on regeneration'
+      );
+      assert.equal(await page.getByRole('button', { name: 'Reset layout', exact: true }).count(), 1);
+      assert.equal(await page.locator('.report-metrics').count(), 1);
+      assert.equal(await page.locator('.report-filters').count(), 1);
+      assert.equal(await page.locator('.report-test-scroll').count(), 1);
+      assert.equal(await page.locator('#test-list-table .test-detail-link .test-detail-link').count(), 0);
+    }
     await page.locator('#a11y-workspace-tab').click();
     assert.equal(await page.locator('.main-tablinks.active').count(), 1, 'only the selected report tab is highlighted');
     assert(await page.locator('#a11y-workspace-tab').evaluate((node) => node.classList.contains('active')));
     const root = page.locator('.a11y-workspace');
     await root.waitFor();
     await page.addScriptTag({ path: require.resolve('axe-core/axe.min.js') });
-    assert.equal(await root.locator('.a11y-issue-group:visible').count(), 2);
+    assert.equal(await root.locator('.a11y-problem-family:visible').count(), 2);
     assert.equal(await root.locator('.a11y-evidence-card:visible').count(), 0);
     await root.locator('#a11y-all-records > summary').click();
     await page.getByLabel('Search journeys, rules or personas').fill('cy');
@@ -193,6 +234,11 @@ const { parse } = require('node-html-parser');
     assert.equal(await root.getByRole('button', { name: /review|export|import/i }).count(), 0);
     await root.getByRole('link', { name: 'Issues', exact: true }).click();
     assert.equal(await page.locator(':focus').textContent(), 'Issues to investigate');
+    await root.locator('.a11y-problem-family').evaluateAll((families) =>
+      families.forEach((family) => {
+        family.open = true;
+      })
+    );
     const labelGroup = root.locator('.a11y-issue-group[data-source="axe"]');
     await labelGroup.locator(':scope > summary').click();
     const labelCard = labelGroup.locator('.a11y-evidence-card');
@@ -232,8 +278,8 @@ const { parse } = require('node-html-parser');
     await page.goto(pathToFileURL(investigationReport).href);
     await page.locator('#a11y-workspace-tab').click();
     await page.getByLabel('Outcome', { exact: true }).selectOption('needs-review');
-    assert.equal(await page.locator('.a11y-issue-group:visible').count(), 1);
-    assert.match(await page.locator('.a11y-issue-group:visible').innerText(), /color-contrast/);
+    assert.equal(await page.locator('.a11y-problem-family:visible').count(), 1);
+    assert.match(await page.locator('.a11y-problem-family:visible').innerText(), /color contrast/);
     await page.locator('#a11y-all-records > summary').click();
     assert.equal(
       await page.locator('#a11y-all-records .a11y-evidence-card:visible').count(),
@@ -241,10 +287,10 @@ const { parse } = require('node-html-parser');
       'mixed record remains discoverable for investigation'
     );
     await page.getByRole('button', { name: 'Clear filters' }).click();
-    assert.equal(await page.locator('.a11y-issue-group:visible').count(), 2, 'confirmed and uncertain rules stay separate');
+    assert.equal(await page.locator('.a11y-problem-family:visible').count(), 2, 'confirmed and uncertain rules stay separate');
     await page.goto(pathToFileURL(scaleReport).href);
     await page.locator('#a11y-workspace-tab').click();
-    assert.equal(await page.locator('.a11y-issue-group:visible').count(), 26);
+    assert.equal(await page.locator('.a11y-problem-family:visible').count(), 26);
     assert.equal(await page.locator('.a11y-evidence-card:visible').count(), 0);
     assert(
       await page.locator('.a11y-workspace').evaluate((node) => node.offsetHeight < 5000),
@@ -253,7 +299,7 @@ const { parse } = require('node-html-parser');
     await page.screenshot({ path: path.join(output, 'workspace-scale.png'), fullPage: true });
     if (nativeRows.length) {
       await page.goto(pathToFileURL(dashboard).href);
-      assert.equal(await page.locator('.feature-toggle').count(), 2);
+      assert.equal(await page.locator('.feature-toggle').count(), new Set(metadata.map((entry) => entry.feature)).size);
       assert.equal(await page.locator('.feature-tests:visible').count(), 0, 'feature states start collapsed');
       await page.locator('.feature-toggle').filter({ hasText: 'Case list' }).click();
       assert.equal(await page.locator('.feature-tests:visible').count(), 1);

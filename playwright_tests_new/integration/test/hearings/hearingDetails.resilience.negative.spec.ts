@@ -35,7 +35,7 @@ test.describe(`Hearings resilience integration as ${userIdentifier}`, { tag: ['@
 
       expect(response?.status()).toBe(statusCode);
       await expect(hearingsTabPage.reloadButton).toBeVisible();
-      await expect(page.locator('.govuk-main-wrapper p.govuk-body')).toBeVisible();
+      await expect(hearingsTabPage.loadErrorMessage).toBeVisible();
       await expect(page).toHaveURL(/\/cases\/case-details\/.*#Hearings$/);
     });
   }
@@ -52,7 +52,7 @@ test.describe(`Hearings resilience integration as ${userIdentifier}`, { tag: ['@
     });
 
     await expect(hearingsTabPage.reloadButton).toBeVisible();
-    await expect(page.locator('.govuk-main-wrapper p.govuk-body')).toBeVisible();
+    await expect(hearingsTabPage.loadErrorMessage).toBeVisible();
     await expect(page).toHaveURL(/\/cases\/case-details\/.*#Hearings$/);
   });
 
@@ -98,7 +98,7 @@ test.describe(`Hearings resilience integration as ${userIdentifier}`, { tag: ['@
     );
 
     await expect(hearingsTabPage.reloadButton).toBeVisible();
-    await expect(page.locator('.govuk-main-wrapper p.govuk-body')).toBeVisible();
+    await expect(hearingsTabPage.loadErrorMessage).toBeVisible();
     await expect(page).toHaveURL(/\/cases\/case-details\/.*#Hearings$/);
   });
 

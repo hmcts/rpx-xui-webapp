@@ -9,6 +9,12 @@ export class HearingsTabPage {
   readonly container = this.page.locator('exui-case-hearings, exui-case-hearings-ce');
   readonly emptyState = this.page.getByText('No current and upcoming hearings found', { exact: false });
   readonly reloadButton = this.page.locator('#reload-hearing-tab');
+  readonly loadErrorMessage = this.container.getByText(
+    'There was a system error and your request could not be processed. Please try again.',
+    {
+      exact: true,
+    }
+  );
   readonly requestHearingButton = this.page.getByRole('button', { name: /request a hearing/i });
   readonly continueButton = this.page.getByRole('button', { name: /^continue$/i });
   readonly backLink = this.page.getByRole('link', { name: /^back$/i });

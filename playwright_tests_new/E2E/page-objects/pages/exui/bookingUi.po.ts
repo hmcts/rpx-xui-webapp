@@ -27,6 +27,13 @@ export type BookingDayRange = {
   endDate: string;
 };
 
+export const getUtcDayRangeForLocalDate = (beginDate: Date, endDate: Date): BookingDayRange => {
+  return {
+    beginDate: new Date(Date.UTC(beginDate.getFullYear(), beginDate.getMonth(), beginDate.getDate(), 0, 0, 0, 0)).toISOString(),
+    endDate: new Date(Date.UTC(endDate.getFullYear(), endDate.getMonth(), endDate.getDate(), 23, 59, 59, 999)).toISOString(),
+  };
+};
+
 export const normalizeCreateBookingDates = (beginDate: Date, endDate: Date): BookingDayRange => {
   let normalizedBeginDate = beginDate;
   let normalizedEndDate = endDate;

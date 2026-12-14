@@ -120,80 +120,85 @@
                     >
                   </dd>
                 </div>
-                <ng-container *ngIf="!actualHearingDay.notRequired">
-                  <br />
-                  <div class="hearing-table-row">
-                    <div class="govuk-summary-list__row">
-                      <div class="govuk-summary-list__key">
-                        <h2 class="govuk-heading-m govuk-!-margin-bottom-0">{{ 'Hearing timings' | rpxTranslate }}</h2>
-                      </div>
-                      <dd class="govuk-summary-list__value"></dd>
-                      <dd class="govuk-summary-list__actions">
-                        <a
-                          (click)="hearingsService.recordAction('change')"
-                          class="govuk-link"
-                          [routerLink]="hearingActualAddEditUrl()"
-                          fragment="hearingDate"
-                          >{{ 'Change' | rpxTranslate }}</a
-                        >
-                      </dd>
-                    </div>
-                    <div class="govuk-summary-list__row">
-                      <dt class="govuk-summary-list__key">{{ 'Start time' | rpxTranslate }}</dt>
-                      <dd class="govuk-summary-list__value">
-                        {{ actualHearingUtils.formatTime(actualHearingDay.hearingStartTime | ccdDate: 'local') }}
-                      </dd>
-                      <dd class="govuk-summary-list__actions"></dd>
-                    </div>
-                    <div class="govuk-summary-list__row">
-                      <dt class="govuk-summary-list__key">{{ 'Finish time' | rpxTranslate }}</dt>
-                      <dd class="govuk-summary-list__value">
-                        {{ actualHearingUtils.formatTime(actualHearingDay.hearingEndTime | ccdDate: 'local') }}
-                      </dd>
-                      <dd class="govuk-summary-list__actions"></dd>
-                    </div>
-                    <div class="govuk-summary-list__row">
-                      <dt class="govuk-summary-list__key">{{ 'Pause time' | rpxTranslate }}</dt>
-                      <dd class="govuk-summary-list__value">
-                        {{
-                          actualHearingUtils.formatTime(
-                            actualHearingUtils.getPauseDateTime(actualHearingDay, 'start') | ccdDate: 'local'
-                          )
-                        }}
-                      </dd>
-                      <dd class="govuk-summary-list__actions"></dd>
-                    </div>
-                    <div class="govuk-summary-list__row">
-                      <dt class="govuk-summary-list__key">{{ 'Resume time' | rpxTranslate }}</dt>
-                      <dd class="govuk-summary-list__value">
-                        {{
-                          actualHearingUtils.formatTime(
-                            actualHearingUtils.getPauseDateTime(actualHearingDay, 'end') | ccdDate: 'local'
-                          )
-                        }}
-                      </dd>
-                      <dd class="govuk-summary-list__actions"></dd>
-                    </div>
+              </dl>
+              <ng-container *ngIf="!actualHearingDay.notRequired">
+                <div class="hearing-day-section-heading govuk-!-margin-top-5 govuk-!-padding-right-2">
+                  <h2 class="govuk-heading-m govuk-!-margin-bottom-0">{{ 'Hearing timings' | rpxTranslate }}</h2>
+                  <div>
+                    <a
+                      (click)="hearingsService.recordAction('change')"
+                      class="govuk-link"
+                      [routerLink]="hearingActualAddEditUrl()"
+                      fragment="hearingDate"
+                      >{{ 'Change' | rpxTranslate }}</a
+                    >
                   </div>
-                  <br />
-                  <div class="hearing-table-row">
-                    <div class="govuk-summary-list__row">
-                      <div class="govuk-summary-list__key">
-                        <h2 class="govuk-heading-m govuk-!-margin-bottom-0">{{ 'Participants' | rpxTranslate }}</h2>
+                </div>
+                <dl class="govuk-summary-list govuk-!-margin-bottom-0 govuk-!-padding-right-2">
+                  <div class="govuk-summary-list__row govuk-summary-list__row--no-actions">
+                    <dt class="govuk-summary-list__key">{{ 'Start time' | rpxTranslate }}</dt>
+                    <dd class="govuk-summary-list__value">
+                      {{ actualHearingUtils.formatTime(actualHearingDay.hearingStartTime | ccdDate: 'local') }}
+                    </dd>
+                  </div>
+                  <div class="govuk-summary-list__row govuk-summary-list__row--no-actions">
+                    <dt class="govuk-summary-list__key">{{ 'Finish time' | rpxTranslate }}</dt>
+                    <dd class="govuk-summary-list__value">
+                      {{ actualHearingUtils.formatTime(actualHearingDay.hearingEndTime | ccdDate: 'local') }}
+                    </dd>
+                  </div>
+                  <div class="govuk-summary-list__row govuk-summary-list__row--no-actions">
+                    <dt class="govuk-summary-list__key">{{ 'Pause time' | rpxTranslate }}</dt>
+                    <dd class="govuk-summary-list__value">
+                      {{
+                        actualHearingUtils.formatTime(
+                          actualHearingUtils.getPauseDateTime(actualHearingDay, 'start') | ccdDate: 'local'
+                        )
+                      }}
+                    </dd>
+                  </div>
+                  <div class="govuk-summary-list__row govuk-summary-list__row--no-actions">
+                    <dt class="govuk-summary-list__key">{{ 'Resume time' | rpxTranslate }}</dt>
+                    <dd class="govuk-summary-list__value">
+                      {{
+                        actualHearingUtils.formatTime(
+                          actualHearingUtils.getPauseDateTime(actualHearingDay, 'end') | ccdDate: 'local'
+                        )
+                      }}
+                    </dd>
+                  </div>
+                </dl>
+
+                <div class="hearing-day-section-heading govuk-!-margin-top-5 govuk-!-padding-right-2">
+                  <h2 class="govuk-heading-m govuk-!-margin-bottom-0">{{ 'Participants' | rpxTranslate }}</h2>
+                  <div>
+                    <a
+                      (click)="hearingsService.recordAction('change')"
+                      class="govuk-link"
+                      [routerLink]="hearingActualAddEditUrl()"
+                      fragment="hearingDate"
+                      >{{ 'Change' | rpxTranslate }}</a
+                    >
+                  </div>
+                </div>
+                <dl class="govuk-summary-list govuk-!-margin-bottom-0 govuk-!-padding-right-2">
+                  <div class="govuk-summary-list__row govuk-summary-list__row--no-actions">
+                    <dt class="govuk-summary-list__key">{{ 'Names' | rpxTranslate }}</dt>
+                    <dd class="govuk-summary-list__value">
+                      <div
+                        *ngFor="
+                          let party of actualHearingUtils.getPartiesCYA(hearingActualsMainModel, actualHearingDay.hearingDate)
+                        "
+                      >
+                        <span *ngIf="party.individualDetails">
+                          {{ party.individualDetails.firstName }} {{ party.individualDetails.lastName }}
+                        </span>
                       </div>
-                      <dd class="govuk-summary-list__value"></dd>
-                      <dd class="govuk-summary-list__actions">
-                        <a
-                          (click)="hearingsService.recordAction('change')"
-                          class="govuk-link"
-                          [routerLink]="hearingActualAddEditUrl()"
-                          fragment="hearingDate"
-                          >{{ 'Change' | rpxTranslate }}</a
-                        >
-                      </dd>
-                    </div>
-                    <div class="govuk-summary-list__row">
-                      <dt class="govuk-summary-list__key">{{ 'Names' | rpxTranslate }}</dt>
+                    </dd>
+                  </div>
+                  <ng-container *ngIf="!isPaperHearing">
+                    <div class="govuk-summary-list__row govuk-summary-list__row--no-actions">
+                      <dt class="govuk-summary-list__key">{{ 'Participant attendance' | rpxTranslate }}</dt>
                       <dd class="govuk-summary-list__value">
                         <div
                           *ngFor="
@@ -201,61 +206,42 @@
                           "
                         >
                           <span *ngIf="party.individualDetails">
-                            {{ party.individualDetails.firstName }} {{ party.individualDetails.lastName }}
+                            {{ party.individualDetails.firstName }} {{ party.individualDetails.lastName }}:
+                            {{ party.partyChannelSubType | convertToValue: partyChannels }}
                           </span>
                         </div>
                       </dd>
-                      <dd class="govuk-summary-list__actions"></dd>
                     </div>
-                    <ng-container *ngIf="!isPaperHearing">
-                      <div class="govuk-summary-list__row">
-                        <dt class="govuk-summary-list__key">{{ 'Participant attendance' | rpxTranslate }}</dt>
-                        <dd class="govuk-summary-list__value">
-                          <div
-                            *ngFor="
-                              let party of actualHearingUtils.getPartiesCYA(hearingActualsMainModel, actualHearingDay.hearingDate)
-                            "
-                          >
-                            <span *ngIf="party.individualDetails">
-                              {{ party.individualDetails.firstName }} {{ party.individualDetails.lastName }}:
-                              {{ party.partyChannelSubType | convertToValue: partyChannels }}
-                            </span>
-                          </div>
-                        </dd>
-                        <dd class="govuk-summary-list__actions"></dd>
-                      </div>
-                      <div
-                        class="govuk-summary-list__row"
-                        *ngFor="
-                          let attendee of actualHearingUtils.getAttendees(hearingActualsMainModel, actualHearingDay.hearingDate);
-                          let i = index
-                        "
-                      >
-                        <dt class="govuk-summary-list__key">{{ 'Attendee' | rpxTranslate }} {{ i + 1 }}</dt>
-                        <dd class="govuk-summary-list__value">
-                          {{ 'Role:' | rpxTranslate }} {{ attendee.partyRole | convertToValue: hearingRoles }}<br />
-                          {{ 'First name:' | rpxTranslate }} {{ attendee.individualDetails.firstName }}<br />
-                          {{ 'Last name:' | rpxTranslate }} {{ attendee.individualDetails.lastName }}<br />
-                          {{ 'Organisation:' | rpxTranslate }} {{ attendee.actualOrganisationName }}<br />
-                          {{ 'Attendee Type:' | rpxTranslate }} {{ attendee.partyChannelSubType | convertToValue: partyChannels }}
-                          <br />
-                          {{ 'Attendee representing:' | rpxTranslate }}
-                          {{
-                            (attendee.representedParty &&
-                              actualHearingUtils.getRepresentingAttendee(
-                                attendee.representedParty,
-                                hearingActualsMainModel,
-                                actualHearingDay.hearingDate
-                              )) ||
-                              'N/A'
-                          }}
-                        </dd>
-                        <dd class="govuk-summary-list__actions"></dd>
-                      </div>
-                    </ng-container>
-                  </div>
-                </ng-container>
-              </dl>
+                    <div
+                      class="govuk-summary-list__row govuk-summary-list__row--no-actions"
+                      *ngFor="
+                        let attendee of actualHearingUtils.getAttendees(hearingActualsMainModel, actualHearingDay.hearingDate);
+                        let i = index
+                      "
+                    >
+                      <dt class="govuk-summary-list__key">{{ 'Attendee' | rpxTranslate }} {{ i + 1 }}</dt>
+                      <dd class="govuk-summary-list__value">
+                        {{ 'Role:' | rpxTranslate }} {{ attendee.partyRole | convertToValue: hearingRoles }}<br />
+                        {{ 'First name:' | rpxTranslate }} {{ attendee.individualDetails.firstName }}<br />
+                        {{ 'Last name:' | rpxTranslate }} {{ attendee.individualDetails.lastName }}<br />
+                        {{ 'Organisation:' | rpxTranslate }} {{ attendee.actualOrganisationName }}<br />
+                        {{ 'Attendee Type:' | rpxTranslate }} {{ attendee.partyChannelSubType | convertToValue: partyChannels }}
+                        <br />
+                        {{ 'Attendee representing:' | rpxTranslate }}
+                        {{
+                          (attendee.representedParty &&
+                            actualHearingUtils.getRepresentingAttendee(
+                              attendee.representedParty,
+                              hearingActualsMainModel,
+                              actualHearingDay.hearingDate
+                            )) ||
+                            'N/A'
+                        }}
+                      </dd>
+                    </div>
+                  </ng-container>
+                </dl>
+              </ng-container>
             </div>
           </details>
         </div>

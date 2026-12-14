@@ -1,3 +1,5 @@
+@use 'govuk-frontend/dist/govuk/settings/colours-applied' as govuk;
+
 h1 {
   display: inline-block;
 }
@@ -11,26 +13,34 @@ span.align-right {
 }
 
 .listing-info {
-  .govuk-summary-list {
-    // background-color: #f3f2f1;
-    .govuk-summary-list__key {
-      width: 275px;
-      position: relative;
-      left: 150px;
+  --hearing-day-label-inset: 0px;
+
+  @media (min-width: 40.0625em) {
+    --hearing-day-label-inset: min(150px, 15vw);
+
+    .govuk-summary-list {
+      display: block;
     }
 
-    .govuk-summary-list__value {
-      position: relative;
-      left: 150px;
+    .govuk-summary-list__row {
+      display: grid;
+      grid-template-columns: min(295px, 50%) minmax(0, 1fr);
+      padding-left: var(--hearing-day-label-inset);
+    }
+
+    .govuk-summary-list__row:not(.govuk-summary-list__row--no-actions) {
+      grid-template-columns: min(295px, 50%) minmax(0, 1fr) auto;
+    }
+
+    .govuk-summary-list__row--no-actions::after {
+      display: none;
     }
 
     .govuk-summary-list__actions {
-      position: relative;
+      width: auto;
     }
   }
-}
 
-.listing-info {
   .govuk-summary-list {
     .govuk-summary-list__key-no-border {
       @extend .govuk-summary-list__key !optional;
@@ -45,8 +55,15 @@ span.align-right {
       border-bottom: none;
     }
   }
-  .hearing-table-row {
-    display: table-row-group;
+  .hearing-day-section-heading {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding-block: 10px;
+    padding-left: var(--hearing-day-label-inset);
+    border-bottom: 1px solid govuk.$govuk-border-colour;
   }
   .error {
     border-left-color: #d4351c;

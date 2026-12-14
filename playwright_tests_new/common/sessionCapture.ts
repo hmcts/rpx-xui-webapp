@@ -327,18 +327,18 @@ async function gotoAppTarget(page: Page, userIdentifier: string, targetUrl: stri
   }
 }
 
-async function gotoLoginTarget(page: Page, userIdentifier: string, loginTarget: string): Promise<void> {
+async function gotoLoginTarget(page: Page, userIdentifier: string, loginTarget: string) {
   const maxNavigationAttempts = 2;
   let lastError: Error | null = null;
 
   for (let navigationAttempt = 1; navigationAttempt <= maxNavigationAttempts; navigationAttempt += 1) {
     try {
-      await page.goto(loginTarget, { waitUntil: 'commit' });
+      const response = await page.goto(loginTarget, { waitUntil: 'commit' });
       const currentUrl = currentPageUrl(page);
       if (currentUrl.startsWith(CHROME_ERROR_URL_PREFIX)) {
         throw new Error(`Navigation landed on ${CHROME_ERROR_URL_PREFIX} while opening ${sanitizeUrl(loginTarget)}`);
       }
-      return;
+      return response;
     } catch (error) {
       const currentUrl = currentPageUrl(page);
       const parsedError = toError(error);
@@ -1176,7 +1176,14 @@ async function executeLoginAttempt(
   loginTarget: string,
   attemptIndex: number
 ): Promise<void> {
-  await gotoLoginTarget(page, userIdentifier, loginTarget);
+  const response = await gotoLoginTarget(page, userIdentifier, loginTarget);
+  const status = response?.status();
+  if (status !== undefined && status >= 500) {
+    throw new SessionCaptureError(`Login navigation returned HTTP ${status} for ${userIdentifier}`, userIdentifier, {
+      currentUrl: sanitizedPageUrl(page),
+      failureKind: SERVICE_DOWN_SESSION_CAPTURE_FAILURE,
+    });
+  }
   await acceptAccessCookiesIfPresent(page);
   const shellMarker = await probeAuthenticatedShell(page, userIdentifier, undefined, 5_000);
   if (shellMarker) {
@@ -1342,6 +1349,7 @@ async function loginAndPersistSession({
   waitForRetry?: () => Promise<void>;
 }) {
   const targetUrl = env.TEST_URL || activeConfig.urls.exuiDefaultUrl;
+  const loginTarget = new URL('/auth/login', targetUrl).href;
   logger.info('Logging in to EXUI', {
     userIdentifier,
     email,
@@ -1398,7 +1406,7 @@ async function loginAndPersistSession({
             abortController.signal.throwIfAborted();
             const page = await context.newPage();
             const idamPage = idamFactory(page);
-            await executeLoginAttemptFn(page, idamPage, userIdentifier, email, password, targetUrl, captureAttempt);
+            await executeLoginAttemptFn(page, idamPage, userIdentifier, email, password, loginTarget, captureAttempt);
             return requirePersistableSessionCookies(context, userIdentifier, currentPageUrl(page), activeConfig.urls.idamWebUrl);
           },
           SESSION_CAPTURE_TARGET_BUDGET_MS,

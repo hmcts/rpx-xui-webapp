@@ -3201,13 +3201,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@hmcts/ccd-case-ui-toolkit@npm:7.4.28-srt-bug-rc2":
-  version: 7.4.28-srt-bug-rc2
-  resolution: "@hmcts/ccd-case-ui-toolkit@npm:7.4.28-srt-bug-rc2"
+"@hmcts/ccd-case-ui-toolkit@npm:7.4.29":
+  version: 7.4.29
+  resolution: "@hmcts/ccd-case-ui-toolkit@npm:7.4.29"
   dependencies:
     "@edium/fsm": "npm:^3.0.2"
     "@hmcts/ccpay-web-component": "npm:6.5.28"
-    "@hmcts/media-viewer": "npm:4.2.50-innerhtml-security-update-1"
+    "@hmcts/media-viewer": "npm:4.2.50"
     file-saver: "npm:^2.0.5"
     govuk-frontend: "npm:5.13.0"
     lz-string: "npm:^1.5.0"
@@ -3250,7 +3250,7 @@ __metadata:
     rxjs-compat: ^6.6.7
     underscore: ^1.9.1
     zone.js: ^0.15.1
-  checksum: 10/9f81f8d4067fe97329df92b5ac44d542a5c698dbddd7237a60bf01d63208fe5495f1d3658eeff95ac7ffb251fdc56b26546b49a86476f3c8a954e2a2cc9c885b
+  checksum: 10/12afc52b86ad5d3e5f7bb8e4ca40ee13a0c45ac86e490682dd552bcddb524417e47cb39cf9eaf8376263fc59c7f6fdeae489040947e73b59aba5cc85b2d7c551
   languageName: node
   linkType: hard
 
@@ -3268,13 +3268,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@hmcts/media-viewer@npm:4.2.50-innerhtml-security-update-1":
-  version: 4.2.50-innerhtml-security-update-1
-  resolution: "@hmcts/media-viewer@npm:4.2.50-innerhtml-security-update-1"
+"@hmcts/media-viewer@npm:4.2.50":
+  version: 4.2.50
+  resolution: "@hmcts/media-viewer@npm:4.2.50"
   dependencies:
     "@swimlane/ngx-datatable": "npm:23.0.1"
     moment-timezone: "npm:^0.6.2"
-    mutable-div: "npm:^2.0.0"
     pdfjs-dist: "npm:^4.10.38"
     socket.io-client: "npm:^4.8.0"
     tslib: "npm:^2.3.0"
@@ -3293,7 +3292,7 @@ __metadata:
     ngx-chips: 3.0.0
     rpx-xui-translation: 1.2.18
     rxjs: ^7.8.2
-  checksum: 10/a4ef1c33ae61e69b6ee20f0fe4526ed8cbe875c2f465beae39e91294bdd67b8517153480e8c93463207c85b7fc4cfa2da8c9c1dad91c73c66c9353f50d2a5fda
+  checksum: 10/642baa810376bca319e325759ed6fb7cbb63f4f70d24afc0b2cf4175acc5623e65c5fba4b50dd72ce1eea00ede6dd65416367286016668c05de2c9a30c9e34c0
   languageName: node
   linkType: hard
 
@@ -3360,9 +3359,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@hmcts/rpx-xui-common-lib@npm:3.2.29-srt-bug-rc1":
-  version: 3.2.29-srt-bug-rc1
-  resolution: "@hmcts/rpx-xui-common-lib@npm:3.2.29-srt-bug-rc1"
+"@hmcts/rpx-xui-common-lib@npm:3.2.30":
+  version: 3.2.30
+  resolution: "@hmcts/rpx-xui-common-lib@npm:3.2.30"
   dependencies:
     dompurify: "npm:^3.5.0"
     govuk-frontend: "npm:5.13.0"
@@ -3386,7 +3385,7 @@ __metadata:
     rpx-xui-translation: 1.2.19
     rxjs: ^7.8.1
     zone.js: ~0.15.1
-  checksum: 10/55244b1fc0944ce6db0e6520dec09fff589e5b0121f5806e46eb2ae96ff6ba2a0cdb836fc3875fdc9d142bd7c3177fbe5f4ee2cb5c34f3fffbc454651629d5c8
+  checksum: 10/0a8b7203078bb6c1825a8a154f1c3c05a4e23dcf1511a5b7fe1182b546f4385ee96b38e1a0bfa09c653a5bd713f665a0f9a0c94a3570fc5b7823d358b6cab828
   languageName: node
   linkType: hard
 
@@ -16904,19 +16903,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"mutable-div@npm:^2.0.0":
-  version: 2.0.0
-  resolution: "mutable-div@npm:2.0.0"
-  dependencies:
-    tslib: "npm:^2.0.0"
-  peerDependencies:
-    "@angular/common": ^16.2.12
-    "@angular/core": ^16.2.12
-    hammerjs: ^2.0.8
-  checksum: 10/d1d30ef2a2413d7a30b73e71391d5d344e246b0fed96a14d97a478dcf13b5cbabc9f79d7cdf47766374c75c939c8b82b68e37ff55f796c1652b042ddfd973494
-  languageName: node
-  linkType: hard
-
 "mutation-server-protocol@npm:~0.4.0":
   version: 0.4.1
   resolution: "mutation-server-protocol@npm:0.4.1"
@@ -19921,13 +19907,13 @@ __metadata:
     "@eslint-community/eslint-plugin-eslint-comments": "npm:^4.8.1"
     "@eslint/js": "npm:^9.39.5"
     "@faker-js/faker": "npm:^9.2.0"
-    "@hmcts/ccd-case-ui-toolkit": "npm:7.4.28-srt-bug-rc2"
+    "@hmcts/ccd-case-ui-toolkit": "npm:7.4.29"
     "@hmcts/ccpay-web-component": "npm:6.5.28"
-    "@hmcts/media-viewer": "npm:4.2.50-innerhtml-security-update-1"
+    "@hmcts/media-viewer": "npm:4.2.50"
     "@hmcts/nodejs-healthcheck": "npm:^1.8.6"
     "@hmcts/playwright-common": "npm:1.1.8"
     "@hmcts/properties-volume": "npm:^1.4.1"
-    "@hmcts/rpx-xui-common-lib": "npm:3.2.29-srt-bug-rc1"
+    "@hmcts/rpx-xui-common-lib": "npm:3.2.30"
     "@hmcts/rpx-xui-node-lib": "npm:2.30.36"
     "@microsoft/applicationinsights-web": "npm:^3.4.3"
     "@ng-idle/core": "npm:^16.0.0"

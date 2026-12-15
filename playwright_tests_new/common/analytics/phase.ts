@@ -1,4 +1,5 @@
 import type { TestInfo } from '@playwright/test';
+import { notePhase } from './attemptTelemetry';
 
 /** Producer-contract section 2: the phase a test was in when it stopped. */
 export type AnalyticsPhase = 'auth' | 'setup' | 'test' | 'teardown' | 'runner';
@@ -12,6 +13,7 @@ type AnnotationHolder = Pick<TestInfo, 'annotations'>;
  * duplicates are removed, so the harness never sees conflicting phases. Never throws.
  */
 export function setPhase(testInfo: AnnotationHolder | undefined, phase: AnalyticsPhase): void {
+  notePhase(testInfo, phase);
   try {
     const annotations = testInfo?.annotations;
     if (!annotations) return;

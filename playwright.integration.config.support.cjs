@@ -225,6 +225,10 @@ const buildConfig = (env = process.env) => {
     './playwright_tests_new/common/reporters/test-ledger.reporter.cjs',
     { outputFolder: odhinOutputFolder, repository: 'rpx-xui-webapp' },
   ]);
+  reporter.push([
+    './playwright_tests_new/common/reporters/events.reporter.cjs',
+    { outputFolder: odhinOutputFolder, repository: 'rpx-xui-webapp', suite: 'integration' },
+  ]);
   if (resolveFlag(env.PW_ENABLE_PERFETTO, true)) {
     reporter.push(['perfetto', { outputFile: resolvePerfettoOutputFile(env) }]);
   }

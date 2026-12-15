@@ -77,6 +77,10 @@
                   "maximumError": "15mb"
                 },
                 {
+                  "type": "anyScript",
+                  "maximumWarning": "2mb"
+                },
+                {
                   "type": "anyComponentStyle",
                   "maximumWarning": "6kb"
                 }

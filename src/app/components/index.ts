@@ -10,13 +10,13 @@ import { HeaderComponent } from './header/header.component';
 import { HmctsGlobalFooterComponent } from './hmcts-global-footer/hmcts-global-footer.component';
 import { HmctsGlobalHeaderComponent } from './hmcts-global-header/hmcts-global-header.component';
 import { InfoMessageComponent } from './info-message/info-message.component';
-import { MediaViewerWrapperComponent } from './media-viewer-wrapper/media-viewer-wrapper.component';
 import { NotAuthorisedComponent } from './not-authorised/not-authorised.component';
 import { PhaseBannerComponent } from './phase-banner/phase-banner.component';
 import { PrivacyPolicyComponent } from './privacy-policy/privacy-policy.component';
 import { ApplicationRoutingComponent } from './routing/application-routing.component';
 import { ServiceDownComponent } from './service-down/service-down.component';
 import { SessionErrorWrapperComponent } from './session-error-wrapper/session-error-wrapper.component';
+import { SitemapComponent } from './sitemap/sitemap.component';
 import { SignedOutComponent } from './signed-out/signed-out.component';
 
 export const components: any[] = [
@@ -32,7 +32,6 @@ export const components: any[] = [
   ServiceDownComponent,
   SessionErrorWrapperComponent,
   ErrorMessageComponent,
-  MediaViewerWrapperComponent,
   GetHelpComponent,
   SignedOutComponent,
   ApplicationRoutingComponent,
@@ -40,6 +39,7 @@ export const components: any[] = [
   InfoMessageContainerComponent,
   InfoMessageComponent,
   ExpiredLoginLinkComponent,
+  SitemapComponent,
 ];
 
 export * from './hmcts-global-footer/hmcts-global-footer.component';
@@ -53,7 +53,6 @@ export * from './error-message/error-message.component';
 export * from './cookie-policy/cookie-policy.component';
 export * from './privacy-policy/privacy-policy.component';
 export * from './accessibility/accessibility.component';
-export * from './media-viewer-wrapper/media-viewer-wrapper.component';
 export * from './get-help/get-help.component';
 export * from './signed-out/signed-out.component';
 export * from './not-authorised/not-authorised.component';
@@ -62,3 +61,4 @@ export * from './case-reference-search-box/case-reference-search-box.component';
 export * from '../containers/info-message-container/info-message-container.component';
 export * from './info-message/info-message.component';
 export * from './expired-login-link/expired-login-link.component';
+export * from './sitemap/sitemap.component';

@@ -1,4 +1,4 @@
-import { CaseEditorConfig } from '@hmcts/ccd-case-ui-toolkit';
+import type { CaseEditorConfig } from '@hmcts/ccd-case-ui-toolkit';
 
 export interface ConfigurationModel {
   features: object;

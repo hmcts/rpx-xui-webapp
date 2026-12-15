@@ -8,6 +8,12 @@ export interface UserInfo {
   uid?: string;
   filterOwnerHash?: string;
   roleCategories?: string[];
+  sub?: string;
+  subname?: string;
+  iss?: string;
+  ssoProvider?: string;
+  token?: string;
+  name?: string;
 }
 
 export interface RoleAssignmentInfo {

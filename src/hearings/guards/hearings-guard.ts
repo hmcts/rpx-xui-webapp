@@ -1,6 +1,6 @@
-import { safeJsonParse } from '@hmcts/ccd-case-ui-toolkit';
+import { CurrentUserService, safeJsonParse } from '@hmcts/ccd-case-ui-toolkit';
 import { Injectable } from '@angular/core';
-import { select, Store } from '@ngrx/store';
+import { Store } from '@ngrx/store';
 import { combineLatest, Observable, of } from 'rxjs';
 import { filter, map, switchMap, take } from 'rxjs/operators';
 import * as fromAppStore from '../../app/store';
@@ -24,9 +24,9 @@ export class HearingsGuard {
     protected readonly router: Router,
     protected readonly sessionStorageService: SessionStorageService
   ) {
-    this.userRoles$ = this.appStore
-      .pipe(select(fromAppStore.getUserDetails))
-      .pipe(map((userDetails) => userDetails.userInfo.roles));
+    this.userRoles$ = CurrentUserService.selectUserDetails(this.appStore, fromAppStore.getUserDetails).pipe(
+      map((userDetails) => userDetails.userInfo.roles)
+    );
   }
 
   public canActivateChild(): Observable<boolean> {

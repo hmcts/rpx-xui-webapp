@@ -1,95 +1,56 @@
 import { expect, test } from '../../../../E2E/fixtures';
-import { applySessionCookies, caseDetailsUrl, setupPlatformServicesCaseListRoutes } from '../../../helpers';
-import { buildHearingsCaseDetailsMock } from '../../../mocks/hearings.mock';
-import { workFiltersUserIdentifier } from '../workFilters.setup';
+import {
+  holdWaConfiguration,
+  mockWorkAllocationCase,
+  openCaseSummary,
+  workAllocationTab,
+  workAllocationTabs,
+} from './workAllocationCaseTabs.setup';
 
-const benefitCase = buildHearingsCaseDetailsMock({ jurisdictionId: 'SSCS', caseTypeId: 'Benefit' });
-const workAllocationTabs = [
-  { id: 'ccdTasks', label: 'Tasks', launcher: 'TaskLauncher' },
-  { id: 'ccdRoles', label: 'Roles and access', launcher: 'RolesLauncher' },
-];
-
-test.describe('Work Allocation case tabs', { tag: ['@integration', '@integration-manage-tasks'] }, () => {
-  test('hides SSCS case tabs when only IA is enabled for Work Allocation', async ({ page, caseDetailsPage }) => {
-    await applySessionCookies(page, workFiltersUserIdentifier);
-    await setupPlatformServicesCaseListRoutes(page, {
-      roles: ['caseworker-sscs', 'hmcts-legal-operations'],
-      roleAssignmentInfo: [
-        {
-          jurisdiction: 'SSCS',
-          substantive: 'Y',
-          roleType: 'ORGANISATION',
-          roleCategory: 'LEGAL_OPERATIONS',
-          roleName: 'hmcts-legal-operations',
-        },
-      ],
+test.describe('Supported Work Allocation case tabs', { tag: ['@integration', '@integration-manage-tasks'] }, () => {
+  test('shows usable Tasks and Roles and access on an IA case with IA-only support', async ({ page, caseDetailsPage }) => {
+    const casePath = await mockWorkAllocationCase(page, {
+      jurisdiction: 'IA',
+      caseType: 'Asylum',
+      assignments: ['IA'],
+      suppliedTabs: [],
     });
-
-    const caseDataPath = `/data/internal/cases/${benefitCase.case_id}`;
-    const [summaryTab] = benefitCase.tabs;
-    const [summaryField] = summaryTab.fields;
-    await page.route(
-      (url) => url.pathname === caseDataPath,
-      (route) =>
-        route.fulfill({
-          json: {
-            ...benefitCase,
-            tabs: [
-              summaryTab,
-              ...workAllocationTabs.map(({ id, label, launcher }, index) => ({
-                id,
-                label,
-                order: index + 2,
-                fields: [
-                  {
-                    ...summaryField,
-                    id: launcher,
-                    label,
-                    value: null,
-                    field_type: { ...summaryField.field_type, id: launcher, type: launcher },
-                  },
-                ],
-              })),
-            ],
-          },
-        })
-    );
-
-    const supportedJurisdictionsPath = '/api/wa-supported-jurisdiction/get';
-    let sendConfiguration!: () => void;
-    const configurationReady = new Promise<void>((resolve) => {
-      sendConfiguration = resolve;
-    });
-    await page.route(
-      (url) => url.pathname === supportedJurisdictionsPath,
-      async (route) => {
-        await configurationReady;
-        await route.fulfill({ json: ['IA'] });
-      }
-    );
-
-    const casePath = caseDetailsUrl('SSCS', 'Benefit', benefitCase.case_id);
+    const config = await holdWaConfiguration(page, ['IA']);
     try {
-      await page.goto(`${casePath}#Case%20summary`, { waitUntil: 'commit' });
-      await expect(page).toHaveURL((url) => url.pathname === casePath);
-      await expect(caseDetailsPage.caseSummaryHeading).toHaveText('Case information');
-
-      // CCD supplies both tabs. Seeing them first makes their removal evidence that the viewer applied the WA response.
+      await openCaseSummary(page, caseDetailsPage, casePath);
+      await config.deliver();
       for (const { label } of workAllocationTabs) {
-        await expect(caseDetailsPage.tabList.getByRole('tab', { name: label, exact: true })).toBeVisible();
+        const tab = workAllocationTab(caseDetailsPage, label);
+        await expect(tab).toBeVisible();
+        await tab.click({ trial: true });
       }
-      const configurationResponse = page.waitForResponse(
-        (response) => new URL(response.url()).pathname === supportedJurisdictionsPath && response.ok()
-      );
-      sendConfiguration();
-      expect(await (await configurationResponse).json()).toEqual(['IA']);
     } finally {
-      sendConfiguration();
+      config.release();
     }
+  });
 
-    for (const { label } of workAllocationTabs) {
-      await expect(caseDetailsPage.tabList.getByRole('tab', { name: label, exact: true })).toHaveCount(0);
+  test('shows each tab once when SSCS is enabled and CCD supplies Tasks', async ({ page, caseDetailsPage }) => {
+    const casePath = await mockWorkAllocationCase(page, {
+      jurisdiction: 'SSCS',
+      caseType: 'Benefit',
+      assignments: ['SSCS'],
+      suppliedTabs: [workAllocationTabs[0]],
+    });
+    const config = await holdWaConfiguration(page, ['IA', 'SSCS']);
+    try {
+      await openCaseSummary(page, caseDetailsPage, casePath);
+      const tasks = workAllocationTab(caseDetailsPage, 'Tasks');
+      const roles = workAllocationTab(caseDetailsPage, 'Roles and access');
+      await expect(tasks).toBeVisible();
+      await expect(roles).toHaveCount(0);
+      await config.deliver();
+      await expect(roles).toBeVisible();
+      await expect(tasks).toHaveCount(1);
+      await expect(roles).toHaveCount(1);
+      await tasks.click({ trial: true });
+      await roles.click({ trial: true });
+    } finally {
+      config.release();
     }
-    await expect(caseDetailsPage.caseSummaryHeading).toHaveText('Case information');
   });
 });

@@ -58,14 +58,14 @@ test.describe('First My Work search after restoring a filter', { tag: ['@integra
           taskListHandler: async (route) => {
             const request = route.request().postDataJSON() as SearchPayload;
             // The assigned-task lookup has the same view but no refined flag.
-            if (request.view === target.view && typeof request.refined === 'boolean') {
+            if (typeof request.refined === 'boolean' && (scenario.enabled.length === 0 || request.view === target.view)) {
               requests.push(request);
             }
             await route.fulfill({ json: tasksResponse });
           },
         });
         await page.route(myCasesRoutePattern, async (route) => {
-          if (target.view === 'MyCases') {
+          if (scenario.enabled.length === 0 || target.view === 'MyCases') {
             requests.push(route.request().postDataJSON() as SearchPayload);
           }
           await route.fulfill({ json: buildMyCasesMock() });

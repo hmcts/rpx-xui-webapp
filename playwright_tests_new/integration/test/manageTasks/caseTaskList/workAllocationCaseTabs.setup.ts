@@ -26,7 +26,8 @@ type CaseTabsOptions = {
 export async function mockWorkAllocationCase(page: Page, options: CaseTabsOptions): Promise<string> {
   const target = process.env.EXUI_BASE_URL ?? process.env.TEST_URL;
   const hostname = target ? new URL(target).hostname : '';
-  if (hostname !== 'localhost' && hostname !== '127.0.0.1') {
+  const local = hostname === 'localhost' || hostname === '127.0.0.1';
+  if (!local) {
     await applySessionCookies(page, workFiltersUserIdentifier);
   }
   await setupPlatformServicesCaseListRoutes(page, {
@@ -40,15 +41,17 @@ export async function mockWorkAllocationCase(page: Page, options: CaseTabsOption
     })),
   });
 
-  await page.route(/\/api\/configuration\?configurationKey=termsAndConditionsEnabled(?:&|$)/, (route) =>
-    route.fulfill({ json: false })
-  );
-  await page.route('**/api/monitoring-tools*', (route) => route.fulfill({ json: [] }));
-  await page.route('**/data/internal/profile*', (route) =>
-    route.fulfill({
-      json: { user: { idam: { roles: options.assignments.map((id) => `caseworker-${id.toLowerCase()}`) } }, roles: [] },
-    })
-  );
+  if (local) {
+    await page.route(/\/api\/configuration\?configurationKey=termsAndConditionsEnabled(?:&|$)/, (route) =>
+      route.fulfill({ json: false })
+    );
+    await page.route('**/api/monitoring-tools*', (route) => route.fulfill({ json: [] }));
+    await page.route('**/data/internal/profile*', (route) =>
+      route.fulfill({
+        json: { user: { idam: { roles: options.assignments.map((id) => `caseworker-${id.toLowerCase()}`) } }, roles: [] },
+      })
+    );
+  }
 
   const caseDetails = buildHearingsCaseDetailsMock({ jurisdictionId: options.jurisdiction, caseTypeId: options.caseType });
   await page.route(`**/workallocation/case/task/${caseDetails.case_id}*`, (route) => route.fulfill({ json: [] }));

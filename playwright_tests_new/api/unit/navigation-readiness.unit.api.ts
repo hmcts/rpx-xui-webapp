@@ -98,7 +98,7 @@ test.describe('Navigation readiness deadlines', { tag: '@svc-internal' }, () => 
     };
     try {
       await expect(harness.caseDetails.waitForCaseDetailsReady(10)).rejects.toThrow(/timed out/i);
-      expect(harness.timedCalls).toEqual([]);
+      expect(harness.timedCalls).toEqual([{ name: 'spinner', timeout: 10 }]);
     } finally {
       harness.restore();
     }
@@ -113,7 +113,10 @@ test.describe('Navigation readiness deadlines', { tag: '@svc-internal' }, () => 
     };
     try {
       await harness.caseDetails.waitForCaseDetailsReady(10);
-      expect(harness.timedCalls).toEqual([{ name: 'visible', timeout: 6 }]);
+      expect(harness.timedCalls).toEqual([
+        { name: 'spinner', timeout: 10 },
+        { name: 'visible', timeout: 6 },
+      ]);
     } finally {
       harness.restore();
     }

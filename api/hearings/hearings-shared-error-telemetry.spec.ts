@@ -1,6 +1,5 @@
 import { expect } from 'chai';
 import * as sinon from 'sinon';
-import * as log4js from 'log4js';
 import type { Response } from 'express';
 import * as appInsights from '../lib/appInsights';
 import * as log4jui from '../lib/log4jui';
@@ -168,22 +167,26 @@ describe('Hearings shared server error telemetry', () => {
     expect(error['duration']).to.be.a('number');
   });
 
-  it('keeps the final Hearings response status and body while replacing raw server error logs', () => {
-    const log = sandbox.stub(log4js.getLogger('errorHandler'), 'error');
+  it('keeps the final Hearings response status and returns a generic body while replacing raw server error logs', () => {
+    const log = sandbox.stub(Object.getPrototypeOf(log4jui.getLogger('errorHandler')._logger), 'error');
     const original = failure();
     errorHandler(original, req, res, () => {});
     expect(log.called).to.equal(false);
     expect((res.status as sinon.SinonStub).calledOnceWithExactly(503)).to.equal(true);
-    expect((res.send as sinon.SinonStub).calledOnceWithExactly(original.data)).to.equal(true);
+    const send = res.send as sinon.SinonStub;
+    expect(send.calledOnce).to.equal(true);
+    expect(send.firstCall.args).to.deep.equal([{ message: 'Service Unavailable' }]);
     expectSafeTrace('serverRequest');
   });
 
-  it('still sends the original error response if final error telemetry fails', () => {
-    sandbox.stub(log4js.getLogger('errorHandler'), 'error');
+  it('still sends the generic error response if final error telemetry fails', () => {
     trace.throws(new Error('SDK failure'));
     const original = failure();
     errorHandler(original, req, res, () => {});
-    expect((res.send as sinon.SinonStub).calledOnceWithExactly(original.data)).to.equal(true);
+    expect((res.status as sinon.SinonStub).calledOnceWithExactly(503)).to.equal(true);
+    const send = res.send as sinon.SinonStub;
+    expect(send.calledOnce).to.equal(true);
+    expect(send.firstCall.args).to.deep.equal([{ message: 'Service Unavailable' }]);
   });
 
   it('isolates Hearings logging scope from concurrent unrelated requests', async () => {

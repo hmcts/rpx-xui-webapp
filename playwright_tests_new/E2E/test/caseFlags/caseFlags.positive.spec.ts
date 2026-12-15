@@ -3,7 +3,7 @@ import { expect, test } from '../../fixtures';
 import { applySessionCookies } from '../../../common/sessionCapture';
 import { filterEmptyRows } from '../../utils';
 import { caseBannerMatches } from '../../utils/banner.utils';
-import { isPageClosingError } from '../../utils/case-flags.utils';
+import { isPageClosingError, rowMatchesExpected } from '../../utils/case-flags.utils';
 import { buildCasePayloadFromTemplate } from '../../utils/test-setup/payloads/registry';
 import { setupCaseForJourney } from '../../utils/test-setup/caseSetup';
 import { formatErrorMessage, isDependencyEnvironmentFailure } from '../../utils/transient-failure.utils';
@@ -51,7 +51,7 @@ test.describe('Case level case flags', { tag: ['@e2e', '@e2e-case-flags'] }, () 
 
     await test.step('Create a new case level flag', async () => {
       await caseDetailsPage.exuiSpinnerComponent.wait();
-      await caseDetailsPage.selectCaseAction('Create a case flag');
+      await caseDetailsPage.selectCaseAction('Create a case flag', { expectedLocator: caseDetailsPage.caseLevelFlagRadio });
       await caseDetailsPage.selectCaseFlagTarget('Welsh');
     });
 
@@ -73,9 +73,9 @@ test.describe('Case level case flags', { tag: ['@e2e', '@e2e-case-flags'] }, () 
         })
         .toBe(true);
       await caseDetailsPage.openCaseDetails(jurisdiction, caseType, caseNumber, 60_000);
-      expect.soft(await caseDetailsPage.caseNotificationBannerTitle.isVisible()).toBe(true);
-      expect.soft(await caseDetailsPage.caseNotificationBannerTitle.innerText()).toContain('Important');
-      expect.soft(await caseDetailsPage.caseNotificationBannerBody.innerText()).toContain('There is 1 active flag on this case.');
+      await expect.soft(caseDetailsPage.caseNotificationBannerTitle).toBeVisible();
+      await expect.soft(caseDetailsPage.caseNotificationBannerTitle).toContainText('Important');
+      await expect.soft(caseDetailsPage.caseNotificationBannerBody).toContainText('There is 1 active flag on this case.');
     });
 
     await test.step('Verify the case level flag is shown in the flags tab', async () => {
@@ -123,6 +123,8 @@ test.describe('Party level case flags', { tag: ['@e2e', '@e2e-case-flags', '@nig
   let caseNumber: string;
   const jurisdiction = 'DIVORCE';
   const caseType = 'xuiCaseFlagsV1';
+  const flagType = 'Language Interpreter';
+  const flagOption = 'Welsh';
 
   test.beforeEach(async ({ page, createCasePage, caseDetailsPage, identityLease }, testInfo) => {
     try {
@@ -173,8 +175,10 @@ test.describe('Party level case flags', { tag: ['@e2e', '@e2e-case-flags', '@nig
 
     await test.step('Create a new party level flag', async () => {
       await caseDetailsPage.exuiSpinnerComponent.wait();
-      await caseDetailsPage.selectCaseAction('Create case flag');
-      await caseDetailsPage.selectPartyFlagTarget(testValue, 'Welsh');
+      await caseDetailsPage.selectCaseAction('Create case flag', {
+        expectedPath: /\/trigger\/createCaseFlag\/createCaseFlagCaseFlagFormPage$/,
+      });
+      await caseDetailsPage.selectPartyFlagTarget(testValue, flagType, flagOption);
     });
 
     await test.step('Check the case flag creation messages are seen', async () => {
@@ -197,16 +201,16 @@ test.describe('Party level case flags', { tag: ['@e2e', '@e2e-case-flags', '@nig
           { timeout: 45000, intervals: [1000, 2000, 3000] }
         )
         .toBe(true);
-      expect.soft(await caseDetailsPage.caseNotificationBannerTitle.isVisible()).toBe(true);
-      expect.soft(await caseDetailsPage.caseNotificationBannerTitle.innerText()).toContain('Important');
-      expect.soft(await caseDetailsPage.caseNotificationBannerBody.innerText()).toContain('There is 1 active flag on this case.');
+      await expect.soft(caseDetailsPage.caseNotificationBannerTitle).toBeVisible();
+      await expect.soft(caseDetailsPage.caseNotificationBannerTitle).toContainText('Important');
+      await expect.soft(caseDetailsPage.caseNotificationBannerBody).toContainText('There is 1 active flag on this case.');
     });
 
     await test.step('Verify the party level case flag is shown in the flags tab', async () => {
       await caseDetailsPage.selectCaseDetailsTab('Flags');
       const expectedFlag = {
-        name: 'I want to speak Welsh at a hearing',
-        comments: `Welsh ${testValue}`,
+        name: `${flagType} ${flagOption}`,
+        comments: `${flagOption} ${testValue}`,
         creationDate: (await caseDetailsPage.todaysDateFormatted()).replace('Sept', 'Sep'),
         status: 'ACTIVE',
       };
@@ -227,15 +231,15 @@ test.describe('Party level case flags', { tag: ['@e2e', '@e2e-case-flags', '@nig
                 timeoutMs: 15_000,
               });
               await partyFlagsTable.waitFor({ state: 'visible' });
-              const flagRow = partyFlagsTable
-                .getByRole('row')
-                .filter({ hasText: expectedFlag.name })
-                .filter({ hasText: expectedFlag.comments });
-              if (!(await flagRow.isVisible())) {
-                return false;
-              }
-              const rowText = await flagRow.innerText();
-              return [expectedFlag.creationDate, expectedFlag.status].every((value) => rowText.includes(value));
+              const rows = filterEmptyRows(await tableUtils.parseDataTable(partyFlagsTable));
+              return rows.some((row) =>
+                rowMatchesExpected(row, {
+                  'Party level flags': expectedFlag.name,
+                  Comments: expectedFlag.comments,
+                  'Creation date': expectedFlag.creationDate,
+                  'Flag status': expectedFlag.status,
+                })
+              );
             } catch (error) {
               if (isPageClosingError(error)) {
                 return false;

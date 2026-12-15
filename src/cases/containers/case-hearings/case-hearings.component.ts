@@ -1,6 +1,6 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit, Optional } from '@angular/core';
 import { ActivatedRouteSnapshot, NavigationEnd, Router } from '@angular/router';
-import { CaseNotifier, LoadingService, safeJsonParse } from '@hmcts/ccd-case-ui-toolkit';
+import { CaseNotifier, CurrentUserService, LoadingService } from '@hmcts/ccd-case-ui-toolkit';
 import { Store, select } from '@ngrx/store';
 import moment from 'moment';
 import { Observable, Subscription, combineLatest } from 'rxjs';
@@ -22,6 +22,7 @@ import { LovRefDataModel } from '../../../hearings/models/lovRefData.model';
 import { LovRefDataService } from '../../../hearings/services/lov-ref-data.service';
 import * as fromHearingStore from '../../../hearings/store';
 import { SessionStorageService } from '../../../app/services';
+import { HearingsTelemetryService } from '../../../hearings/services/hearings-telemetry.service';
 
 @Component({
   standalone: false,
@@ -66,7 +67,8 @@ export class CaseHearingsComponent implements OnInit, OnDestroy {
     private readonly lovRefDataService: LovRefDataService,
     private readonly loadingService: LoadingService,
     private readonly sessionSvc: SessionStorageService,
-    private readonly caseNotifier: CaseNotifier
+    private readonly caseNotifier: CaseNotifier,
+    @Optional() private readonly telemetry?: HearingsTelemetryService
   ) {
     this.hearingListLastErrorState$ = this.hearingStore.pipe(select(fromHearingStore.getHearingListLastError));
     this.hearingValuesLastErrorState$ = this.hearingStore.pipe(select(fromHearingStore.getHearingValuesLastError));
@@ -77,6 +79,11 @@ export class CaseHearingsComponent implements OnInit, OnDestroy {
     There is a possibility case ID not present for reload but hearing list load would also fail indicating issue to user
   */
   public reloadHearings() {
+    try {
+      this.telemetry?.recordAction('retry');
+    } catch {
+      // Telemetry must not prevent the original reload or dispatches.
+    }
     this.loadHearingsForCurrentCase();
     this.hearingStore.dispatch(
       new fromHearingStore.LoadHearingValues({
@@ -160,9 +167,8 @@ export class CaseHearingsComponent implements OnInit, OnDestroy {
       map((hearingListStateData) => hearingListStateData?.hearingListMainModel?.caseRef === this.caseId)
     );
     this.userRoles = [];
-    const detailsStr = this.sessionSvc.getItem('userDetails');
-    if (detailsStr) {
-      const details = safeJsonParse<any>(detailsStr, null);
+    const details = CurrentUserService.readUserInfo(this.sessionSvc);
+    if (details) {
       if (details && details.hasOwnProperty('roles')) {
         this.userRoles = details['roles'] as string[];
       }

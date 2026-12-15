@@ -22,6 +22,7 @@ export type EventBehaviourSubmitOverride = {
 
 export type EventBehaviourMockConfig = {
   trigger?: ReturnType<typeof buildEventBehaviourTrigger>;
+  caseFields?: ReturnType<typeof buildEventBehaviourTrigger>['case_fields'];
   richTextReadValue?: string;
   eventReturnedByCaseView?: boolean;
   submit?: EventBehaviourSubmitOverride;
@@ -55,7 +56,17 @@ function buildValidationResponse(route: Route) {
   };
 }
 
-export async function setupEventBehaviourMockRoutes(page: Page, config: EventBehaviourMockConfig = {}): Promise<void> {
+export async function applyEventBehaviourSessionCookies(
+  page: Page,
+  targetUrl = process.env.EXUI_BASE_URL ?? process.env.TEST_URL
+): Promise<void> {
+  const targetHostname = targetUrl ? new URL(targetUrl).hostname : '';
+  if (targetHostname !== 'localhost' && targetHostname !== '127.0.0.1') {
+    await applySessionCookies(page, 'STAFF_ADMIN');
+  }
+}
+
+export async function setupEventBehaviourShellMockRoutes(page: Page): Promise<void> {
   const userDetails = {
     userId: 'event-behaviour-user',
     forename: 'Event',
@@ -64,11 +75,7 @@ export async function setupEventBehaviourMockRoutes(page: Page, config: EventBeh
     roleCategory: 'LEGAL_OPERATIONS',
     roles: ['caseworker-event-behaviour'],
   };
-  await setupXuiAppShellBaseRoutes(page, {
-    userDetails,
-  });
-  await setupCaseworkerJurisdictionsRoute(page, [EVENT_BEHAVIOUR_JURISDICTION]);
-
+  await setupXuiAppShellBaseRoutes(page, { userDetails });
   await page.route('**/auth/isAuthenticated*', async (route) => {
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(true) });
   });
@@ -81,6 +88,11 @@ export async function setupEventBehaviourMockRoutes(page: Page, config: EventBeh
   await page.route('**/data/internal/profile*', async (route) => {
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(userDetails) });
   });
+}
+
+export async function setupEventBehaviourMockRoutes(page: Page, config: EventBehaviourMockConfig = {}): Promise<void> {
+  await setupEventBehaviourShellMockRoutes(page);
+  await setupCaseworkerJurisdictionsRoute(page, [EVENT_BEHAVIOUR_JURISDICTION]);
 
   let eventRecorded = false;
   const trigger = config.trigger ?? buildEventBehaviourTrigger();
@@ -93,6 +105,7 @@ export async function setupEventBehaviourMockRoutes(page: Page, config: EventBeh
         eventRecorded,
         eventReturnedByCaseView: config.eventReturnedByCaseView !== false,
         richTextReadValue: config.richTextReadValue,
+        caseFields: config.caseFields,
       })
     );
   });
@@ -136,6 +149,7 @@ export async function setupEventBehaviourMockRoutes(page: Page, config: EventBeh
           eventRecorded,
           eventReturnedByCaseView: config.eventReturnedByCaseView !== false,
           richTextReadValue: config.richTextReadValue,
+          caseFields: config.caseFields,
         }),
       submit?.abortErrorCode
     );
@@ -147,11 +161,7 @@ export async function openEventBehaviourJourney(
   caseDetailsPage: CaseDetailsPage,
   config: EventBehaviourMockConfig = {}
 ): Promise<void> {
-  const targetUrl = process.env.EXUI_BASE_URL ?? process.env.TEST_URL;
-  const targetHostname = targetUrl ? new URL(targetUrl).hostname : '';
-  if (targetHostname !== 'localhost' && targetHostname !== '127.0.0.1') {
-    await applySessionCookies(page, 'STAFF_ADMIN');
-  }
+  await applyEventBehaviourSessionCookies(page);
   await setupEventBehaviourMockRoutes(page, config);
   await caseDetailsPage.openCaseDetails(EVENT_BEHAVIOUR_JURISDICTION, EVENT_BEHAVIOUR_CASE_TYPE, EVENT_BEHAVIOUR_CASE_REFERENCE);
   if (config.eventReturnedByCaseView === false) {

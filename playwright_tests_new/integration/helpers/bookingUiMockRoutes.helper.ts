@@ -18,6 +18,7 @@ type BookingUiMockRoutesOptions = {
 };
 
 type BookingUiTestRoutesOptions = {
+  bootstrapUser?: Omit<TaskListBootstrapUserOptions, 'userId'>;
   onCreateBooking?: RouteHandler;
   onRefreshRoleAssignments?: RouteHandler;
 };
@@ -62,6 +63,10 @@ export async function setupBookingUiMockRoutes(page: Page, options: BookingUiMoc
       contentType: 'application/json',
       body: JSON.stringify(locationResponseBody),
     });
+  });
+
+  await page.route('**/workallocation/full-location*', async (route) => {
+    await route.fulfill({ json: locationResponseBody });
   });
 
   await page.route('**/am/getBookings', async (route) => {
@@ -117,7 +122,7 @@ export async function setupBookableBookingUiRoutesForTest(
   const existingBookingsMock = buildExistingBookingsMock(userId);
 
   await setupTaskListMockRoutes(page, buildMyTaskListMock(userId, 3), {
-    bootstrapUser: buildBookingUiBootstrapUser(userId),
+    bootstrapUser: { ...buildBookingUiBootstrapUser(userId), ...options.bootstrapUser },
   });
   await setupBookingUiMockRoutes(page, {
     locationResponseBody: singleLocationMock,

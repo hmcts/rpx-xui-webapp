@@ -3296,34 +3296,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@hmcts/media-viewer@npm:4.2.50":
-  version: 4.2.50
-  resolution: "@hmcts/media-viewer@npm:4.2.50"
-  dependencies:
-    "@swimlane/ngx-datatable": "npm:23.0.1"
-    moment-timezone: "npm:^0.6.2"
-    pdfjs-dist: "npm:^4.10.38"
-    socket.io-client: "npm:^4.8.0"
-    tslib: "npm:^2.3.0"
-    uuid: "npm:^11.1.1"
-  peerDependencies:
-    "@angular/animations": ^20.0.0
-    "@angular/cdk": ^20.0.0
-    "@angular/common": ^20.0.0
-    "@angular/core": ^20.0.0
-    "@angular/forms": ^20.0.0
-    "@angular/platform-browser": ^20.0.0
-    "@angular/router": ^20.0.0
-    "@ngrx/effects": ^20
-    "@ngrx/store": ^20
-    "@ngrx/store-devtools": ^20
-    ngx-chips: 3.0.0
-    rpx-xui-translation: 1.2.18
-    rxjs: ^7.8.2
-  checksum: 10/642baa810376bca319e325759ed6fb7cbb63f4f70d24afc0b2cf4175acc5623e65c5fba4b50dd72ce1eea00ede6dd65416367286016668c05de2c9a30c9e34c0
-  languageName: node
-  linkType: hard
-
 "@hmcts/nodejs-healthcheck@npm:^1.8.6":
   version: 1.8.6
   resolution: "@hmcts/nodejs-healthcheck@npm:1.8.6"

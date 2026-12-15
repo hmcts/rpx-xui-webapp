@@ -1,3 +1,4 @@
+import { safeJsonParse } from '@hmcts/ccd-case-ui-toolkit/json-utils';
 import {
   ChangeDetectorRef,
   Component,
@@ -9,6 +10,8 @@ import {
 } from '@angular/core';
 import { FormGroup } from '@angular/forms';
 import {
+  CurrentUserService,
+  CaseEditValidationError,
   CaseState,
   CaseType,
   DefinitionsService,
@@ -19,13 +22,15 @@ import {
   SearchResultViewItem,
   WindowService,
 } from '@hmcts/ccd-case-ui-toolkit';
+import { ChangeDetectorRef, Component, OnDestroy, OnInit, ViewChild, ViewEncapsulation } from '@angular/core';
+import { FormGroup } from '@angular/forms';
 import { FeatureToggleService } from '@hmcts/rpx-xui-common-lib';
 import { SharedCase } from '@hmcts/rpx-xui-common-lib';
 import { Store, select } from '@ngrx/store';
 import { BehaviorSubject, Observable, Subject, Subscription, combineLatest, of } from 'rxjs';
 import { filter, mergeMap, take, takeUntil } from 'rxjs/operators';
+import { ErrorMessage } from '../../../app/models';
 import { AppConfig } from '../../../app/services/ccd-config/ccd-case.config';
-import { safeJsonParse } from '@hmcts/ccd-case-ui-toolkit';
 import * as fromRoot from '../../../app/store';
 import { OrganisationDetails } from '../../../organisation/models';
 import * as fromStore from '../../../organisation/store';
@@ -58,7 +63,7 @@ export class CaseListComponent implements OnInit, OnDestroy {
 
   public jurisdiction$: Observable<Jurisdiction>;
   public caseType$: Observable<CaseType>;
-  public caseState$: Observable<CaseState>;
+  public caseState$: Observable<CaseState[]>;
   public resultView$: Observable<SearchResultView>;
   public paginationMetadata$: Observable<PaginationMetadata>;
   public metadataFields$: Observable<string[]>;
@@ -77,7 +82,7 @@ export class CaseListComponent implements OnInit, OnDestroy {
 
   public jurisdiction: Jurisdiction;
   public caseType: CaseType;
-  public caseState: CaseState;
+  public caseState: CaseState[];
   public resultView: SearchResultView;
   public paginationMetadata: PaginationMetadata = new PaginationMetadata();
   public metadataFields: string[];
@@ -108,6 +113,8 @@ export class CaseListComponent implements OnInit, OnDestroy {
   public organisationDetails: Partial<OrganisationDetails>;
 
   public resultViewIsReady: boolean = false;
+  public filterValidationError: ErrorMessage | null = null;
+  public caseEditValidationErrors: CaseEditValidationError[] = [];
 
   private readonly unsubscribe$ = new Subject();
 
@@ -167,7 +174,7 @@ export class CaseListComponent implements OnInit, OnDestroy {
 
     this.triggerQuery();
 
-    this.userDetails = this.store.pipe(select(fromRoot.getUserDetails)) as unknown as Observable<any>;
+    this.userDetails = CurrentUserService.selectUserDetails(this.store, fromRoot.getUserDetails) as unknown as Observable<any>;
     this.pIsCaseShareVisible$ = combineLatest([this.userDetails, this.shareableJurisdictions$, this.jurisdiction$]).pipe(
       mergeMap((project) => {
         this.cd.detectChanges();
@@ -260,9 +267,7 @@ export class CaseListComponent implements OnInit, OnDestroy {
     this.caseType = {
       ...result[1],
     };
-    this.caseState = {
-      ...result[2],
-    };
+    this.caseState = this.toCaseStateArray(result[2]);
     this.metadataFields = {
       ...result[3],
     };
@@ -333,13 +338,13 @@ export class CaseListComponent implements OnInit, OnDestroy {
         : null;
       jurisdictionFromLS = { id: this.selected.jurisdiction.id };
       caseTypeGroupFromLS = { id: this.selected.caseType.id };
-      caseStateGroupFromLS = { id: this.selected.caseState ? this.selected.caseState.id : null };
+      caseStateGroupFromLS = this.toCaseStateArray(this.selected.caseState);
     } else if (this.savedQueryParams) {
       this.savedQueryParams = safeJsonParse(localStorage.getItem(SAVED_QUERY_PARAM_LOC_STORAGE), null);
       formGroupFromLS = safeJsonParse(localStorage.getItem(FORM_GROUP_VAL_LOC_STORAGE), null);
       jurisdictionFromLS = { id: this.savedQueryParams.jurisdiction };
       caseTypeGroupFromLS = { id: this.savedQueryParams['case-type'] };
-      caseStateGroupFromLS = { id: this.savedQueryParams['case-state'] };
+      caseStateGroupFromLS = this.toCaseStateArray(this.savedQueryParams['case-state']);
     }
 
     const metadataFieldsGroupFromLS = ['[CASE_REFERENCE]', '[CREATED_DATE]'];
@@ -370,7 +375,7 @@ export class CaseListComponent implements OnInit, OnDestroy {
       selected: {
         jurisdiction,
         caseType,
-        caseState,
+        caseState: this.toCaseStateArray(caseState),
         metadataFields,
         formGroup: {
           value: formGroupValues ? formGroupValues : {},
@@ -381,6 +386,13 @@ export class CaseListComponent implements OnInit, OnDestroy {
       sortParameters,
     };
   };
+
+  private toCaseStateArray(caseState: CaseState | CaseState[] | string): CaseState[] {
+    const states = Array.isArray(caseState) ? caseState : caseState ? [caseState] : [];
+    return states
+      .flatMap((state) => (typeof state === 'string' ? state.split(',').map((id) => ({ id })) : [state]))
+      .filter((state) => !!state && !!state.id) as CaseState[];
+  }
 
   /**
    * Display the name seen on the toggle button.
@@ -417,6 +429,16 @@ export class CaseListComponent implements OnInit, OnDestroy {
    * to dispatch an Action to get the Pagination Metadata for the filter selection.
    */
   public applyFilter(event) {
+    if (this.caseEditValidationErrors?.length > 0) {
+      this.filterValidationError = {
+        title: 'There is a problem',
+        description: 'Check the form for errors and try again.',
+        multiple: true,
+        errors: this.caseEditValidationErrors.map((err: CaseEditValidationError) => ({ error: err.message, name: err.id })),
+      };
+      window.scrollTo(0, 0);
+      return;
+    }
     this.page = event.selected.page;
     this.selected = event.selected;
     // EUI-2906. Reset the sort order when changing the filter.
@@ -516,5 +538,11 @@ export class CaseListComponent implements OnInit, OnDestroy {
         sessionStorage.setItem('organisationDetails', JSON.stringify(this.organisationDetails));
       }
     });
+  }
+
+  public handleValidationErrors(validationErrors: CaseEditValidationError[]) {
+    // Handle validation errors from the workbasket filters
+    this.caseEditValidationErrors = validationErrors;
+    this.filterValidationError = null;
   }
 }

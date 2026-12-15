@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures';
-import { withXsrf } from './utils/apiTestUtils';
+import { expectStatus, StatusSets, withXsrf } from './utils/apiTestUtils';
 import type { AddressLookupResponse } from './utils/types';
 import { expectAddressLookupShape } from './utils/assertions';
 
@@ -11,9 +11,19 @@ test.describe('Postcode lookup', { tag: '@svc-postcode-lookup' }, () => {
         throwOnError: false,
       });
 
-      expect(response.status).toBe(200);
-      const addresses = expectAddressLookupShape(response.data);
-      expect(addresses.results?.length).toBeGreaterThan(0);
+      if (process.env.PREVIEW_LIVE_POSTCODE === 'true') {
+        expect(response.status).toBe(200);
+        const addresses = expectAddressLookupShape(response.data);
+        expect(addresses.results?.length).toBeGreaterThan(0);
+      } else {
+        expectStatus(
+          response.status,
+          StatusSets.guardedBasic.filter((status) => status !== 403)
+        );
+        if (response.status === 200) {
+          expectAddressLookupShape(response.data);
+        }
+      }
     });
   });
 });

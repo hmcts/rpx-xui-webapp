@@ -1,6 +1,5 @@
-import { CurrentUserService, CasesService } from '@hmcts/ccd-case-ui-toolkit';
 import { Component, ChangeDetectionStrategy } from '@angular/core';
-import { CasesService, safeJsonParse } from '@hmcts/ccd-case-ui-toolkit';
+import { CasesService, CurrentUserService } from '@hmcts/ccd-case-ui-toolkit';
 import { take } from 'rxjs/operators';
 import { AppUtils } from '../../../app/app-utils';
 import { UserRole } from '../../../app/models';

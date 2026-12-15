@@ -43,12 +43,16 @@ describe('WA Supported Jurisdictions', () => {
     config = require('../configuration');
     getConfigValueStub = sandbox.stub(config, 'getConfigValue');
     getConfigValueStub.withArgs('services.locationref.api').returns('http://test-api');
-    getConfigValueStub.withArgs('waSupportedJurisdictions').returns('IA,CIVIL,PRIVATELAW,PUBLICLAW,EMPLOYMENT,ST_CIC,PROBATE');
+    getConfigValueStub
+      .withArgs('waSupportedJurisdictions')
+      .returns('IA,CIVIL,PRIVATELAW,PUBLICLAW,EMPLOYMENT,ST_CIC,PCS,DIVORCE,PROBATE');
 
     // require the modules after stubbing
     http = require('../lib/http');
     proxy = require('../lib/proxy');
     utils = require('../utils');
+    const { OrgServicesCache } = require('../ref-data/orgServicesCache');
+    OrgServicesCache.clear();
     const logger = log4jui.getLogger('wa-supported-jurisdictions');
     errorLogStub = sandbox.stub();
     sandbox
@@ -167,7 +171,7 @@ describe('WA Supported Jurisdictions', () => {
     it('should get supported jurisdictions', async () => {
       await waSupportedJurisdictions.getWASupportedJurisdictions(req, res, next);
 
-      const response = ['IA', 'CIVIL', 'PRIVATELAW', 'PUBLICLAW', 'EMPLOYMENT', 'ST_CIC', 'PROBATE'];
+      const response = ['IA', 'CIVIL', 'PRIVATELAW', 'PUBLICLAW', 'EMPLOYMENT', 'ST_CIC', 'PCS', 'DIVORCE', 'PROBATE'];
       expect(res.send).to.have.been.calledWith(response);
       expect(res.status).to.have.been.calledWith(200);
       expect(next).not.to.have.been.called;
@@ -198,7 +202,18 @@ describe('WA Supported Jurisdictions', () => {
 
       await waSupportedJurisdictions.getWASupportedJurisdictions(req, res, next);
 
-      expect(res.send).to.have.been.calledWith(['IA', 'CIVIL', 'PRIVATELAW', 'PUBLICLAW', 'EMPLOYMENT', 'ST_CIC', 'SSCS']);
+      expect(res.send).to.have.been.calledWith([
+        'IA',
+        'CIVIL',
+        'PRIVATELAW',
+        'PUBLICLAW',
+        'EMPLOYMENT',
+        'ST_CIC',
+        'PCS',
+        'DIVORCE',
+        'PROBATE',
+        'SSCS',
+      ]);
     });
 
     it('should add configured jurisdictions when the current user is identified by id', async () => {
@@ -207,7 +222,18 @@ describe('WA Supported Jurisdictions', () => {
 
       await waSupportedJurisdictions.getWASupportedJurisdictions(req, res, next);
 
-      expect(res.send).to.have.been.calledWith(['IA', 'CIVIL', 'PRIVATELAW', 'PUBLICLAW', 'EMPLOYMENT', 'ST_CIC', 'SSCS']);
+      expect(res.send).to.have.been.calledWith([
+        'IA',
+        'CIVIL',
+        'PRIVATELAW',
+        'PUBLICLAW',
+        'EMPLOYMENT',
+        'ST_CIC',
+        'PCS',
+        'DIVORCE',
+        'PROBATE',
+        'SSCS',
+      ]);
     });
 
     it('should use only the global jurisdictions when the current user has no override', async () => {
@@ -216,7 +242,17 @@ describe('WA Supported Jurisdictions', () => {
 
       await waSupportedJurisdictions.getWASupportedJurisdictions(req, res, next);
 
-      expect(res.send).to.have.been.calledWith(['IA', 'CIVIL', 'PRIVATELAW', 'PUBLICLAW', 'EMPLOYMENT', 'ST_CIC']);
+      expect(res.send).to.have.been.calledWith([
+        'IA',
+        'CIVIL',
+        'PRIVATELAW',
+        'PUBLICLAW',
+        'EMPLOYMENT',
+        'ST_CIC',
+        'PCS',
+        'DIVORCE',
+        'PROBATE',
+      ]);
     });
 
     it('should ignore an invalid user override configuration', async () => {
@@ -225,7 +261,17 @@ describe('WA Supported Jurisdictions', () => {
 
       await waSupportedJurisdictions.getWASupportedJurisdictions(req, res, next);
 
-      expect(res.send).to.have.been.calledWith(['IA', 'CIVIL', 'PRIVATELAW', 'PUBLICLAW', 'EMPLOYMENT', 'ST_CIC']);
+      expect(res.send).to.have.been.calledWith([
+        'IA',
+        'CIVIL',
+        'PRIVATELAW',
+        'PUBLICLAW',
+        'EMPLOYMENT',
+        'ST_CIC',
+        'PCS',
+        'DIVORCE',
+        'PROBATE',
+      ]);
       expect(next).not.to.have.been.called;
     });
   });
@@ -234,7 +280,17 @@ describe('WA Supported Jurisdictions', () => {
     it('should get only the list of supported jurisdictions', () => {
       const jurisdictionList = waSupportedJurisdictions.getWASupportedJurisdictionsList();
 
-      expect(jurisdictionList).to.deep.equal(['IA', 'CIVIL', 'PRIVATELAW', 'PUBLICLAW', 'EMPLOYMENT', 'ST_CIC', 'PROBATE']);
+      expect(jurisdictionList).to.deep.equal([
+        'IA',
+        'CIVIL',
+        'PRIVATELAW',
+        'PUBLICLAW',
+        'EMPLOYMENT',
+        'ST_CIC',
+        'PCS',
+        'DIVORCE',
+        'PROBATE',
+      ]);
       expect(errorLogStub).not.to.have.been.called;
     });
 
@@ -408,14 +464,16 @@ describe('WA Supported Jurisdictions', () => {
 
       const result = waSupportedJurisdictions.generateServices(refData);
 
-      expect(result).to.have.lengthOf(7);
+      expect(result).to.have.lengthOf(9);
       expect(result[0]).to.deep.equal({ serviceId: 'IA', serviceName: 'Immigration and Asylum' });
       expect(result[1]).to.deep.equal({ serviceId: 'CIVIL', serviceName: 'Civil' });
       expect(result[2]).to.deep.equal({ serviceId: 'PRIVATELAW', serviceName: 'Private Law' });
       expect(result[3]).to.deep.equal({ serviceId: 'PUBLICLAW', serviceName: 'PUBLICLAW' });
       expect(result[4]).to.deep.equal({ serviceId: 'EMPLOYMENT', serviceName: 'EMPLOYMENT' });
       expect(result[5]).to.deep.equal({ serviceId: 'ST_CIC', serviceName: 'ST_CIC' });
-      expect(result[6]).to.deep.equal({ serviceId: 'PROBATE', serviceName: 'Probate' });
+      expect(result[6]).to.deep.equal({ serviceId: 'PCS', serviceName: 'PCS' });
+      expect(result[7]).to.deep.equal({ serviceId: 'DIVORCE', serviceName: 'DIVORCE' });
+      expect(result[8]).to.deep.equal({ serviceId: 'PROBATE', serviceName: 'Probate' });
     });
 
     it('should handle empty ref data', () => {

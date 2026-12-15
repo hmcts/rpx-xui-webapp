@@ -49,5 +49,6 @@ export function resolveHearingJourneyIdentity(
     throw new Error('The four-user hearing pool check requires repetition indices 0 through 3.');
   }
 
-  return resolveHearingManagerUserIdentifier(`HEARING_MANAGER_CR84_ON-${repeatIndex + 1}`, undefined, env);
+  const repeatedUserIdentifier: HearingManagerUserIdentifier = `HEARING_MANAGER_CR84_ON-${repeatIndex + 1}`;
+  return resolveHearingManagerUserIdentifier(repeatedUserIdentifier, undefined, env);
 }

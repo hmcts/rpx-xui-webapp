@@ -16,10 +16,13 @@ assert start >= 0 : 'Preview needs a smoke skip hook before the library invokes 
 def runSuites = source.substring(source.indexOf('def runPreviewPlaywrightSuites('), source.indexOf('withPipeline(type, product, component)'))
 def callbacks = source.substring(start, source.indexOf("    afterAlways('smoketest:aat')", start))
 
-def validate = { accessibilityOnly, includeAccessibility, standardFailure, expected, legacyAccessibilityOnly = null ->
+def validate = { accessibilityOnly, includeAccessibility, standardFailure, expected, legacyAccessibilityOnly = null, hearingPool = false, executeE2E = false ->
     def calls = []
-    def env = [:]
+    def env = [TEST_URL: 'https://preview.aat.platform.hmcts.net']
     def context = new Binding([
+        hearingsPoolOnly: hearingPool,
+        playwrightTargetOverrides: ['TEST_ENV=demo', 'TEST_URL=https://manage-case.demo.platform.hmcts.net'],
+        playwrightE2eCommand: 'playwright test --config=playwright.hearings-pool.config.ts',
         params: [
             RUN_PLAYWRIGHT_ACCESSIBILITY_ONLY: accessibilityOnly,
             INCLUDE_PLAYWRIGHT_ACCESSIBILITY: includeAccessibility,
@@ -37,12 +40,17 @@ def validate = { accessibilityOnly, includeAccessibility, standardFailure, expec
         parallel: { suites ->
             assert suites.failFast == false
             calls.addAll(suites.keySet().findAll { it != 'failFast' })
+            if (executeE2E) suites.playwrightE2E()
             if (standardFailure) throw standardFailure
         },
-        withEnv: { vars, body -> body() },
+        withEnv: { vars, body ->
+            def previous = new LinkedHashMap(env)
+            vars.each { item -> def parts = item.split('=', 2); env[parts[0]] = parts.length > 1 ? parts[1] : '' }
+            try { body() } finally { env.clear(); env.putAll(previous) }
+        },
         load: { name -> [prepare: { true }, publish: { channel, phase, reports -> }] },
         resolveIntegrationRunConfigs: { phase ->
-            assert !expected.equals(['accessibility'])
+            assert !expected.equals(['accessibility']) && !hearingPool
             [[reportDir: 'integration-reports']]
         },
         channel: '#test',
@@ -50,9 +58,17 @@ def validate = { accessibilityOnly, includeAccessibility, standardFailure, expec
         playwrightAccessibilityReportDir: 'accessibility-reports',
         playwrightAccessibilityReportFile: 'index.html',
         yarnBuilder: [yarn: { command ->
-            assert command == 'test:accessibility:playwright'
-            calls << 'accessibility'
+            if (executeE2E) {
+                assert command == 'playwright test --config=playwright.hearings-pool.config.ts'
+                assert env.TEST_ENV == 'demo'
+                assert env.TEST_URL == 'https://manage-case.demo.platform.hmcts.net'
+            } else {
+                assert command == 'test:accessibility:playwright'
+                calls << 'accessibility'
+            }
         }],
+        ensureHtmlReportForPublishing: { dir, file, name, outcome -> },
+        publishPlaywrightJUnit: { file, outcome -> assert outcome == 'completed' },
         assertHtmlReportExists: { dir, file -> },
         publishPlaywrightAccessibilityReport: { label -> },
         recordPlaywrightLoadEvent: { file, label, state -> },
@@ -87,4 +103,5 @@ validate(false, false, failure, standard)
 validate(false, true, failure, standard + 'accessibility')
 validate(false, true, interrupted.getDeclaredConstructor().newInstance(), standard)
 validate(false, true, aborted.getDeclaredConstructor(String).newInstance('script returned exit code 143'), standard)
+validate(false, false, null, ['playwrightE2E'], null, true, true)
 println 'Preview checkbox matrix passed'

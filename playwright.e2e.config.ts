@@ -36,7 +36,7 @@ const resolveOdhinTitle = (env: EnvMap = process.env): string => {
   return env.PLAYWRIGHT_INCLUDE_A11Y === 'true' ? 'RPX-XUI-WEBAPP Accessibility' : 'RPX-XUI-WEBAPP Playwright E2E';
 };
 
-const buildConfig = (env: EnvMap = process.env) => {
+export const buildConfig = (env: EnvMap = process.env) => {
   const e2eEnv = withPlaywrightTagsAlias(env);
   const temporaryProbePattern = '**/_tmp_*.spec.ts';
   const localWorktreeTestIgnorePatterns = resolveLocalWorktreeTestIgnorePatterns();

@@ -113,7 +113,7 @@ function run() {
     MANAGE_CASES_BASE_URL: target.origin + '/cases',
     PW_TARGET_PREFLIGHT: 'true',
     PW_SESSION_DIR: stateDir,
-    PW_IDENTITY_LEASE_DIR: path.join(stateDir, 'identity-leases'),
+    PW_IDENTITY_LEASE_DIR: path.join(stateBase, 'identity-leases'),
     PW_E2E_CCD_SETUP_GATE_DIR: path.join(stateDir, 'ccd-case-setup'),
     PW_DYNAMIC_ORGANISATION_RUN_ID: path.basename(stateDir),
     PW_DYNAMIC_ORGANISATION_CACHE_DIR: path.join(stateDir, 'dynamic-organisations'),

@@ -107,7 +107,7 @@ test.describe('Jenkins Playwright report publication', { tag: '@svc-internal' },
     expect(nightlySource).toContain("archiveArtifacts(allowEmptyArchive: false, artifacts: 'build-summary.json')");
     expect(source).toContain("archiveArtifacts(allowEmptyArchive: false, artifacts: 'build-summary.json')");
     expect(source).toContain(
-      "writeBuildSummary('preview', [[suite: 'Smoke', path: 'functional-output/tests/playwright-smoke/odhin-report/ci-evidence/playwright.json']] + failureReports)"
+      "writeBuildSummary('preview', (hearingsPoolOnly ? [] : [[suite: 'Smoke', path: 'functional-output/tests/playwright-smoke/odhin-report/ci-evidence/playwright.json']]) + failureReports)"
     );
     expect(source).toContain(
       "writeBuildSummary('aat', [[suite: 'Smoke', path: 'functional-output/tests/playwright-smoke/odhin-report/ci-evidence/playwright.json']] + failureReports)"
@@ -135,14 +135,9 @@ test.describe('Jenkins Playwright report publication', { tag: '@svc-internal' },
     expect(fallbackCount(nightlySource, 'Nightly Playwright E2E Cross Browser')).toBe(1);
     expect(fallbackCount(nightlySource, 'Nightly API Functional Test')).toBe(1);
     assertPostRunFallback(source, "stage('API Tests')", "yarnBuilder.yarn('test:api:pw:raw')", 'PREVIEW API Functional Test');
-    assertPostRunFallback(
-      source,
-      "stage('Playwright E2E')",
-      "yarnBuilder.yarn('test:playwrightE2E:raw')",
-      'PREVIEW Playwright E2E'
-    );
+    assertPostRunFallback(source, "stage('Playwright E2E')", 'yarnBuilder.yarn(playwrightE2eCommand)', 'PREVIEW Playwright E2E');
     assertPostRunFallback(source, "stage('API Tests')", "yarnBuilder.yarn('test:api:pw:raw')", 'AAT API Functional Test');
-    assertPostRunFallback(source, "stage('Playwright E2E')", "yarnBuilder.yarn('test:playwrightE2E:raw')", 'AAT Playwright E2E');
+    assertPostRunFallback(source, "stage('Playwright E2E')", 'yarnBuilder.yarn(playwrightE2eCommand)', 'AAT Playwright E2E');
     assertPostRunFallback(
       nightlySource,
       "stage('API Tests')",

@@ -1,7 +1,7 @@
 # Manage Cases
 
 To generate an environment-specific Playwright profile from Azure Key Vault,
-use the checked-in template [`.env.example`](./.env.example) with the population script:
+use the checked-in template [`playwright_tests_new/.env.example`](./playwright_tests_new/.env.example) with the population script:
 
 ```bash
 yarn env:populate:aat
@@ -13,7 +13,7 @@ Use `demo` instead of `aat` when needed:
 yarn env:populate:demo
 ```
 
-This writes `.env.aat` or `.env.demo` in the repo root using `.env.example`
+This writes `.env.aat` or `.env.demo` in the repo root using `playwright_tests_new/.env.example`
 plus any Azure Key Vault secrets tagged with `e2e=<ENV_VAR_NAME>`. The selected
 file is gitignored and must not be committed; populating one environment never
 rewrites the other.
@@ -126,15 +126,15 @@ Detailed suite documentation and architecture:
 ### Test layers and commands
 
 - **E2E UI journeys (browser + backend):**
-  - AAT: `yarn test:playwrightE2E`
-  - DEMO: `TEST_URL=https://manage-case.demo.platform.hmcts.net/ yarn test:playwrightE2E`
+  - AAT: `yarn test:playwright:env aat --config=playwright.e2e.config.ts`
+  - DEMO: `yarn test:playwright:env demo --config=playwright.e2e.config.ts`
   - ITHC: `TEST_URL=https://manage-case.ithc.platform.hmcts.net/ yarn test:playwrightE2E`
-  - Local app target: `TEST_URL=http://localhost:3000 yarn test:playwrightE2E`
+  - Local app target: `yarn test:playwright:env local --config=playwright.e2e.config.ts`
 - **Integration tests (UI with mocked backend routes):**
-  - AAT: `yarn test:playwright:integration`
-  - DEMO: `TEST_URL=https://manage-case.demo.platform.hmcts.net/ yarn test:playwright:integration`
+  - AAT: `yarn test:playwright:env aat --config=playwright.integration.config.ts`
+  - DEMO: `yarn test:playwright:env demo --config=playwright.integration.config.ts`
   - ITHC: `TEST_URL=https://manage-case.ithc.platform.hmcts.net/ yarn test:playwright:integration`
-  - Local app target with Playwright route mocks: `TEST_URL=http://localhost:3000 EXUI_BASE_URL=http://localhost:3000 PLAYWRIGHT_SKIP_INSTALL=true yarn test:playwright:integration`
+  - Local app target with Playwright route mocks: `yarn test:playwright:env local --config=playwright.integration.config.ts`
 - **API functional tests (Playwright node-api project):**
   - `yarn test:api:pw`
   - DEMO: `yarn test:playwright:env demo --project=node-api`
@@ -142,6 +142,25 @@ Detailed suite documentation and architecture:
   - With coverage/report copy: `yarn test:api:pw:coverage`
 
 Populate the environment-specific settings with `yarn env:populate:playwright:aat` or `yarn env:populate:playwright:demo`. Use `yarn test:playwright:env aat --project=node-api` or `yarn test:playwright:env demo --project=node-api` for the corresponding API run. For ITHC, export credentials using the approved local secret mechanism.
+
+### Four-user PRL hearing verification
+
+Populate this checkout with `yarn env:populate:playwright:demo`, then run:
+
+```sh
+yarn test:playwright:env demo --config=playwright.hearings-pool.config.ts
+```
+
+The dedicated configuration requires four distinct numbered CR84 ON users and enabled
+fresh-case setup. It runs the hearing submission journey four times in four workers,
+with no retries. The normal profile launcher isolates sessions and reports for each run.
+Use `aat` with its separately populated profile when targeting AAT.
+
+On the Jenkins PR job, choose **Build with Parameters**, set **TEST_ENV=demo**, leave
+**TEST_URL** and **S2S_URL** empty, and select **RUN_PRL_HEARINGS_POOL**. Jenkins reads
+`rpx-demo` and runs the same configuration. This mode reports only the hearing pool
+check; it does not establish full-suite acceptance. Leave the checkbox clear for the
+standard suite. Ordinary AAT PR checks keep their preview target; selecting Demo uses the shared Demo application. Do not select an accessibility mode with the pool check.
 
 ### How tests operate
 
@@ -246,7 +265,7 @@ Generate `.env.demo` for demo:
 yarn env:populate:demo
 ```
 
-Optional custom output path and template:
+Optional custom output path:
 
 ```bash
 bash ./scripts/populate-playwright-env-from-keyvault.sh aat /tmp/xui.env
@@ -254,10 +273,10 @@ bash ./scripts/populate-playwright-env-from-keyvault.sh aat /tmp/xui.env
 
 What the script does:
 
-- reads [`.env.example`](./.env.example)
+- reads [`playwright_tests_new/.env.example`](./playwright_tests_new/.env.example)
 - looks up secrets in Azure Key Vault using the `e2e=<ENV_VAR_NAME>` tag
 - writes the resolved values into the selected profile file atomically
-- applies compatibility fills for `CLIENT_ID`, `CREATE_USER_CLIENT_ID`, `CREATE_USER_CLIENT_SECRET`, `IDAM_API_URL`, `MANAGE_CASE_REDIRECT_URI`, `SOLICITOR_CASE_TYPE`, and `SOLICITOR_JURISDICTION`
+- fills required IDAM, Work Allocation and FPL credentials from their canonical secret names when a tag did not supply them
 - leaves blank values in place when a value is intentionally local-only or no tagged secret exists
 
 Notes:
@@ -268,7 +287,7 @@ Notes:
 
 ### Adding new usernames and passwords to Azure Key Vault
 
-If you add a new credential to [`.env.example`](./.env.example), you must add it
+If you add a new credential to [`playwright_tests_new/.env.example`](./playwright_tests_new/.env.example), you must add it
 to the relevant Key Vault with the correct `e2e` tag so the population script
 can write it into the selected environment profile.
 
@@ -279,7 +298,7 @@ Use these vaults:
 
 Important rules:
 
-- The env var name must exist in [`.env.example`](./.env.example).
+- The env var name must exist in [`playwright_tests_new/.env.example`](./playwright_tests_new/.env.example).
 - The secret is matched by `tags.e2e`, not by the secret name.
 - If the same key is needed in both environments, create or update it in both
   `rpx-aat` and `rpx-demo`.
@@ -346,7 +365,7 @@ yarn env:populate:playwright:demo
 
 Quick checklist when adding a new credential:
 
-- add the placeholder key to [`.env.example`](./.env.example) if it is missing
+- add the placeholder key to [`playwright_tests_new/.env.example`](./playwright_tests_new/.env.example) if it is missing
 - create or update the secret in `rpx-aat` and/or `rpx-demo`
 - set `--tags e2e=<EXACT_ENV_VAR_NAME>`
 - rerun the env population command for the target environment

@@ -2,6 +2,7 @@ import { createLogger, IdamUtils } from '@hmcts/playwright-common';
 import { request } from '@playwright/test';
 import type { APIRequestContext } from '@playwright/test';
 import * as dotenv from 'dotenv';
+import { redactText } from '../../../common/reporters/failure-context.cjs';
 
 if (!process.env.PW_ENV_FILE) {
   dotenv.config({ path: process.env.DOTENV_CONFIG_PATH ?? '.env' });
@@ -515,6 +516,8 @@ export async function createPrlHearingsCase(
     const caseInfo = await getCaseInfo(apiContext, config, courtAdminToken, serviceToken, caseReference);
     const caseManagementLocation = validateCreatedCase(caseInfo, primaryLocation);
     return { caseReference, caseManagementLocation };
+  } catch (error) {
+    throw new Error(redactText(error instanceof Error ? error.message : 'PRL hearings setup failed'));
   } finally {
     await apiContext.dispose();
   }
@@ -564,6 +567,8 @@ export async function findPrlWorkAllocationCourt(
       (await getBearerToken({ username: config.courtAdminUsername, password: config.courtAdminPassword }, config));
     const serviceToken = await getServiceToken(apiContext, config, config.serviceMicroservice);
     return await findFirstPassingPrlWorkAllocationCourt(apiContext, config, bearerToken, serviceToken, primaryLocations);
+  } catch (error) {
+    throw new Error(redactText(error instanceof Error ? error.message : 'PRL hearings setup failed'));
   } finally {
     await apiContext.dispose();
   }

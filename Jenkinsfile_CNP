@@ -56,6 +56,11 @@ properties([
             description: 'Optional comma/space separated Playwright integration tags to exclude; overrides playwright_tests_new/integration/tag-filter.json. Examples: @integration-manage-tasks, @integration-case-list @integration-welsh-language, @none to clear repo defaults'
         ),
         booleanParam(
+            name: 'RUN_PRL_HEARINGS_POOL',
+            defaultValue: false,
+            description: 'Verify the four numbered PRL hearing-manager users with fresh cases and four parallel hearing submissions. Runs only this E2E check; not full-suite acceptance.'
+        ),
+        booleanParam(
             name: 'PLAYWRIGHT_IGNORE_GLOBAL_EXCLUDES',
             defaultValue: false,
             description: 'Bypass Key Vault-backed Playwright global exclusions for a verification run that is fixing an excluded test.'
@@ -558,11 +563,19 @@ def runPlaywrightIntegrationProfileMatrix = { String testType, String reportName
 }
 
 def branchesToSync = ['perftest', 'ithc']
+def playwrightTargetOverrides = []
 
 def configuredPlaywrightEnvironment = (params.TEST_ENV ?: 'aat').trim().toLowerCase()
+def hearingsPoolOnly = params.RUN_PRL_HEARINGS_POOL == true
+if (hearingsPoolOnly && (params.RUN_PLAYWRIGHT_ACCESSIBILITY_ONLY == true ||
+    params.RUN_PLAYWRIGHT_ACCESSIBILITY == true || params.INCLUDE_PLAYWRIGHT_ACCESSIBILITY == true)) {
+    error('Select either the PRL hearing pool check or an accessibility mode, not both.')
+}
+def playwrightE2eCommand = hearingsPoolOnly
+    ? 'playwright test --config=playwright.hearings-pool.config.ts'
+    : 'test:playwrightE2E:raw'
 
-def configurePlaywrightEnvironment = {
-    def targetEnvironment = configuredPlaywrightEnvironment
+def configurePlaywrightEnvironment(String targetEnvironment, boolean useSharedTarget) {
     if (!(targetEnvironment in ['aat', 'demo'])) {
         error("Unsupported TEST_ENV '${targetEnvironment}'. Use 'aat' or 'demo'.")
     }
@@ -589,9 +602,13 @@ def configurePlaywrightEnvironment = {
     }
 
     env.TEST_ENV = targetEnvironment
-    env.TEST_URL = targetUrl
     env.S2S_URL = targetS2sUrl
     echo "Configured Playwright target: ${targetEnvironment} (${targetUrl})"
+    return useSharedTarget ? [
+        "TEST_ENV=${targetEnvironment}", "TEST_TYPE=${targetEnvironment.toUpperCase()}",
+        "TEST_URL=${targetUrl}", "EXUI_BASE_URL=${targetUrl}", "MANAGE_CASES_BASE_URL=${targetUrl}/cases",
+        "S2S_URL=${targetS2sUrl}", "CITIZEN_FRONTEND_BASE_URL=https://privatelaw.${targetEnvironment}.platform.hmcts.net/"
+    ].collect { it.toString() } : []
 }
 
 def secrets = [
@@ -821,9 +838,16 @@ def runPreviewPlaywrightSuites(boolean previewAccessibilityOnly, boolean include
 
 withPipeline(type, product, component) {
 
+    if (hearingsPoolOnly && !(env.BRANCH_NAME ?: '').startsWith('PR-')) {
+        error('RUN_PRL_HEARINGS_POOL is supported on PR jobs only; use the profile launcher locally.')
+    }
     enableSlackNotifications(channel)
     loadVaultSecrets(secrets)
-    configurePlaywrightEnvironment()
+    // Ordinary PR checks exercise their preview; Demo and explicit pool checks use the shared target.
+    playwrightTargetOverrides = configurePlaywrightEnvironment(
+        configuredPlaywrightEnvironment,
+        hearingsPoolOnly || configuredPlaywrightEnvironment == 'demo' || !(env.BRANCH_NAME ?: '').startsWith('PR-')
+    )
     env.PW_CIVIL_CASE_FLAGS_COURT_STAFF_ALIAS = 'CIVIL_COURT_STAFF'
     env.MICROSERVICE = env.MICROSERVICE ?: 'xui_webapp'
     env.S2S_MICROSERVICE_NAME = env.S2S_MICROSERVICE_NAME ?: env.MICROSERVICE
@@ -932,12 +956,12 @@ withPipeline(type, product, component) {
     def includeAccessibility = params.INCLUDE_PLAYWRIGHT_ACCESSIBILITY == true
 
     before('smoketest:preview') {
-        env.PW_SKIP_PREVIEW_SMOKE = accessibilityOnly.toString()
+        env.PW_SKIP_PREVIEW_SMOKE = (accessibilityOnly || hearingsPoolOnly).toString()
     }
 
     afterAlways('smoketest:preview') {
         env.PW_SKIP_PREVIEW_SMOKE = 'false'
-        if (!accessibilityOnly) {
+        if (!accessibilityOnly && !hearingsPoolOnly) {
             recordPlaywrightLoadEvent(ciLoadProfileEventsFile, 'PREVIEW smoke report publish', 'start')
             publishHTML([
                 allowMissing         : true,
@@ -954,7 +978,9 @@ withPipeline(type, product, component) {
         stage('Preview Functional Tests (Parallel Report Gathering)') {
             def previewLoadProfileEvents = playwrightLoadProfileEventsFile('preview')
             def failureSummary = load 'scripts/notify-playwright-failures.groovy'
-            def failureReports = accessibilityOnly ? [] : [
+            def failureReports = accessibilityOnly ? [] : hearingsPoolOnly ? [
+                [suite: 'E2E', path: 'functional-output/tests/playwright-e2e/odhin-report/ci-evidence/playwright.json']
+            ] : [
                 [suite: 'API', path: 'functional-output/tests/playwright-api/odhin-report/ci-evidence/playwright.json'],
                 [suite: 'E2E', path: 'functional-output/tests/playwright-e2e/odhin-report/ci-evidence/playwright.json']
             ] + resolveIntegrationRunConfigs('preview').collect { run ->
@@ -981,7 +1007,9 @@ withPipeline(type, product, component) {
                             ]) {
                                 try {
                                     recordPlaywrightLoadEvent(playwrightLoadProfileEventsFile('preview'), 'API', 'start')
-                                    yarnBuilder.yarn('test:api:pw:raw')
+                                    withEnv(playwrightTargetOverrides) {
+                                        yarnBuilder.yarn('test:api:pw:raw')
+                                    }
                                     apiOutcome = 'completed'
                                 } catch (Exception e) {
                                     if (e instanceof org.jenkinsci.plugins.workflow.steps.FlowInterruptedException) {
@@ -1018,7 +1046,9 @@ withPipeline(type, product, component) {
                         stage('Playwright Integration Tests') {
                             try {
                                 recordPlaywrightLoadEvent(playwrightLoadProfileEventsFile('preview'), 'Integration', 'start')
-                                runPlaywrightIntegrationProfileMatrix('preview', 'PREVIEW')
+                                withEnv(playwrightTargetOverrides) {
+                                    runPlaywrightIntegrationProfileMatrix('preview', 'PREVIEW')
+                                }
                             } catch (Exception e) {
                                 echo "[parallel-report-gathering] Playwright Integration Tests failed: ${e.getClass().getName()}: ${e.getMessage()}"
                                 throw e
@@ -1048,7 +1078,9 @@ withPipeline(type, product, component) {
                                     'PLAYWRIGHT_OUTPUT_DIR=functional-output/tests/playwright-e2e/test-results',
                                     'PLAYWRIGHT_JUNIT_OUTPUT=functional-output/tests/playwright-e2e/odhin-report/playwright-junit.xml'
                                 ]) {
-                                    yarnBuilder.yarn('test:playwrightE2E:raw')
+                                    withEnv(playwrightTargetOverrides) {
+                                        yarnBuilder.yarn(playwrightE2eCommand)
+                                    }
                                     e2eOutcome = 'completed'
                                 }
                             } catch (Exception e) {
@@ -1083,6 +1115,9 @@ withPipeline(type, product, component) {
                     }
                 ]
 
+                if (hearingsPoolOnly) {
+                    previewFunctionalSuites = [failFast: false, playwrightE2E: previewFunctionalSuites.playwrightE2E]
+                }
                 runPreviewPlaywrightSuites(
                     accessibilityOnly, includeAccessibility, previewFunctionalSuites, yarnBuilder,
                     previewLoadProfileEvents, publishPlaywrightAccessibilityJUnit
@@ -1091,7 +1126,7 @@ withPipeline(type, product, component) {
                 failureSummary.publish(channel, 'PREVIEW', summaryReady ? failureReports : [])
                 if (failureReports) {
                     // Smoke writes its own ci-evidence report earlier in the build, so it is part of the inventory.
-                    writeBuildSummary('preview', [[suite: 'Smoke', path: 'functional-output/tests/playwright-smoke/odhin-report/ci-evidence/playwright.json']] + failureReports)
+                    writeBuildSummary('preview', (hearingsPoolOnly ? [] : [[suite: 'Smoke', path: 'functional-output/tests/playwright-smoke/odhin-report/ci-evidence/playwright.json']]) + failureReports)
                 }
                 recordPlaywrightLoadEvent(previewLoadProfileEvents, 'PREVIEW functional tests', 'finish')
                 archivePlaywrightDiagnostics()
@@ -1116,7 +1151,9 @@ withPipeline(type, product, component) {
         stage('AAT Functional Tests (Parallel Report Gathering)') {
             def aatLoadProfileEvents = playwrightLoadProfileEventsFile('aat')
             def failureSummary = load 'scripts/notify-playwright-failures.groovy'
-            def failureReports = accessibilityOnly ? [] : [
+            def failureReports = accessibilityOnly ? [] : hearingsPoolOnly ? [
+                [suite: 'E2E', path: 'functional-output/tests/playwright-e2e/odhin-report/ci-evidence/playwright.json']
+            ] : [
                 [suite: 'API', path: 'functional-output/tests/playwright-api/odhin-report/ci-evidence/playwright.json'],
                 [suite: 'E2E', path: 'functional-output/tests/playwright-e2e/odhin-report/ci-evidence/playwright.json']
             ] + resolveIntegrationRunConfigs('aat').collect { run ->
@@ -1143,7 +1180,9 @@ withPipeline(type, product, component) {
                             ]) {
                                 try {
                                     recordPlaywrightLoadEvent(playwrightLoadProfileEventsFile('aat'), 'API', 'start')
-                                    yarnBuilder.yarn('test:api:pw:raw')
+                                    withEnv(playwrightTargetOverrides) {
+                                        yarnBuilder.yarn('test:api:pw:raw')
+                                    }
                                     apiOutcome = 'completed'
                                 } catch (Exception e) {
                                     if (e instanceof org.jenkinsci.plugins.workflow.steps.FlowInterruptedException) {
@@ -1180,7 +1219,9 @@ withPipeline(type, product, component) {
                         stage('Playwright Integration Tests') {
                             try {
                                 recordPlaywrightLoadEvent(playwrightLoadProfileEventsFile('aat'), 'Integration', 'start')
-                                runPlaywrightIntegrationProfileMatrix('aat', 'AAT')
+                                withEnv(playwrightTargetOverrides) {
+                                    runPlaywrightIntegrationProfileMatrix('aat', 'AAT')
+                                }
                             } catch (Exception e) {
                                 echo "[parallel-report-gathering] Playwright Integration Tests failed: ${e.getClass().getName()}: ${e.getMessage()}"
                                 throw e
@@ -1208,7 +1249,9 @@ withPipeline(type, product, component) {
                                     'PLAYWRIGHT_OUTPUT_DIR=functional-output/tests/playwright-e2e/test-results',
                                     'PLAYWRIGHT_JUNIT_OUTPUT=functional-output/tests/playwright-e2e/odhin-report/playwright-junit.xml'
                                 ]) {
-                                    yarnBuilder.yarn('test:playwrightE2E:raw')
+                                    withEnv(playwrightTargetOverrides) {
+                                        yarnBuilder.yarn(playwrightE2eCommand)
+                                    }
                                     e2eOutcome = 'completed'
                                 }
                             } catch (Exception e) {

@@ -1251,7 +1251,7 @@ async function clickOrSubmitActiveField(page: Page, submitButton: Locator, activ
   }
 }
 
-async function completeIdamCredentialFlow(
+export async function completeIdamCredentialFlow(
   page: Page,
   idamPage: IdamPage,
   usernameInput: Locator,

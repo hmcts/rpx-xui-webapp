@@ -72,20 +72,19 @@ def configurePlaywrightEnvironment = {
     def defaultS2sUrl = "http://rpe-service-auth-provider-${targetEnvironment}.service.core-compute-${targetEnvironment}.internal/testing-support/lease"
     def targetS2sUrl = (params.S2S_URL ?: defaultS2sUrl).trim()
     def expectedS2sHost = "rpe-service-auth-provider-${targetEnvironment}.service.core-compute-${targetEnvironment}.internal"
-    URI s2sUri
-    try {
-        s2sUri = new URI(targetS2sUrl)
-    } catch (Exception ignored) {
-        error("S2S_URL must be a valid ${targetEnvironment} testing-support lease URL.")
-    }
-    def normalizedS2sPath = (s2sUri.path ?: '').replaceAll('/+$', '')
-    if (!(s2sUri.scheme in ['http', 'https']) || s2sUri.userInfo || s2sUri.host != expectedS2sHost ||
-        normalizedS2sPath != '/testing-support/lease' || s2sUri.query || s2sUri.fragment) {
+    def normalizedS2sUrl = targetS2sUrl.replaceAll('/+$', '')
+    // Compare complete approved URLs without requiring URI constructor or getter signatures.
+    if (!(normalizedS2sUrl in [
+        "http://${expectedS2sHost}/testing-support/lease".toString(),
+        "https://${expectedS2sHost}/testing-support/lease".toString()
+    ])) {
         error("S2S_URL must target ${targetEnvironment}; refusing a mixed environment run.")
     }
 
     env.TEST_ENV = targetEnvironment
     env.TEST_URL = targetUrl
+    env.EXUI_BASE_URL = targetUrl
+    env.MANAGE_CASES_BASE_URL = "${targetUrl}/cases"
     env.S2S_URL = targetS2sUrl
     echo "Configured Playwright target: ${targetEnvironment} (${targetUrl})"
 }

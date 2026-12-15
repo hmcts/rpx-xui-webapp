@@ -700,7 +700,9 @@ API tests are located in `playwright_tests_new/api/` and run on the Playwright `
   - `TEST_ENV` (`aat`/`demo`)
   - IDAM/S2S endpoints used by `@hmcts/playwright-common`: `IDAM_WEB_URL`, `IDAM_TESTING_SUPPORT_URL`, `S2S_URL`, optional `S2S_SECRET`
 - User credentials are resolved from `api/utils/apiTestRuntimeConfig.ts` for the selected `TEST_ENV`
-- Use `yarn test:playwright:env <aat|demo|local> --project=node-api` for local API runs; the selected profile file must match the requested mode.
+- From your laptop, use `yarn test:playwright:env <aat|demo> --project=node-api` to run against the selected remote environment.
+- For a locally running application, use `yarn test:playwright:env local --project=node-api --grep-invert @wa-action`. The owned WA task lifecycle requires AAT or Demo services and is excluded from this local command. Configure the local profile for the other downstream services required by the selected tests.
+- The selected profile file must match the requested mode.
 
 ### Running API Tests
 

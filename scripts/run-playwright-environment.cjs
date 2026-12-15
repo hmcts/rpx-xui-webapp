@@ -114,7 +114,7 @@ function run() {
     PW_TARGET_PREFLIGHT: 'true',
     PW_SESSION_DIR: stateDir,
     PW_IDENTITY_LEASE_DIR: path.join(stateBase, 'identity-leases'),
-    PW_E2E_CCD_SETUP_GATE_DIR: path.join(stateDir, 'ccd-case-setup'),
+    PW_E2E_CCD_SETUP_GATE_DIR: path.join(stateBase, 'ccd-case-setup'),
     PW_DYNAMIC_ORGANISATION_RUN_ID: path.basename(stateDir),
     PW_DYNAMIC_ORGANISATION_CACHE_DIR: path.join(stateDir, 'dynamic-organisations'),
     PLAYWRIGHT_OUTPUT_DIR: path.join(runDir, 'results'),
@@ -122,7 +122,7 @@ function run() {
     PLAYWRIGHT_JUNIT_OUTPUT: path.join(runDir, 'junit.xml'),
     PLAYWRIGHT_JUNIT_OUTPUT_FILE: path.join(runDir, 'junit.xml'),
     PLAYWRIGHT_HTML_OUTPUT_DIR: path.join(runDir, 'html-report'),
-    PLAYWRIGHT_PERFETTO_OUTPUT_FILE: path.join(runDir, 'perfetto.json'),
+    PLAYWRIGHT_PERFETTO_OUTPUT_FILE: path.join(runDir, 'test-results', 'perfetto.json'),
   };
   if (environment !== 'local') {
     Object.assign(env, {

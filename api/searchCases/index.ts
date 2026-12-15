@@ -60,6 +60,8 @@ export function prepareElasticQuery(
   const from: number = page * size;
   const canPerformWildCardSearch: boolean = userCanPerformWildCardSearch(user);
   const caseType: string = metaCriteria.ctid;
+  const useCase: string = metaCriteria.use_case;
+  const isWorkbasketSearch: boolean = useCase === 'WORKBASKET';
   const fieldsToApplyWildCardSearchesTo = getConfigValue(WILDCARD_SEARCH_FIELDS) as { [key: string]: string[] };
   const stateIds = getStateIds(metaCriteria.state);
   delete metaCriteria.state;
@@ -123,8 +125,22 @@ export function prepareElasticQuery(
       const searchTerm: string = caseCriteria[criterion] as string;
       if (searchTerm) {
         let match: any;
-        // if criterion is in the list of configured fields to apply wild card search use should query
-        if (canPerformWildCardSearch && canApplyWildCardSearch(fieldsToApplyWildCardSearchesTo, caseType, criterion)) {
+        if (
+          canPerformWildCardSearch &&
+          isWorkbasketSearch &&
+          typeof searchTerm === 'string' &&
+          searchTerm.endsWith('*')
+        ) {
+          match = {
+            wildcard: {
+              [field]: searchTerm.toLowerCase(),
+            },
+          };
+        } else if (
+          canPerformWildCardSearch &&
+          !isWorkbasketSearch &&
+          canApplyWildCardSearch(fieldsToApplyWildCardSearchesTo, caseType, criterion)
+        ) {
           if (phraseHasSpecialCharacters(searchTerm)) {
             match = {
               match_phrase: {

@@ -241,7 +241,7 @@ describe('Search Cases Elastic Search', () => {
       expect(queryParams).to.deep.equal(originalQueryParams);
     });
 
-    it('should perform a wildcard search on "generatedSurname" field ', async () => {
+    it('should not wildcard a workbasket search unless the filter ends in an asterisk', async () => {
       const queryParams = {
         'case.generatedSurname': 'Beckham',
         ctid: 'Benefit',
@@ -268,9 +268,9 @@ describe('Search Cases Elastic Search', () => {
 
       const result: ElasticSearchQuery = searchCases.prepareElasticQuery(queryParams, body, userInfo);
 
-      const wildCardSearchQuery = result.native_es_query.query.bool.must[2].wildcard['data.generatedSurname'];
+      const caseSearchQuery = result.native_es_query.query.bool.must[2].match['data.generatedSurname'];
 
-      expect(wildCardSearchQuery).to.equal('*beckham*');
+      expect(caseSearchQuery.query).to.equal('Beckham');
     });
 
     it('should not perform a wildcard search on "generatedSurname" field', async () => {
@@ -299,6 +299,127 @@ describe('Search Cases Elastic Search', () => {
       const result: ElasticSearchQuery = searchCases.prepareElasticQuery(queryParams, body, userInfo);
       const wildCardSearchQuery = result.native_es_query.query.bool.must[2].match['data.generatedSurname'];
       expect(wildCardSearchQuery.query).to.equal('Beckham');
+    });
+
+    it('should use an explicit prefix wildcard for any workbasket case field and preserve the body query', async () => {
+      const queryParams = {
+        'case.unconfiguredTextField': 'joh*',
+        ctid: 'Benefit',
+        page: 1,
+        use_case: 'WORKBASKET',
+        view: 'WORKBASKET',
+      };
+      const body = {
+        size: 25,
+        query: {
+          bool: {
+            filter: [{ term: { active: true } }],
+          },
+        },
+      };
+      const userInfo: UserInfo = {
+        forename: 'Thomas',
+        roles: ['caseworker'],
+        surname: 'Jones',
+      };
+
+      const result: ElasticSearchQuery = searchCases.prepareElasticQuery(queryParams, body, userInfo);
+      const query = result.native_es_query.query.bool;
+
+      expect(query.must[0].wildcard['data.unconfiguredTextField']).to.equal('joh*');
+      expect((query as any).filter).to.deep.equal([{ term: { active: true } }]);
+    });
+
+    it('should wildcard a workbasket value with spaces when the final character is an asterisk', async () => {
+      const queryParams = {
+        'case.someTextField': 'John V Ltd*',
+        ctid: 'Benefit',
+        page: 1,
+        use_case: 'WORKBASKET',
+      };
+      const userInfo: UserInfo = {
+        forename: 'Thomas',
+        roles: ['caseworker'],
+        surname: 'Jones',
+      };
+
+      const result: ElasticSearchQuery = searchCases.prepareElasticQuery(queryParams, {}, userInfo);
+
+      expect(result.native_es_query.query.bool.must[0].wildcard['data.someTextField']).to.equal('john v ltd*');
+    });
+
+    it('should preserve a lone asterisk as a workbasket wildcard pattern', async () => {
+      const queryParams = {
+        'case.someTextField': '*',
+        ctid: 'Benefit',
+        page: 1,
+        use_case: 'WORKBASKET',
+      };
+      const userInfo: UserInfo = {
+        forename: 'Thomas',
+        roles: ['caseworker'],
+        surname: 'Jones',
+      };
+
+      const result: ElasticSearchQuery = searchCases.prepareElasticQuery(queryParams, {}, userInfo);
+
+      expect(result.native_es_query.query.bool.must[0].wildcard['data.someTextField']).to.equal('*');
+    });
+
+    it('should treat a workbasket value with a non-final asterisk as a normal match', async () => {
+      const queryParams = {
+        'case.someTextField': 'john v *ltd',
+        ctid: 'Benefit',
+        page: 1,
+        use_case: 'WORKBASKET',
+      };
+      const userInfo: UserInfo = {
+        forename: 'Thomas',
+        roles: ['caseworker'],
+        surname: 'Jones',
+      };
+
+      const result: ElasticSearchQuery = searchCases.prepareElasticQuery(queryParams, {}, userInfo);
+      const caseSearchQuery = result.native_es_query.query.bool.must[0].match['data.someTextField'];
+
+      expect(caseSearchQuery.query).to.equal('john v *ltd');
+    });
+
+    it('should not wildcard a workbasket value when the user role is not enabled', async () => {
+      const queryParams = {
+        'case.someTextField': 'joh*',
+        ctid: 'Benefit',
+        page: 1,
+        use_case: 'WORKBASKET',
+      };
+      const userInfo: UserInfo = {
+        forename: 'Thomas',
+        roles: ['case'],
+        surname: 'Jones',
+      };
+
+      const result: ElasticSearchQuery = searchCases.prepareElasticQuery(queryParams, {}, userInfo);
+      const caseSearchQuery = result.native_es_query.query.bool.must[0].match['data.someTextField'];
+
+      expect(caseSearchQuery.query).to.equal('joh*');
+    });
+
+    it('should retain configured automatic wildcard behavior outside the workbasket', async () => {
+      const queryParams = {
+        'case.generatedSurname': 'Beckham',
+        ctid: 'Benefit',
+        page: 1,
+        use_case: 'SEARCH',
+      };
+      const userInfo: UserInfo = {
+        forename: 'Thomas',
+        roles: ['caseworker'],
+        surname: 'Jones',
+      };
+
+      const result: ElasticSearchQuery = searchCases.prepareElasticQuery(queryParams, {}, userInfo);
+
+      expect(result.native_es_query.query.bool.must[0].wildcard['data.generatedSurname']).to.equal('*beckham*');
     });
 
     it('should not throw when the body is undefined', async () => {

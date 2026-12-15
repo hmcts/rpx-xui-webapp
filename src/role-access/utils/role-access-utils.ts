@@ -1,8 +1,8 @@
+import { safeJsonParse } from '@hmcts/ccd-case-ui-toolkit/json-utils';
 import { Title } from '@angular/platform-browser';
 import { NavigationExtras } from '@angular/router';
 import { RoleCategory } from '@hmcts/rpx-xui-common-lib';
 
-import { safeJsonParse } from '@hmcts/ccd-case-ui-toolkit';
 import { ISessionStorageService } from '../../work-allocation/interfaces/common';
 import { Role, RoleAccessHttpError, RolesByService, SpecificRole, TypeOfRole } from '../models';
 import { InfoMessageType } from '../models/enums';
@@ -19,13 +19,16 @@ export enum REDIRECTS {
 
 export const vowels = ['a', 'e', 'i', 'o', 'u'];
 
+export function getIndefiniteArticle(word: string) {
+  return vowels.includes(word.toLowerCase().charAt(0)) ? 'an' : 'a';
+}
+
 // gets the most detailed title possible based on data available
 export const getTitleText = (role: SpecificRole, action: string, roleCategory: string): string => {
   if (role && role.name) {
-    const aOrAn = vowels.includes(role.name.toLowerCase().charAt(0)) ? 'an' : 'a';
     return role.name === TypeOfRole.CaseManager
       ? `${action} ${RoleCaptionText.ALegalOpsCaseManager}`
-      : `${action} ${aOrAn} ${role.name}`;
+      : `${action} ${getIndefiniteArticle(role.name)} ${role.name}`;
   }
 
   if (roleCategory === RoleCategory.ADMIN) {

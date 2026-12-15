@@ -44,8 +44,9 @@
       <ng-container *ngIf="attendanceFormGroup.controls.paperHearing.value === 'No'">
         <div class="govuk-form-group" [ngClass]="{ 'govuk-form-group--error': !isAttendanceSelected }">
           <span *ngIf="!isAttendanceSelected" id="attendance-selection-error" class="govuk-error-message">
-            <span class="govuk-visually-hidden">{{ 'Error:' | rpxTranslate }}</span
-            >{{ 'Select a way of participant attendance' | rpxTranslate }}
+            <span class="govuk-visually-hidden">{{ 'Error:' | rpxTranslate }}</span>{{
+              'Select a way of participant attendance' | rpxTranslate
+            }}
           </span>
           <fieldset class="govuk-fieldset">
             <legend class="govuk-fieldset__legend govuk-fieldset__legend--s">

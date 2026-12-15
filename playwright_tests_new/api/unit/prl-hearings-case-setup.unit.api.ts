@@ -295,30 +295,33 @@ test.describe('PRL hearings case setup', () => {
     ).toThrow(/unambiguous substantive PRIVATELAW access location/i);
   });
 
-  test('rejects a hearing manager location when the signed-in identity lacks the PRL court-admin role', () => {
+  test('accepts an ordinary Staff Reference Data identity with matching substantive PRL hearing access', () => {
+    const resolvePrimaryLocation = resolverTest.resolveHearingManagerPrimaryLocation;
+    const userDetails = {
+      userInfo: { roles: ['caseworker', 'caseworker-privatelaw', 'cwd-user'] },
+      roleAssignmentInfo: [
+        { jurisdiction: 'PRIVATELAW', roleName: 'hearing-manager', primaryLocation: '234946', substantive: 'N' },
+        { jurisdiction: 'PRIVATELAW', roleName: 'hearing-centre-admin', primaryLocation: '234946', substantive: 'Y' },
+      ],
+    };
+
+    expect(resolvePrimaryLocation(userDetails, 'PRIVATELAW')).toBe('234946');
+  });
+
+  test('rejects an ordinary staff identity without substantive access at its hearing-manager court', () => {
     const resolvePrimaryLocation = resolverTest.resolveHearingManagerPrimaryLocation;
 
     expect(() =>
       resolvePrimaryLocation(
         {
-          userInfo: { roles: ['caseworker', 'hearing-manager'] },
+          userInfo: { roles: ['caseworker', 'caseworker-privatelaw', 'cwd-user'] },
           roleAssignmentInfo: [
             { jurisdiction: 'PRIVATELAW', roleName: 'hearing-manager', primaryLocation: '234946', substantive: 'N' },
           ],
         },
         'PRIVATELAW'
       )
-    ).toThrow(/caseworker-privatelaw-courtadmin/i);
-    expect(() =>
-      resolvePrimaryLocation(
-        {
-          roleAssignmentInfo: [
-            { jurisdiction: 'PRIVATELAW', roleName: 'hearing-manager', primaryLocation: '234946', substantive: 'N' },
-          ],
-        },
-        'PRIVATELAW'
-      )
-    ).toThrow(/caseworker-privatelaw-courtadmin/i);
+    ).toThrow(/substantive PRIVATELAW access location/i);
   });
 
   test('reads one refreshed user-details response before resolving the access profile', async () => {

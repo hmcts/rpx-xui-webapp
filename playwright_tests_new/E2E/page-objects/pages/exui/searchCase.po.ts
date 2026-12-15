@@ -1,4 +1,4 @@
-import { Page } from '@playwright/test';
+import { Page, type Request } from '@playwright/test';
 import { Base } from '../../base';
 import { remainingNavigationTimeout } from '../../../utils/test-setup/navigationDeadline';
 import { EXUI_TIMEOUTS, CCD_CASE_REFERENCE_LENGTH, CCD_CASE_REFERENCE_PATTERN } from './exui-timeouts';
@@ -26,9 +26,10 @@ export class SearchCasePage extends Base {
    * Waits for the searched case, restricted-access shell, or no-results view, and for the spinner to clear.
    *
    * @param caseId - 16-digit CCD case reference (format: DDDDDDDDDDDDDDDD)
+   * @returns The lookup HTTP status when the response resolves the search outcome.
    * @throws {Error} If case ID format is invalid
    */
-  public async searchWith16DigitCaseId(caseId: string): Promise<void> {
+  public async searchWith16DigitCaseId(caseId: string): Promise<number | undefined> {
     if (!CCD_CASE_REFERENCE_PATTERN.test(caseId)) {
       throw new Error(`Expected ${CCD_CASE_REFERENCE_LENGTH}-digit case reference, received "${caseId}"`);
     }
@@ -42,13 +43,14 @@ export class SearchCasePage extends Base {
     const deadlineMs = Date.now() + EXUI_TIMEOUTS.SEARCH_BUTTON_CLICK + EXUI_TIMEOUTS.SEARCH_SPINNER_RESULT_HIDDEN;
     const remaining = () => remainingNavigationTimeout(deadlineMs, 'completing the header search');
     // A previous no-results view can remain visible while a new search is still loading.
-    const isCaseLookup = (url: string) => new URL(url).pathname.endsWith(`/internal/cases/${caseId}`);
+    const isCaseLookup = (request: Request) =>
+      request.method() === 'GET' && new URL(request.url()).pathname.endsWith(`/internal/cases/${caseId}`);
     const caseLookupResponse = Promise.any([
       this.page
-        .waitForResponse((response) => isCaseLookup(response.url()), { timeout: remaining() })
+        .waitForResponse((response) => isCaseLookup(response.request()), { timeout: remaining() })
         .then((response) => ({ response })),
       this.page
-        .waitForEvent('requestfailed', { predicate: (request) => isCaseLookup(request.url()), timeout: remaining() })
+        .waitForEvent('requestfailed', { predicate: isCaseLookup, timeout: remaining() })
         .then(() => ({ requestFailed: true as const })),
     ])
       .then(async (result) => {
@@ -72,8 +74,9 @@ export class SearchCasePage extends Base {
       await this.waitForPostSearchSpinnerCycle(remaining());
       await findButton.click({ timeout: Math.min(EXUI_TIMEOUTS.SEARCH_BUTTON_CLICK, remaining()) });
     }
-    await this.waitForImmediateSearchOutcome(caseId, deadlineMs, caseLookupResponse);
+    const lookupStatus = await this.waitForImmediateSearchOutcome(caseId, deadlineMs, caseLookupResponse);
     await this.waitForPostSearchSpinnerCycle(remainingNavigationTimeout(deadlineMs, 'waiting for the search spinner'));
+    return lookupStatus;
   }
 
   private async waitForPostSearchSpinnerCycle(timeoutMs: number = EXUI_TIMEOUTS.SEARCH_SPINNER_RESULT_HIDDEN): Promise<void> {
@@ -88,14 +91,17 @@ export class SearchCasePage extends Base {
     caseId: string,
     deadlineMs: number,
     caseLookupResponse: Promise<{ status: number; resolvedCaseId: unknown } | null>
-  ): Promise<void> {
+  ): Promise<number | undefined> {
     const remaining = () => remainingNavigationTimeout(deadlineMs, 'waiting for the header search result');
-    await Promise.any([
+    return Promise.any([
       this.page
         .waitForURL((url) => /^\/cases\/case-details\//.test(url.pathname) && url.pathname.split('/').includes(caseId), {
           timeout: remaining(),
         })
-        .then(() => this.page.getByRole('tablist').waitFor({ state: 'visible', timeout: remaining() })),
+        .then(async () => {
+          await this.page.getByRole('tablist').waitFor({ state: 'visible', timeout: remaining() });
+          return undefined;
+        }),
       caseLookupResponse.then(async (response) => {
         const status = response?.status;
         if (status === 403) {
@@ -103,7 +109,7 @@ export class SearchCasePage extends Base {
             timeout: remaining(),
           });
           await this.restrictedCaseAccessContainer.waitFor({ state: 'visible', timeout: remaining() });
-          return;
+          return status;
         }
         if (status === 0) return;
         if (status === 400 || status === 404) {
@@ -115,12 +121,12 @@ export class SearchCasePage extends Base {
               .waitForURL((url) => url.pathname === '/cases', { timeout: remaining() })
               .then(() => this.caseListNoResultsMessage.waitFor({ state: 'visible', timeout: remaining() })),
           ]);
-          return;
+          return status;
         }
-        if (status !== undefined && status >= 400) return;
+        if (status !== undefined && status >= 400) return status;
         if (status === 200 && response?.resolvedCaseId !== caseId && new URL(this.page.url()).pathname === '/cases') {
           await this.caseListNoResultsMessage.waitFor({ state: 'visible', timeout: remaining() });
-          return;
+          return status;
         }
         throw new Error('No missing-case or restricted-case response was received for this search');
       }),

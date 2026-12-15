@@ -9,7 +9,6 @@ import { buildAtceCoverage } from '../../E2E/utils/accessibility/atceCoverage';
 import {
   auditAccessibilityPage,
   isAccessibilityStrictMode,
-  REQUIRED_PAGE_STATE_ENGINES,
   resolveAccessibilityEngines,
   type AccessibilityEngine,
 } from '../../E2E/utils/accessibility/accessibilityAudit';
@@ -32,57 +31,21 @@ test.describe('Unified accessibility audit contract', { tag: '@svc-internal' }, 
     );
     expect(cases.find((item) => item.criterion === 'ATCE-2')?.checks.map(({ name }) => name)).toEqual(['Date of birth hint']);
   });
-
-  test('reports generic link review signals as needs-manual in the audit and ATCE-9 coverage', async ({ page }) => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'a11y-link-review-'));
-    const previousDir = process.env.PW_A11Y_EVIDENCE_DIR;
-    const previousEngines = process.env.A11Y_ENGINES;
-    const previousPlaywrightEngines = process.env.PLAYWRIGHT_A11Y_ENGINES;
-    process.env.PW_A11Y_EVIDENCE_DIR = dir;
-    delete process.env.A11Y_ENGINES;
-    delete process.env.PLAYWRIGHT_A11Y_ENGINES;
-    const attachments = new Map<string, string>();
-    const info = {
-      title: 'generic link review signal',
-      attach: async (name: string, attachment: { body: string | Buffer }) => {
-        attachments.set(name, String(attachment.body));
-      },
-    } as unknown as TestInfo;
-
-    try {
-      await page.setContent(
-        '<html lang="en"><head><title>Links</title></head><body><main><h1>Links</h1><p><a href="/one">Click here</a></p></main></body></html>'
-      );
-      await auditAccessibilityPage(page, info, {
-        defaultEngines: ['axe', 'wave-like'],
-        requiredEngines: [],
-        feature: 'links',
-        pageState: 'generic-link',
-        strict: false,
-      });
-
-      const summary = JSON.parse(attachments.get('accessibility-audit-summary.json')!);
-      expect(summary.outcomes).toContainEqual(
-        expect.objectContaining({
-          engine: 'wave-like',
-          status: 'needs-review',
-          issueCount: 0,
-          reviewCount: 1,
-          reviewRules: ['link-purpose'],
-          rules: [],
-        })
-      );
-      const coverage = JSON.parse(attachments.get('atce-screen-coverage.json')!);
-      expect(coverage.cases.find((entry: { criterion: string }) => entry.criterion === 'ATCE-9')).toMatchObject({
-        status: 'needs-manual',
-      });
-    } finally {
-      restoreEnv('PW_A11Y_EVIDENCE_DIR', previousDir);
-      restoreEnv('A11Y_ENGINES', previousEngines);
-      restoreEnv('PLAYWRIGHT_A11Y_ENGINES', previousPlaywrightEngines);
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
+  test('marks a title and heading mismatch as an ATCE-16 failure', () => {
+    const cases = buildAtceCoverage([{ engine: 'wave-like', status: 'issues-found', rules: ['document-title-h1'] }], []);
+    expect(cases.find((item) => item.criterion === 'ATCE-16')).toMatchObject({
+      status: 'failed',
+      checks: expect.arrayContaining([expect.objectContaining({ status: 'failed', rules: ['document-title-h1'] })]),
+    });
   });
+  test('marks a missing error title prefix as an ATCE-16 failure from the screen-reader scanner', () => {
+    const cases = buildAtceCoverage([{ engine: 'screen-reader', status: 'issues-found', rules: ['error-title-prefix'] }], []);
+    expect(cases.find((item) => item.criterion === 'ATCE-16')).toMatchObject({
+      status: 'failed',
+      checks: expect.arrayContaining([expect.objectContaining({ status: 'failed', rules: ['error-title-prefix'] })]),
+    });
+  });
+
   const previousEngines = process.env.A11Y_ENGINES;
   const previousPlaywrightEngines = process.env.PLAYWRIGHT_A11Y_ENGINES;
   const previousStrict = process.env.A11Y_STRICT;
@@ -113,6 +76,40 @@ test.describe('Unified accessibility audit contract', { tag: '@svc-internal' }, 
       })
     ).rejects.toThrow('skipped');
     expect(reason).toContain('No accessibility engines selected');
+  });
+
+  test('records error-summary focus before the keyboard engine changes focus', async ({ page }, testInfo) => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'a11y-summary-focus-'));
+    const previousDirectory = process.env.PW_A11Y_EVIDENCE_DIR;
+    const previousRunId = process.env.PW_A11Y_EVIDENCE_RUN_ID;
+    process.env.PW_A11Y_EVIDENCE_DIR = directory;
+    delete process.env.PW_A11Y_EVIDENCE_RUN_ID;
+    process.env.A11Y_ENGINES = 'keyboard';
+    delete process.env.PLAYWRIGHT_A11Y_ENGINES;
+    await page.setContent(
+      '<!doctype html><html lang="en"><head><title>Error: Create case</title><style>a:focus,input:focus,button:focus{outline:3px solid #0b0c0c}</style></head><body><main><div class="govuk-error-summary" tabindex="-1"><h2>There is a problem</h2><a href="#field">Enter a value</a></div><label for="field">Name</label><input id="field" aria-invalid="true" aria-describedby="error"><span id="error">Enter a value</span><button type="button">Continue</button></main></body></html>'
+    );
+    await page.locator('.govuk-error-summary').focus();
+
+    try {
+      await auditAccessibilityPage(page, testInfo, {
+        defaultEngines: ['keyboard'],
+        requiredEngines: [],
+        checkErrorSummary: true,
+        feature: 'create case',
+        pageState: 'required-field errors',
+        continueAfterFindings: true,
+      });
+      const manifest = JSON.parse(fs.readFileSync(path.join(directory, 'manifest.json'), 'utf8'));
+      const summary = manifest.find((entry: { engine: string }) => entry.engine === 'summary');
+      expect(summary.checks).toContainEqual(
+        expect.objectContaining({ name: 'ATCE-3: keyboard error summary to invalid field', status: 'passed' })
+      );
+    } finally {
+      restoreEnv('PW_A11Y_EVIDENCE_DIR', previousDirectory);
+      restoreEnv('PW_A11Y_EVIDENCE_RUN_ID', previousRunId);
+      fs.rmSync(directory, { recursive: true, force: true });
+    }
   });
 
   test('recognises Welsh skip links and rejects missing or unrelated targets', async () => {
@@ -350,10 +347,6 @@ test.describe('Unified accessibility audit contract', { tag: '@svc-internal' }, 
     process.env.A11Y_ENGINES = 'lighthouse';
     expect(resolveAccessibilityEngines(['axe', 'wave-like', 'screen-reader'])).toEqual([]);
     expect(resolveAccessibilityEngines(['lighthouse'])).toEqual(['lighthouse']);
-    expect(resolveAccessibilityEngines(['lighthouse'], REQUIRED_PAGE_STATE_ENGINES)).toEqual([
-      'lighthouse',
-      ...REQUIRED_PAGE_STATE_ENGINES,
-    ]);
   });
 
   test('rejects unknown engine names instead of silently running no audits', () => {

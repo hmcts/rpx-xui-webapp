@@ -93,6 +93,10 @@ const buildConfig = (env: EnvMap = process.env) => {
       './playwright_tests_new/common/reporters/test-ledger.reporter.cjs',
       { outputFolder: resolveOdhinOutputFolder(env), repository: 'rpx-xui-webapp' },
     ],
+    [
+      './playwright_tests_new/common/reporters/events.reporter.cjs',
+      { outputFolder: resolveOdhinOutputFolder(env), repository: 'rpx-xui-webapp', suite: 'nightly' },
+    ],
     ...(env.PW_ENABLE_PERFETTO !== 'false'
       ? [['perfetto', { outputFile: resolvePerfettoOutputFile(env) }] as [string, Record<string, unknown>]]
       : []),

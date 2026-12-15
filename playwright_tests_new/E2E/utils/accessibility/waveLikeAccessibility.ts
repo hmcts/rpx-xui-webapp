@@ -1,10 +1,10 @@
 import type { Page, TestInfo } from '@playwright/test';
+import { collectPurposeAndOperationFindings, type WaveLikeFindingLevel } from './purposeAndOperationRules';
 import { collectTextSpacingClipping } from './textSpacingAccessibility';
 import { guidanceForRule } from './waveLikeGuidance';
 import { escapeAttribute, escapeHtml, publishAccessibilityEvidence } from './accessibilityEvidencePublisher';
 
 export const WAVE_LIKE_A11Y_TAG = '@wave-a11y';
-export const waveLikeA11ySpecPattern = '**/*.wave-a11y.spec.ts';
 
 export function isGenericLinkPurpose(name: string): boolean {
   return /^(here|click here|read more|more|learn more|more information|link)$/i.test(name.trim().replace(/\s+/g, ' '));
@@ -20,8 +20,10 @@ export const includesWaveLikeA11y = (env: NodeJS.ProcessEnv): boolean =>
   env.PLAYWRIGHT_INCLUDE_WAVE_A11Y === 'true' ||
   [...splitTags(env.E2E_PW_INCLUDE_TAGS), ...splitTags(env.PLAYWRIGHT_TAGS)].includes(WAVE_LIKE_A11Y_TAG);
 
-type WaveLikeViolation = {
+export type WaveLikeViolation = {
   rule: string;
+  /** Missing means `error`. */
+  level?: WaveLikeFindingLevel;
   message: string;
   advice?: string;
   selector?: string;
@@ -37,16 +39,9 @@ type WaveLikeViolation = {
     nearestHeading?: string;
     nearestLandmark?: string;
   };
+  /** Set when the error matches an active known finding: still reported, but not counted as unexpected. */
+  knownFinding?: { reason: string; reviewBy: string };
 };
-
-type WaveLikeReviewSignal = {
-  rule: 'link-purpose';
-  accessibleName: string;
-  hasContext: boolean;
-  visibleLinkIndex: number;
-};
-
-type WaveLikeViolations = WaveLikeViolation[] & { reviewSignals: WaveLikeReviewSignal[] };
 
 type PublishedEvidenceMetadata = {
   engine: 'wave-like';
@@ -61,8 +56,8 @@ type WaveLikePageSnapshot = {
   order: Array<{ type: string; name: string; selector: string }>;
 };
 
-export async function collectWaveLikeAccessibilityViolations(page: Page): Promise<WaveLikeViolations> {
-  const collected = await page.evaluate<{ violations: WaveLikeViolation[]; reviewSignals: WaveLikeReviewSignal[] }>(() => {
+export async function collectWaveLikeAccessibilityViolations(page: Page): Promise<WaveLikeViolation[]> {
+  const violations = await page.evaluate<WaveLikeViolation[]>(() => {
     const visible = (element: Element): element is HTMLElement => {
       if (!(element instanceof HTMLElement)) {
         return false;
@@ -78,15 +73,16 @@ export async function collectWaveLikeAccessibilityViolations(page: Page): Promis
     };
 
     const text = (element: Element | null): string => element?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
-    const isGenericLinkPurpose = (name: string): boolean =>
-      /^(?:here|click here|read more|more|learn more|more information|link)$/i.test(name.trim().replace(/\s+/g, ' '));
-    const linkContext = (element: Element): string => {
+    const hasGenericLinkPurpose = (name: string, element: Element): boolean => {
+      if (!/^(?:here|click here|read more|more|learn more|more information|link)$/i.test(name.trim().replace(/\s+/g, ' '))) {
+        return false;
+      }
       const parent = element.parentElement;
-      if (!parent) return '';
+      if (!parent) return true;
       const context = parent.cloneNode(true) as HTMLElement;
       const linkIndex = Array.from(parent.querySelectorAll('a[href]')).indexOf(element as HTMLAnchorElement);
       context.querySelectorAll('a[href]')[linkIndex]?.remove();
-      return text(context);
+      return !text(context);
     };
     const selectorFor = (element: Element): string => {
       const id = element.getAttribute('id');
@@ -205,7 +201,6 @@ export async function collectWaveLikeAccessibilityViolations(page: Page): Promis
     };
 
     const violations: WaveLikeViolation[] = [];
-    const reviewSignals: WaveLikeReviewSignal[] = [];
 
     if (!document.documentElement.getAttribute('lang')?.trim()) {
       add(violations, 'document-language', 'The html element should declare a lang attribute.');
@@ -240,20 +235,6 @@ export async function collectWaveLikeAccessibilityViolations(page: Page): Promis
     if (h1s.length !== 1) {
       add(violations, 'h1-count', `Expected exactly one visible h1, found ${h1s.length}.`, h1s[0]);
     }
-    const normaliseTitle = (value: string) => value.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase();
-    const headingText = normaliseTitle(text(h1s[0] ?? null));
-    const titleWithoutError = normaliseTitle(document.title).replace(/^error:\s*/, '');
-    if (h1s.length === 1 && headingText && titleWithoutError && !/^untitled$/i.test(titleWithoutError)) {
-      const suffix = titleWithoutError.slice(headingText.length);
-      if (!titleWithoutError.startsWith(headingText) || (suffix && /^[\p{L}\p{N}]/u.test(suffix))) {
-        add(
-          violations,
-          'document-title-h1',
-          'Start the browser title with the page heading, after an optional error prefix (ATCE-16).',
-          h1s[0]
-        );
-      }
-    }
     headings.reduce((previousLevel, heading) => {
       const level = Number(heading.tagName.slice(1));
       if (previousLevel > 0 && level > previousLevel + 1) {
@@ -282,16 +263,8 @@ export async function collectWaveLikeAccessibilityViolations(page: Page): Promis
 
     Array.from(document.querySelectorAll('a[href]'))
       .filter(visible)
-      .forEach((element, index) => {
-        const name = accessibleName(element);
-        if (!isGenericLinkPurpose(name)) return;
-        reviewSignals.push({
-          rule: 'link-purpose',
-          accessibleName: name,
-          hasContext: Boolean(linkContext(element)),
-          visibleLinkIndex: index + 1,
-        });
-      });
+      .filter((element) => hasGenericLinkPurpose(accessibleName(element), element))
+      .forEach((element) => add(violations, 'link-purpose', 'Link text should describe its destination or purpose.', element));
 
     const contextWarning = /\b(?:new\s+(?:tab|window)|(?:tab|ffenestr)\s+newydd)\b/i;
     Array.from(document.querySelectorAll('a[href][target="_blank" i]'))
@@ -337,28 +310,25 @@ export async function collectWaveLikeAccessibilityViolations(page: Page): Promis
       }
     });
 
-    return { violations, reviewSignals };
+    return violations;
   });
-  return Object.assign([...collected.violations, ...(await collectTextSpacingClipping(page))], {
-    reviewSignals: collected.reviewSignals,
-  });
+  return [...violations, ...(await collectTextSpacingClipping(page)), ...(await collectPurposeAndOperationFindings(page))];
 }
 
 export async function attachWaveLikeAccessibilityEvidence(
   page: Page,
   testInfo: TestInfo | undefined,
-  violations: WaveLikeViolation[] & { reviewSignals?: WaveLikeReviewSignal[] },
+  violations: WaveLikeViolation[],
   attachmentPrefix = 'wave-accessibility-issues',
   metadata?: PublishedEvidenceMetadata
 ): Promise<void> {
-  const reviewSignals = violations.reviewSignals ?? [];
-  if (!testInfo || (violations.length === 0 && reviewSignals.length === 0)) {
+  if (!testInfo || violations.length === 0) {
     return;
   }
 
   const evidencedViolations = withDeveloperAdvice(violations);
   const json = JSON.stringify(
-    { url: page.url(), violationCount: evidencedViolations.length, violations: evidencedViolations, reviewSignals },
+    { url: page.url(), violationCount: evidencedViolations.length, violations: evidencedViolations },
     null,
     2
   );
@@ -381,20 +351,11 @@ export async function attachWaveLikeAccessibilityEvidence(
   }
 
   await testInfo.attach(`${attachmentPrefix}.html`, {
-    body: buildIssueSummaryHtml(page.url(), evidencedViolations, pageSnapshot, screenshot, reviewSignals),
+    body: buildIssueSummaryHtml(page.url(), evidencedViolations, pageSnapshot, screenshot),
     contentType: 'text/html',
   });
 
-  await writePublishedEvidence(
-    testInfo,
-    page.url(),
-    evidencedViolations,
-    pageSnapshot,
-    screenshot,
-    attachmentPrefix,
-    metadata,
-    reviewSignals
-  );
+  await writePublishedEvidence(testInfo, page.url(), evidencedViolations, pageSnapshot, screenshot, attachmentPrefix, metadata);
 }
 
 async function collectWaveLikePageSnapshot(page: Page): Promise<WaveLikePageSnapshot> {
@@ -501,15 +462,17 @@ function buildIssueSummaryHtml(
   url: string,
   violations: WaveLikeViolation[],
   pageSnapshot: WaveLikePageSnapshot,
-  screenshot: Buffer,
-  reviewSignals: WaveLikeReviewSignal[] = []
+  screenshot: Buffer
 ): string {
   const screenshotDataUrl = `data:image/png;base64,${screenshot.toString('base64')}`;
   const odhinIndexFileName = process.env.PLAYWRIGHT_REPORT_INDEX_FILENAME || 'xui-playwright-a11y.html';
   const odhinReportHref = `../${escapeAttribute(odhinIndexFileName)}`;
   const rules = new Set(violations.map((violation) => violation.rule));
   const ruleRows = violations
-    .map((violation, index) => `<li><a href="#issue-${index + 1}">${index + 1}. ${escapeHtml(violation.rule)}</a></li>`)
+    .map(
+      (violation, index) =>
+        `<li><a href="#issue-${index + 1}">${index + 1}. ${escapeHtml(violation.rule)}${violation.level === 'alert' ? ' (review)' : violation.knownFinding ? ' (known)' : ''}</a></li>`
+    )
     .join('');
   const orderRows = pageSnapshot.order
     .map(
@@ -532,20 +495,13 @@ function buildIssueSummaryHtml(
         `<li><span class="structure-token">${escapeHtml(landmark.role)}</span>${escapeHtml(landmark.text || '(unlabelled)')}</li>`
     ),
   ].join('');
-  const reviewSignalsHtml = reviewSignals.length
-    ? `<details><summary>${reviewSignals.length} link-purpose signal(s) needing contextual review (not confirmed violations)</summary><ul>${reviewSignals
-        .map(
-          (signal) =>
-            `<li>Visible link ${signal.visibleLinkIndex}: ${escapeHtml(signal.accessibleName)} (${signal.hasContext ? 'surrounding text present' : 'no surrounding text detected'})</li>`
-        )
-        .join('')}</ul></details>`
-    : '';
   const cards = violations
     .map(
       (violation, index) => `
         <section class="issue" id="issue-${index + 1}" tabindex="-1">
-          <h2>${index + 1}. ${escapeHtml(violation.rule)}</h2>
+          <h2>${index + 1}. ${escapeHtml(violation.rule)}${violation.level === 'alert' ? ' (review item, not a failure)' : violation.knownFinding ? ' (known finding, not unexpected)' : ''}</h2>
           <p><strong>${escapeHtml(violation.message)}</strong></p>
+          ${violation.knownFinding ? `<p><strong>Known finding:</strong> ${escapeHtml(violation.knownFinding.reason)} (review by ${escapeHtml(violation.knownFinding.reviewBy)})</p>` : ''}
           <p><strong>Selector:</strong> <code>${escapeHtml(violation.selector ?? 'page')}</code></p>
           ${buildDeveloperAdviceHtml(url, violation)}
           <details><summary>Captured DOM excerpt</summary><pre>${escapeHtml(violation.html ?? 'No element excerpt was captured for this page-level finding.')}</pre></details>
@@ -635,7 +591,6 @@ function buildIssueSummaryHtml(
             <div class="banner">
               <h1>WAVE-like accessibility evidence</h1>
               <p>${violations.length} automated finding(s). These checks include heuristics and conventions, not a WCAG conformance verdict. Match finding numbers to the highlighted page image.</p>
-              ${reviewSignalsHtml}
             </div>
             <p class="report-nav"><a href="${odhinReportHref}">Back to Odhín report</a></p>
             <details class="visual" id="visual"><summary>Show highlighted page image</summary>
@@ -834,24 +789,38 @@ async function writePublishedEvidence(
   pageSnapshot: WaveLikePageSnapshot,
   screenshot: Buffer,
   attachmentPrefix: string,
-  metadata?: PublishedEvidenceMetadata,
-  reviewSignals: WaveLikeReviewSignal[] = []
+  metadata?: PublishedEvidenceMetadata
 ): Promise<void> {
+  const errors = violations.filter((violation) => violation.level !== 'alert');
+  const alerts = violations.filter((violation) => violation.level === 'alert');
+  const unexpected = errors.filter((violation) => !violation.knownFinding);
   await publishAccessibilityEvidence(testInfo, {
     attachmentPrefix,
     entry: {
       engine: 'wave-like',
       feature: metadata?.feature,
       pageState: metadata?.pageState,
-      violationCount: violations.length,
-      reviewCount: reviewSignals.length,
-      reviewRules: reviewSignals.length ? ['link-purpose'] : [],
-      ...(reviewSignals.length ? { status: 'needs-review' } : {}),
-      rules: violations.map((violation) => violation.rule),
-      targets: violations.map((violation) => violation.selector ?? url),
+      status:
+        unexpected.length > 0
+          ? 'issues-found'
+          : errors.length > 0
+            ? 'known-findings'
+            : alerts.length > 0
+              ? 'needs-review'
+              : 'passed',
+      violationCount: errors.length,
+      reviewCount: alerts.length,
+      reviewRules: Array.from(new Set(alerts.map((alert) => alert.rule))),
+      rules: errors.map((violation) => violation.rule),
+      targets: errors.map((violation) => violation.selector ?? url),
+      findings: violations.map((violation) => ({
+        rule: violation.rule,
+        targets: violation.selector ? [violation.selector] : [],
+        ...(violation.level === 'alert' ? { review: true } : {}),
+      })),
     },
-    html: buildIssueSummaryHtml(url, violations, pageSnapshot, screenshot, reviewSignals),
-    json: { url, violationCount: violations.length, reviewSignals, pageSnapshot, violations },
+    html: buildIssueSummaryHtml(url, violations, pageSnapshot, screenshot),
+    json: { url, violationCount: violations.length, pageSnapshot, violations },
     screenshot,
     screenshotSuffix: '-highlighted-screenshot.png',
   });

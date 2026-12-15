@@ -4,6 +4,8 @@
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const path = require('node:path');
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { stripVTControlCharacters } = require('node:util');
 
 const MAX_TEXT_LENGTH = 320;
 const MAX_ARRAY_ITEMS = 12;
@@ -65,7 +67,7 @@ function redactUrl(value) {
 }
 
 function redactText(value) {
-  let text = String(value ?? '');
+  let text = stripVTControlCharacters(String(value ?? ''));
   text = text.replace(QUOTED_SECRET_PATTERN, '$1[redacted]$3');
   text = text.replace(EMAIL_PATTERN, '[redacted-email]');
   text = text.replace(UUID_PATTERN, ':id');
@@ -127,6 +129,9 @@ function nextChecksFor(classification) {
       'Open the trace at the first missing element and confirm the intended route and accessible locator contract.',
     ],
     NETWORK_TIMEOUT: ['Inspect the bounded failed-request list and service timing before changing test timeouts.'],
+    NETWORK_ERROR: [
+      'Inspect the transport error (TLS/SSL, DNS, or connection failure) and gateway or service connectivity rather than treating it as a slow response.',
+    ],
     SLOW_API_RESPONSE: ['Inspect the slow-call summary and compare service latency with the test timeout budget.'],
     ASSERTION_FAILURE: [
       'Compare the expected and observed values in the test step and check whether the fixture data is deterministic.',

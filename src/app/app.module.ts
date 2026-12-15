@@ -1,9 +1,10 @@
-import { provideHttpClient, withInterceptorsFromDi, withXsrfConfiguration } from '@angular/common/http';
+import { provideHttpClient, withInterceptors, withInterceptorsFromDi, withXsrfConfiguration } from '@angular/common/http';
 import { APP_INITIALIZER, CUSTOM_ELEMENTS_SCHEMA, ErrorHandler, NgModule } from '@angular/core';
 import { BrowserModule } from '@angular/platform-browser';
 import { BrowserAnimationsModule } from '@angular/platform-browser/animations';
 import { RouterModule } from '@angular/router';
 import { PaymentLibModule } from '@hmcts/ccpay-web-component';
+import { CURRENT_USER_DETAILS } from '@hmcts/ccd-case-ui-toolkit';
 import {
   CookieService,
   ExuiCommonLibModule,
@@ -20,16 +21,10 @@ import { NgIdleKeepaliveModule } from '@ng-idle/keepalive';
 // ngrx modules - START
 import { EffectsModule } from '@ngrx/effects';
 import { RouterStateSerializer, StoreRouterConnectingModule } from '@ngrx/router-store';
-import { MetaReducer, Store, StoreModule } from '@ngrx/store';
+import { Store, StoreModule } from '@ngrx/store';
 import { StoreDevtoolsModule } from '@ngrx/store-devtools';
-import { storeFreeze } from 'ngrx-store-freeze';
 import { LoggerModule, NGXLogger, NgxLoggerLevel, NGXLoggerMapperService } from 'ngx-logger';
 import { RpxTranslationModule } from 'rpx-xui-translation';
-import {
-  BookingServiceDownComponent,
-  BookingSystemErrorComponent,
-  RefreshBookingServiceDownComponent,
-} from '../booking/containers';
 import { environment } from '../environments/environment';
 import { EnvironmentConfig, ENVIRONMENT_CONFIG } from '../models/environmentConfig.model';
 import { initApplication } from './app-initilizer';
@@ -44,21 +39,27 @@ import { DefaultErrorHandler } from './services/errorHandler/defaultErrorHandler
 import { JurisdictionService } from './services/jurisdiction/jurisdiction.service';
 import { LoggerService } from './services/logger/logger.service';
 import { MonitoringService } from './services/logger/monitoring.service';
+import { hearingsJourneyInterceptor } from '../hearings/services/hearings-journey.interceptor';
+import { HearingsPageTrackingService, initializeHearingsPageTracking } from './services/logger/hearings-page-tracking.service';
 import { SharedModule } from './shared/shared.module';
 import { effects } from './store/effects';
+import { getUserDetails } from './store/selectors/app.selectors';
 // ngrx modules - END
 // APP store
 import { CustomSerializer, reducers } from './store/reducers';
 import { InitialisationSyncService } from './services/ccd-config/initialisation-sync-service';
-// enforces immutability
-export const metaReducers: MetaReducer<any>[] = !environment.production ? [storeFreeze] : [];
+
+export const STORE_RUNTIME_CHECKS = {
+  strictStateImmutability: true,
+  strictActionImmutability: true,
+};
 
 export function launchDarklyClientIdFactory(envConfig: EnvironmentConfig): string {
   return envConfig.launchDarklyClientId || '';
 }
 
 @NgModule({
-  declarations: [AppComponent, BookingServiceDownComponent, BookingSystemErrorComponent, RefreshBookingServiceDownComponent],
+  declarations: [AppComponent],
   bootstrap: [AppComponent],
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
   imports: [
@@ -68,9 +69,13 @@ export function launchDarklyClientIdFactory(envConfig: EnvironmentConfig): strin
     }),
     BrowserModule,
     BrowserAnimationsModule,
+    // Root payment services need this module's HTTP client and logger providers.
+    PaymentLibModule,
     ProvidersModule.forRoot(),
     RouterModule.forRoot(ROUTES, routingConfiguration),
-    StoreModule.forRoot(reducers, { metaReducers }),
+    StoreModule.forRoot(reducers, {
+      runtimeChecks: STORE_RUNTIME_CHECKS,
+    }),
     EffectsModule.forRoot(effects),
     StoreRouterConnectingModule.forRoot(),
     StoreDevtoolsModule.instrument({
@@ -80,7 +85,6 @@ export function launchDarklyClientIdFactory(envConfig: EnvironmentConfig): strin
     SharedModule,
     ExuiCommonLibModule,
     NgIdleKeepaliveModule.forRoot(),
-    PaymentLibModule,
     RpxTranslationModule.forRoot({
       baseUrl: '/api/translation',
       debounceTimeMs: 300,
@@ -91,6 +95,7 @@ export function launchDarklyClientIdFactory(envConfig: EnvironmentConfig): strin
     }),
   ],
   providers: [
+    { provide: CURRENT_USER_DETAILS, useFactory: (store: Store) => store.select(getUserDetails), deps: [Store] },
     NGXLogger,
     NGXLoggerMapperService,
     {
@@ -104,6 +109,12 @@ export function launchDarklyClientIdFactory(envConfig: EnvironmentConfig): strin
       multi: true,
     },
     MonitoringService,
+    {
+      provide: APP_INITIALIZER,
+      useFactory: initializeHearingsPageTracking,
+      deps: [HearingsPageTrackingService],
+      multi: true,
+    },
     LoggerService,
     {
       provide: ErrorHandler,
@@ -123,6 +134,7 @@ export function launchDarklyClientIdFactory(envConfig: EnvironmentConfig): strin
     InitialisationSyncService,
     { provide: Window, useValue: window },
     provideHttpClient(
+      withInterceptors([hearingsJourneyInterceptor]),
       withInterceptorsFromDi(),
       withXsrfConfiguration({
         cookieName: 'XSRF-TOKEN',

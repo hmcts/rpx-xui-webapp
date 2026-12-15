@@ -1,7 +1,7 @@
 import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
 import { Component, DebugElement, Input } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { MatLegacyTabsModule as MatTabsModule } from '@angular/material/legacy-tabs';
+import { MatTabsModule } from '@angular/material/tabs';
 import { By } from '@angular/platform-browser';
 import { BrowserAnimationsModule } from '@angular/platform-browser/animations';
 import { ActivatedRoute } from '@angular/router';
@@ -218,6 +218,24 @@ describe('CaseViewerContainerComponent', () => {
   let debug: DebugElement;
   let store: MockStore;
 
+  const initialUserDetails = {
+    sessionTimeout: {
+      idleModalDisplayTime: 0,
+      totalIdleTime: 0,
+    },
+    canShareCases: true,
+    userInfo: {
+      id: '',
+      active: true,
+      email: 'juser4@mailinator.com',
+      forename: 'XUI test',
+      roles: roles,
+      uid: 'd90ae606-98e8-47f8-b53c-a7ab77fde22b',
+      surname: 'judge',
+    },
+    roleAssignmentInfo: [],
+  };
+
   const initialState: State = {
     routerReducer: null,
     appConfig: {
@@ -228,23 +246,8 @@ describe('CaseViewerContainerComponent', () => {
       termsAndConditions: null,
       isTermsAndConditionsFeatureEnabled: null,
       useIdleSessionTimeout: null,
-      userDetails: {
-        sessionTimeout: {
-          idleModalDisplayTime: 0,
-          totalIdleTime: 0,
-        },
-        canShareCases: true,
-        userInfo: {
-          id: '',
-          active: true,
-          email: 'juser4@mailinator.com',
-          forename: 'XUI test',
-          roles: roles,
-          uid: 'd90ae606-98e8-47f8-b53c-a7ab77fde22b',
-          surname: 'judge',
-        },
-        roleAssignmentInfo: [],
-      },
+      userDetailsVersion: 0,
+      roleAssignmentInfo: null,
       decorate16digitCaseReferenceSearchBoxInHeader: false,
     },
   };
@@ -282,7 +285,7 @@ describe('CaseViewerContainerComponent', () => {
     component = fixture.componentInstance;
     debug = fixture.debugElement;
     store = TestBed.inject(MockStore);
-    store.overrideSelector(fromRoot.getUserDetails, initialState.appConfig.userDetails);
+    store.overrideSelector(fromRoot.getUserDetails, initialUserDetails);
     fixture.detectChanges();
   });
 
@@ -296,12 +299,108 @@ describe('CaseViewerContainerComponent', () => {
   });
 
   it('should render two tabs', () => {
-    const matTabLabels: DebugElement = debug.query(By.css('.mat-tab-labels'));
-    const matTabHTMLElement: HTMLElement = matTabLabels.nativeElement as HTMLElement;
-    const tasksTab: HTMLElement = matTabHTMLElement.children[0] as HTMLElement;
-    const roleAndAccessTab: HTMLElement = matTabHTMLElement.children[1] as HTMLElement;
-    expect((tasksTab.querySelector('.mat-tab-label-content') as HTMLElement).innerText).toBe('Tasks');
-    expect((roleAndAccessTab.querySelector('.mat-tab-label-content') as HTMLElement).innerText).toBe('Roles and access');
+    const tabLabels = debug.queryAll(By.css('[role="tab"]'));
+    expect(tabLabels.length).toBe(2);
+    expect((tabLabels[0].nativeElement as HTMLElement).innerText).toBe('Tasks');
+    expect((tabLabels[1].nativeElement as HTMLElement).innerText).toBe('Roles and access');
+  });
+
+  it('should emit only the missing prepended tab when CCD supplies Tasks', () => {
+    const currentCaseDetails = (component as any).currentCaseDetails as CaseView;
+    (component as any).caseDetailsSubject.next({
+      ...currentCaseDetails,
+      tabs: [
+        ...currentCaseDetails.tabs,
+        {
+          id: 'ccdTasks',
+          label: 'CCD tasks',
+          fields: [Object.assign(new CaseField(), { id: 'TaskLauncher' })],
+          show_condition: null,
+        },
+      ],
+    });
+
+    (component as any).setPrependedCaseViewTabs();
+
+    component.prependedTabs$.subscribe((tabs) => {
+      expect(tabs.map((tab) => tab.id)).toEqual(['roles-and-access']);
+    });
+  });
+
+  it('should emit only Tasks when CCD supplies Roles and access', () => {
+    const currentCaseDetails = (component as any).currentCaseDetails as CaseView;
+    (component as any).caseDetailsSubject.next({
+      ...currentCaseDetails,
+      tabs: [
+        ...currentCaseDetails.tabs,
+        {
+          id: 'ccdRoles',
+          label: 'CCD roles',
+          fields: [Object.assign(new CaseField(), { id: 'RolesLauncher' })],
+          show_condition: null,
+        },
+      ],
+    });
+
+    (component as any).setPrependedCaseViewTabs();
+
+    component.prependedTabs$.subscribe((tabs) => {
+      expect(tabs.map((tab) => tab.id)).toEqual(['tasks']);
+    });
+  });
+
+  it('should emit no prepended tabs when CCD supplies both special tabs', () => {
+    const currentCaseDetails = (component as any).currentCaseDetails as CaseView;
+    (component as any).caseDetailsSubject.next({
+      ...currentCaseDetails,
+      tabs: [
+        ...currentCaseDetails.tabs,
+        {
+          id: 'ccdTasks',
+          label: 'CCD tasks',
+          fields: [Object.assign(new CaseField(), { id: 'TaskLauncher' })],
+          show_condition: null,
+        },
+        {
+          id: 'ccdRoles',
+          label: 'CCD roles',
+          fields: [Object.assign(new CaseField(), { id: 'RolesLauncher' })],
+          show_condition: null,
+        },
+      ],
+    });
+
+    (component as any).setPrependedCaseViewTabs();
+
+    component.prependedTabs$.subscribe((tabs) => expect(tabs).toEqual([]));
+  });
+
+  it('should remove CCD-supplied prepended special tabs when the feature is not required', () => {
+    const currentCaseDetails = (component as any).currentCaseDetails as CaseView;
+    (component as any).caseDetailsSubject.next({
+      ...currentCaseDetails,
+      tabs: [
+        ...currentCaseDetails.tabs,
+        {
+          id: 'ccdTasks',
+          label: 'CCD tasks',
+          fields: [Object.assign(new CaseField(), { id: 'TaskLauncher' })],
+          show_condition: null,
+        },
+        {
+          id: 'ccdRoles',
+          label: 'CCD roles',
+          fields: [Object.assign(new CaseField(), { id: 'RolesLauncher' })],
+          show_condition: null,
+        },
+      ],
+    });
+    spyOn<any>(component, 'enablePrependedTabs').and.returnValue(false);
+
+    (component as any).setPrependedCaseViewTabs();
+
+    expect((component as any).currentCaseDetails.tabs.some((tab) => ['ccdTasks', 'ccdRoles'].includes(tab.id))).toBeFalse();
+    component.prependedTabs$.subscribe((tabs) => expect(tabs).toEqual([]));
   });
 });
 
@@ -309,6 +408,24 @@ describe('CaseViewerContainerComponent - Hearings tab visible', () => {
   let component: CaseViewerContainerComponent;
   let fixture: ComponentFixture<CaseViewerContainerComponent>;
   let store: MockStore;
+
+  const initialUserDetails = {
+    sessionTimeout: {
+      idleModalDisplayTime: 0,
+      totalIdleTime: 0,
+    },
+    canShareCases: true,
+    userInfo: {
+      id: '',
+      active: true,
+      email: 'juser4@mailinator.com',
+      forename: 'XUI test',
+      roles: rolesWithHearingRoles,
+      uid: 'd90ae606-98e8-47f8-b53c-a7ab77fde22b',
+      surname: 'judge',
+    },
+    roleAssignmentInfo: [],
+  };
 
   const initialState: State = {
     routerReducer: null,
@@ -320,23 +437,8 @@ describe('CaseViewerContainerComponent - Hearings tab visible', () => {
       termsAndConditions: null,
       isTermsAndConditionsFeatureEnabled: null,
       useIdleSessionTimeout: null,
-      userDetails: {
-        sessionTimeout: {
-          idleModalDisplayTime: 0,
-          totalIdleTime: 0,
-        },
-        canShareCases: true,
-        userInfo: {
-          id: '',
-          active: true,
-          email: 'juser4@mailinator.com',
-          forename: 'XUI test',
-          roles: rolesWithHearingRoles,
-          uid: 'd90ae606-98e8-47f8-b53c-a7ab77fde22b',
-          surname: 'judge',
-        },
-        roleAssignmentInfo: [],
-      },
+      userDetailsVersion: 0,
+      roleAssignmentInfo: null,
       decorate16digitCaseReferenceSearchBoxInHeader: false,
     },
   };
@@ -373,7 +475,7 @@ describe('CaseViewerContainerComponent - Hearings tab visible', () => {
     mockSupportedJurisdictionsService.getWASupportedJurisdictions.and.returnValue(of(['IA', 'SSCS']));
     component = fixture.componentInstance;
     store = TestBed.inject(MockStore);
-    store.overrideSelector(fromRoot.getUserDetails, initialState.appConfig.userDetails);
+    store.overrideSelector(fromRoot.getUserDetails, initialUserDetails);
     component.appendedTabs$ = of([{ id: 'hearings', label: 'Hearings', fields: [], show_condition: null }]);
     fixture.detectChanges();
   });
@@ -381,12 +483,78 @@ describe('CaseViewerContainerComponent - Hearings tab visible', () => {
   it('should display Hearings tab', () => {
     component.appendedTabs$.subscribe((tabs) => expect(tabs[0].id).toEqual('hearings'));
   });
+
+  it('should not emit an appended tab when CCD supplies Hearings', () => {
+    const hearingConfig = [{ jurisdiction: 'SSCS', includeCaseTypes: ['Benefit'] }];
+    spyOn(component['hearingJurisdictionConfigService'], 'getHearingJurisdictionsConfig').and.returnValue(
+      of(hearingConfig as any)
+    );
+    const currentCaseDetails = (component as any).currentCaseDetails as CaseView;
+    (component as any).caseDetailsSubject.next({
+      ...currentCaseDetails,
+      tabs: [
+        ...currentCaseDetails.tabs,
+        {
+          id: 'ccdHearings',
+          label: 'CCD hearings',
+          fields: [Object.assign(new CaseField(), { id: 'HearingsLauncher' })],
+          show_condition: null,
+        },
+      ],
+    });
+    (component as any).checkSuppliedTabsByCCD();
+
+    (component as any).setAppendedCaseViewTabs();
+
+    component.appendedTabs$.subscribe((tabs) => expect(tabs).toEqual([]));
+  });
+
+  it('should remove a CCD-supplied Hearings tab when the hearing checks do not apply', () => {
+    spyOn(component['hearingJurisdictionConfigService'], 'getHearingJurisdictionsConfig').and.returnValue(of([]));
+    const currentCaseDetails = (component as any).currentCaseDetails as CaseView;
+    (component as any).caseDetailsSubject.next({
+      ...currentCaseDetails,
+      tabs: [
+        ...currentCaseDetails.tabs,
+        {
+          id: 'ccdHearings',
+          label: 'CCD hearings',
+          fields: [Object.assign(new CaseField(), { id: 'HearingsLauncher' })],
+          show_condition: null,
+        },
+      ],
+    });
+    (component as any).checkSuppliedTabsByCCD();
+
+    (component as any).setAppendedCaseViewTabs();
+
+    expect((component as any).currentCaseDetails.tabs.some((tab) => tab.id === 'ccdHearings')).toBeFalse();
+    component.appendedTabs$.subscribe((tabs) => expect(tabs).toEqual([]));
+  });
 });
 
 describe('CaseViewerContainerComponent - retrieving user info when no roles are present', () => {
   let component: CaseViewerContainerComponent;
   let fixture: ComponentFixture<CaseViewerContainerComponent>;
   let store = jasmine.createSpyObj('store', ['dispatch']);
+
+  const initialUserDetails = {
+    sessionTimeout: {
+      idleModalDisplayTime: 0,
+      totalIdleTime: 0,
+    },
+    canShareCases: true,
+    userInfo: {
+      id: '',
+      active: true,
+      email: 'juser4@mailinator.com',
+      forename: 'XUI test',
+      roles: [],
+      uid: 'd90ae606-98e8-47f8-b53c-a7ab77fde22b',
+      surname: 'judge',
+    },
+    roleAssignmentInfo: [],
+  };
 
   const initialState: State = {
     routerReducer: null,
@@ -398,23 +566,8 @@ describe('CaseViewerContainerComponent - retrieving user info when no roles are 
       termsAndConditions: null,
       isTermsAndConditionsFeatureEnabled: null,
       useIdleSessionTimeout: null,
-      userDetails: {
-        sessionTimeout: {
-          idleModalDisplayTime: 0,
-          totalIdleTime: 0,
-        },
-        canShareCases: true,
-        userInfo: {
-          id: '',
-          active: true,
-          email: 'juser4@mailinator.com',
-          forename: 'XUI test',
-          roles: [],
-          uid: 'd90ae606-98e8-47f8-b53c-a7ab77fde22b',
-          surname: 'judge',
-        },
-        roleAssignmentInfo: [],
-      },
+      userDetailsVersion: 0,
+      roleAssignmentInfo: null,
       decorate16digitCaseReferenceSearchBoxInHeader: false,
     },
   };
@@ -451,7 +604,7 @@ describe('CaseViewerContainerComponent - retrieving user info when no roles are 
     mockSupportedJurisdictionsService.getWASupportedJurisdictions.and.returnValue(of([]));
     component = fixture.componentInstance;
     store = TestBed.inject(MockStore);
-    const blanckUserDetails = { ...initialState.appConfig.userDetails, roles: [] };
+    const blanckUserDetails = { ...initialUserDetails, roles: [] };
     store.overrideSelector(fromRoot.getUserDetails, blanckUserDetails);
     fixture.detectChanges();
   });
@@ -468,6 +621,24 @@ describe('CaseViewerContainerComponent - Hearings tab hidden', () => {
   let fixture: ComponentFixture<CaseViewerContainerComponent>;
   let store: MockStore;
 
+  const initialUserDetails = {
+    sessionTimeout: {
+      idleModalDisplayTime: 0,
+      totalIdleTime: 0,
+    },
+    canShareCases: true,
+    userInfo: {
+      id: '',
+      active: true,
+      email: 'juser4@mailinator.com',
+      forename: 'XUI test',
+      roles: roles,
+      uid: 'd90ae606-98e8-47f8-b53c-a7ab77fde22b',
+      surname: 'judge',
+    },
+    roleAssignmentInfo: [],
+  };
+
   const initialState: State = {
     routerReducer: null,
     appConfig: {
@@ -478,23 +649,8 @@ describe('CaseViewerContainerComponent - Hearings tab hidden', () => {
       termsAndConditions: null,
       isTermsAndConditionsFeatureEnabled: null,
       useIdleSessionTimeout: null,
-      userDetails: {
-        sessionTimeout: {
-          idleModalDisplayTime: 0,
-          totalIdleTime: 0,
-        },
-        canShareCases: true,
-        userInfo: {
-          id: '',
-          active: true,
-          email: 'juser4@mailinator.com',
-          forename: 'XUI test',
-          roles: roles,
-          uid: 'd90ae606-98e8-47f8-b53c-a7ab77fde22b',
-          surname: 'judge',
-        },
-        roleAssignmentInfo: [],
-      },
+      userDetailsVersion: 0,
+      roleAssignmentInfo: null,
       decorate16digitCaseReferenceSearchBoxInHeader: false,
     },
   };
@@ -531,7 +687,7 @@ describe('CaseViewerContainerComponent - Hearings tab hidden', () => {
     mockSupportedJurisdictionsService.getWASupportedJurisdictions.and.returnValue(of(['IA', 'SSCS']));
     component = fixture.componentInstance;
     store = TestBed.inject(MockStore);
-    store.overrideSelector(fromRoot.getUserDetails, initialState.appConfig.userDetails);
+    store.overrideSelector(fromRoot.getUserDetails, initialUserDetails);
     component.appendedTabs$ = of([]);
     fixture.detectChanges();
   });

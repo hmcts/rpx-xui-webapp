@@ -1,5 +1,6 @@
 import { getUserSessionTimeout, RoleGroupSessionTimeout } from '@hmcts/rpx-xui-node-lib';
 import { AxiosResponse } from 'axios';
+import { createHash } from 'crypto';
 import { NextFunction, Response } from 'express';
 import { UserInfo } from '../auth/interfaces/UserInfo';
 import { getConfigValue } from '../configuration';
@@ -37,12 +38,26 @@ export async function getUserDetails(req, res: Response, next: NextFunction): Pr
     if (containsDangerousCode(bearerToken)) {
       return res.send('Invalid bearer token').status(400);
     }
-    const userInfo = { ...rawUserInfo, token: `Bearer ${bearerToken}` };
-    const syntheticRoles = getSyntheticRoles(roleAssignmentInfo);
-    const allRoles = [...new Set([...userInfo.roles, ...syntheticRoles])];
-    trackTrace(`User ${userInfo?.id} roles: ${JSON.stringify(allRoles)}`, { functionCall: 'getUserDetails' });
-    trackTrace(`User ${userInfo?.id} has ${userInfo?.roleCategories} roleCategories`, { functionCall: 'getUserDetails' });
-    userInfo.roles = allRoles;
+    const userId = rawUserInfo.id || rawUserInfo.uid;
+    const userInfo = {
+      ...rawUserInfo,
+      token: `Bearer ${bearerToken}`,
+      filterOwnerHash: userId ? createHash('sha256').update(`exui-filter-owner:${userId}`).digest('hex') : undefined,
+    };
+    /**
+     * Only emit user role telemetry when a valid user ID is available.
+     *
+     * Previously these traces were also emitted when userInfo.id was undefined,
+     * generating millions of low-value "User undefined..." entries in
+     * Application Insights and contributing to unnecessary telemetry costs.
+     *
+     * The traces are retained for valid users to preserve the existing
+     * diagnostic behaviour while preventing the known unnecessary telemetry.
+     */
+    if (userInfo.id) {
+      trackTrace(`User ${userInfo.id} roles: ${JSON.stringify(userInfo.roles)}`, { functionCall: 'getUserDetails' });
+      trackTrace(`User ${userInfo.id} has ${userInfo?.roleCategories} roleCategories`, { functionCall: 'getUserDetails' });
+    }
     res.send({
       canShareCases,
       roleAssignmentInfo,
@@ -52,28 +67,6 @@ export async function getUserDetails(req, res: Response, next: NextFunction): Pr
   } catch (error) {
     next(error);
   }
-}
-
-export function getSyntheticRoles(roleAssignments: RoleAssignment[]): string[] {
-  let syntheticRoles = [];
-  const activeRoleAssignments = getActiveRoleAssignments(roleAssignments, new Date());
-  activeRoleAssignments?.forEach((roleAssignment) => {
-    if (
-      roleAssignment?.substantive === 'Y' &&
-      roleAssignment?.jurisdiction &&
-      roleAssignment?.roleName &&
-      roleAssignment?.roleType &&
-      roleAssignment?.roleType.toUpperCase() === 'ORGANISATION'
-    ) {
-      syntheticRoles = [...syntheticRoles, getSyntheticRole(roleAssignment.jurisdiction, roleAssignment.roleName)];
-    }
-  });
-  syntheticRoles = [...new Set(syntheticRoles)];
-  return syntheticRoles;
-}
-
-export function getSyntheticRole(jurisdiction: string, roleName: string): string {
-  return jurisdiction && roleName ? `${jurisdiction.toLocaleLowerCase()}-${roleName.toLocaleLowerCase()}` : '';
 }
 
 export async function refreshRoleAssignmentForUser(userInfo: UserInfo, req: any): Promise<any[]> {

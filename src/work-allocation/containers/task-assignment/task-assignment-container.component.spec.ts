@@ -4,7 +4,7 @@ import { Location } from '@angular/common';
 import { Component, CUSTOM_ELEMENTS_SCHEMA, Input, Pipe, PipeTransform, ViewChild } from '@angular/core';
 import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
 import { FormControl, FormsModule, ReactiveFormsModule } from '@angular/forms';
-import { MatLegacyAutocompleteModule as MatAutocompleteModule } from '@angular/material/legacy-autocomplete';
+import { MatAutocompleteModule } from '@angular/material/autocomplete';
 import { ActivatedRoute, Router } from '@angular/router';
 import { RouterTestingModule } from '@angular/router/testing';
 import { PaginationModule, SessionStorageService } from '@hmcts/ccd-case-ui-toolkit';
@@ -331,6 +331,35 @@ describe('TaskAssignmentContainerComponent', () => {
       expect(component.domain).toBe(PersonRole.ADMIN);
     });
 
+    it('should handle when role query param is ENFORCEMENT', () => {
+      const mockActivatedRoute = TestBed.inject(ActivatedRoute) as any;
+      mockActivatedRoute.snapshot = {
+        data: {
+          taskAndCaseworker: {
+            task: { task: mockTasks[0] },
+            caseworker: {},
+          },
+          verb: TaskActionType.Reassign,
+        },
+        paramMap: {
+          get: jasmine.createSpy('get').and.returnValue('task1111111'),
+        },
+        queryParamMap: {
+          get: jasmine.createSpy('get').and.returnValues('ENFORCEMENT', 'IAC'),
+        },
+      };
+      mockSessionStorageService.getItem.and.returnValue(
+        JSON.stringify({
+          roleCategory: 'A',
+        })
+      );
+      mockRouter.url = '/work/task1111111/reassign';
+
+      component.ngOnInit();
+
+      expect(component.domain).toBe(PersonRole.ENFORCEMENT);
+    });
+
     it('should handle when role query param is null', () => {
       const mockActivatedRoute = TestBed.inject(ActivatedRoute) as any;
       mockActivatedRoute.snapshot = {
@@ -434,7 +463,7 @@ describe('TaskAssignmentContainerComponent', () => {
   });
 
   describe('showAssigneeColumn getter', () => {
-    it('should return true when showAssigneeColumn is true in history state', () => {
+    it('should return true when showAssigneeColumn is true in location state', () => {
       locationStub.getState.and.returnValue({ showAssigneeColumn: true });
 
       const showAssigneeColumn = (component as any).showAssigneeColumn;
@@ -442,7 +471,7 @@ describe('TaskAssignmentContainerComponent', () => {
       expect(showAssigneeColumn).toBe(true);
     });
 
-    it('should return false when showAssigneeColumn is false in history state', () => {
+    it('should return false when showAssigneeColumn is false in location state', () => {
       locationStub.getState.and.returnValue({ showAssigneeColumn: false });
 
       const showAssigneeColumn = (component as any).showAssigneeColumn;
@@ -450,7 +479,7 @@ describe('TaskAssignmentContainerComponent', () => {
       expect(showAssigneeColumn).toBe(false);
     });
 
-    it('should return false when showAssigneeColumn is not in history state', () => {
+    it('should return false when showAssigneeColumn is not in location state', () => {
       locationStub.getState.and.returnValue({});
 
       const showAssigneeColumn = (component as any).showAssigneeColumn;
@@ -566,38 +595,6 @@ describe('TaskAssignmentContainerComponent', () => {
     });
   });
 
-  describe('setDomain', () => {
-    it('should return JUDICIAL role for JUDICIAL category', () => {
-      const result = (component as any).setDomain('JUDICIAL' as any);
-
-      expect(result).toBe(PersonRole.JUDICIAL);
-    });
-
-    it('should return LEGAL_OPERATIONS role for LEGAL_OPERATIONS category', () => {
-      const result = (component as any).setDomain('LEGAL_OPERATIONS' as any);
-
-      expect(result).toBe(PersonRole.LEGAL_OPERATIONS);
-    });
-
-    it('should return ADMIN role for ADMIN category', () => {
-      const result = (component as any).setDomain('ADMIN' as any);
-
-      expect(result).toBe(PersonRole.ADMIN);
-    });
-
-    it('should return ALL role for unknown category', () => {
-      const result = (component as any).setDomain('UNKNOWN' as any);
-
-      expect(result).toBe(PersonRole.ALL);
-    });
-
-    it('should return ALL role for null category', () => {
-      const result = (component as any).setDomain(null);
-
-      expect(result).toBe(PersonRole.ALL);
-    });
-  });
-
   describe('ngOnDestroy', () => {
     it('should unsubscribe from assignTask subscription if it exists', () => {
       const mockSubscription = jasmine.createSpyObj('Subscription', ['unsubscribe']);
@@ -704,7 +701,6 @@ describe('TaskAssignmentContainerComponent', () => {
       expect(newComponent.domain).toBe(PersonRole.ALL);
       expect(newComponent.formGroup).toBeDefined();
       expect(newComponent.formGroup.controls).toEqual({});
-      expect((newComponent as any).userDetailsKey).toBe('userDetails');
     });
   });
 });

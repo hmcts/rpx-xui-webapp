@@ -3,6 +3,11 @@ import { promises as fs } from 'node:fs';
 
 import { ApiClient as PlaywrightApiClient, type ApiClientError, type ApiLogEntry, createLogger } from '@hmcts/playwright-common';
 import { test as base, request, type TestInfo } from '@playwright/test';
+import { attachServiceFailure, flushPendingServiceFailures } from '../common/analytics/serviceFailure';
+import { withPhase } from '../common/analytics/phase';
+import { analyticsFixtures } from '../common/analytics/attemptFixture';
+import { type AttemptTelemetry, notePhase, traceHeadersFor } from '../common/analytics/attemptTelemetry';
+import { isNetworkTransportError as hasNetworkTransportError } from '../common/failureClassification.js';
 
 export { expect } from '@playwright/test';
 export { buildApiAttachment } from '@hmcts/playwright-common';
@@ -19,6 +24,8 @@ export interface ApiFixtures {
   apiClientFor: (role: ApiUserRole) => Promise<PlaywrightApiClient>;
   apiLogs: ApiLogEntry[];
   logger: LoggerInstance;
+  /** Per-attempt trace; `traceId` is the W3C trace id sent as `traceparent` to the target environment. */
+  analyticsAttempt: AttemptTelemetry | undefined;
 }
 
 type FailureType =
@@ -27,6 +34,7 @@ type FailureType =
   | 'DOWNSTREAM_API_4XX'
   | 'SLOW_API_RESPONSE'
   | 'NETWORK_TIMEOUT'
+  | 'NETWORK_ERROR'
   | 'ASSERTION_FAILURE'
   | 'UNKNOWN';
 
@@ -103,6 +111,10 @@ function formatApiClientFailure(error: ApiClientError): string {
   return `${entry.method} ${sanitizeUrl(entry.url)} responded with ${error.status} (${details.join('; ')})`;
 }
 
+function isNetworkTransportError(entry: Pick<ApiLogEntry, 'status' | 'error'>): boolean {
+  return entry.status === 0 && hasNetworkTransportError(entry.error || '');
+}
+
 function recordApiClientFailure(entries: ApiLogEntry[], error: ApiClientError): void {
   entries.push(error.logEntry);
   error.message = formatApiClientFailure(error);
@@ -113,10 +125,14 @@ function classifyFailure(
   serverErrors: ApiError[],
   clientErrors: ApiError[],
   slowCalls: Array<{ url: string; duration: number; method: string }>,
-  networkTimeout: boolean
+  networkTimeout: boolean,
+  networkError = false
 ): FailureType {
   if (/auth\/login responded with (?:502|503|504)/i.test(error)) {
     return 'AUTHENTICATION_ROUTE_UNAVAILABLE';
+  }
+  if (networkError) {
+    return 'NETWORK_ERROR';
   }
   if (serverErrors.length > 0) {
     return 'DOWNSTREAM_API_5XX';
@@ -136,6 +152,21 @@ function classifyFailure(
   return 'UNKNOWN';
 }
 
+/** Names the failing service for HTTP 4xx/5xx, timeouts and connection errors seen by the API fixtures (contract section 3). */
+async function attachApiServiceFailures(testInfo: TestInfo, entries: ApiLogEntry[]): Promise<void> {
+  for (const entry of entries) {
+    const status = typeof entry.status === 'number' ? entry.status : 0;
+    if (status > 0 && status < 400) continue;
+    await attachServiceFailure(testInfo, {
+      url: entry.url,
+      method: entry.method,
+      status,
+      durationMs: entry.durationMs,
+      correlationId: entry.correlationId,
+    });
+  }
+}
+
 function annotateApiIdentity(testInfo: TestInfo, role: ApiUserRole): void {
   testInfo.annotations.push({
     type: 'API login identity',
@@ -144,6 +175,7 @@ function annotateApiIdentity(testInfo: TestInfo, role: ApiUserRole): void {
 }
 
 export const test = base.extend<ApiFixtures>({
+  ...analyticsFixtures,
   logger: async ({ browserName: _browserName }, use, workerInfo) => {
     void _browserName;
     const logger = createLogger({
@@ -156,8 +188,13 @@ export const test = base.extend<ApiFixtures>({
   apiLogs: async ({ browserName: _browserName }, use, testInfo) => {
     void _browserName;
     const entries: ApiLogEntry[] = [];
+    await flushPendingServiceFailures(testInfo);
     await use(entries);
-    const needsDiagnostics = ['failed', 'timedOut', 'skipped'].includes(testInfo.status);
+    notePhase(testInfo, 'teardown');
+    if (['failed', 'timedOut', 'interrupted'].includes(testInfo.status ?? '')) {
+      await attachApiServiceFailures(testInfo, entries);
+    }
+    const needsDiagnostics = ['failed', 'timedOut', 'skipped'].some((status) => status === testInfo.status);
 
     if (entries.length && needsDiagnostics) {
       const pretty = entries.map((entry) => JSON.stringify(entry, null, 2)).join('\n\n---\n\n');
@@ -197,8 +234,9 @@ export const test = base.extend<ApiFixtures>({
       const networkTimeout =
         /timeout|timed out|ETIMEDOUT|ECONNRESET|socket hang up/i.test(errorMessage) ||
         entries.some((entry) => /timeout|timed out|ETIMEDOUT/i.test(entry.error || ''));
+      const networkError = entries.some(isNetworkTransportError);
 
-      const failureType = classifyFailure(errorMessage, serverErrors, clientErrors, slowCalls, networkTimeout);
+      const failureType = classifyFailure(errorMessage, serverErrors, clientErrors, slowCalls, networkTimeout, networkError);
 
       const diagnosis = [
         `Test ${testInfo.status}: ${testInfo.title}`,
@@ -244,7 +282,7 @@ export const test = base.extend<ApiFixtures>({
   },
   apiClient: async ({ logger, apiLogs }, use, testInfo) => {
     annotateApiIdentity(testInfo, 'solicitor');
-    const client = await createNodeApiClient('solicitor', logger, apiLogs);
+    const client = await withPhase(testInfo, 'auth', () => createNodeApiClient('solicitor', logger, apiLogs));
     try {
       await use(client);
     } finally {
@@ -263,7 +301,7 @@ export const test = base.extend<ApiFixtures>({
     const clients: PlaywrightApiClient[] = [];
     const factory = async (role: ApiUserRole): Promise<PlaywrightApiClient> => {
       annotateApiIdentity(testInfo, role);
-      const client = await createNodeApiClient(role, logger, apiLogs);
+      const client = await withPhase(testInfo, 'auth', () => createNodeApiClient(role, logger, apiLogs));
       clients.push(client);
       return client;
     };
@@ -393,7 +431,7 @@ async function buildRequestContext(
       baseURL: baseUrl,
       storageState: statePath,
       ignoreHTTPSErrors: true,
-      extraHTTPHeaders: defaultHeaders,
+      extraHTTPHeaders: { ...defaultHeaders, ...traceHeadersFor(baseUrl) },
     });
 
   let context;
@@ -420,12 +458,14 @@ async function buildRequestContext(
 
 export const __test__ = {
   annotateApiIdentity,
+  attachApiServiceFailures,
   buildDefaultHeaders,
   buildRequestContext,
   createRedactedApiLogger,
   classifyFailure,
   describeApiTarget,
   formatApiClientFailure,
+  isNetworkTransportError,
   recordApiClientFailure,
   redactRequestContextDetails,
   shouldAutoInjectXsrf,

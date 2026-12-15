@@ -1,7 +1,8 @@
+import { safeJsonParse } from '@hmcts/ccd-case-ui-toolkit/json-utils';
 import { Component, EventEmitter, Input, OnDestroy, OnInit, Output } from '@angular/core';
 import { FormBuilder, FormControl, FormGroup } from '@angular/forms';
 import { NavigationExtras, Router } from '@angular/router';
-import { WindowService, safeJsonParse } from '@hmcts/ccd-case-ui-toolkit';
+import { WindowService } from '@hmcts/ccd-case-ui-toolkit/core';
 import { FeatureToggleService } from '@hmcts/rpx-xui-common-lib';
 import moment from 'moment';
 import { Subscription } from 'rxjs';
@@ -120,7 +121,7 @@ export class BookingHomeComponent implements OnInit, OnDestroy {
   public onExistingBookingSelected(locationId) {
     this.refreshAssignmentsSubscription = this.bookingService.refreshRoleAssignments(this.userId).subscribe(() => {
       this.sessionStorageService.removeItem(MyWorkFilterComponent.FILTER_NAME);
-      this.windowService.removeSessionStorage(MyWorkFilterComponent.FILTER_NAME);
+      this.windowService.removeLocalStorage(MyWorkFilterComponent.FILTER_NAME);
       this.router.navigate(['/work/my-work/list'], {
         state: {
           location: {

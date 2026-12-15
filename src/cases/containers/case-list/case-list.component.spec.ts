@@ -4,6 +4,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import {
   AlertService,
+  CaseEditValidationError,
   DefinitionsService,
   PaginationMetadata,
   SearchResultViewItem,
@@ -40,7 +41,7 @@ describe('CaseListComponent', () => {
 
   const mockDefinitionsService = jasmine.createSpyObj('DefinitionsService', ['getJurisdictions']);
   const mockAppConfig = jasmine.createSpyObj('AppConfig', ['getPaginationPageSize']);
-  const mockWindowService = jasmine.createSpyObj('WindowService', ['getSessionStorage', 'removeSessionStorage']);
+  const mockWindowService = jasmine.createSpyObj('WindowService', ['removeLocalStorage']);
   const mockFeatureToggleService = jasmine.createSpyObj('FeatureToggleService', ['getValue', 'isEnabled']);
   const mockAlertService = jasmine.createSpyObj('alertService', ['error']);
 
@@ -174,7 +175,7 @@ describe('CaseListComponent', () => {
     it('should be able to create an event.', async () => {
       const jurisdiction = { id: 'PROBATE' };
       const caseType = { id: 'GrantOfRepresentation' };
-      const caseState = { id: 'CaseCreated' };
+      const caseState = [{ id: 'CaseCreated', name: 'Case created', description: '' }];
       const metadataFields = ['[CASE_REFERENCE]'];
       const formGroupValues = {};
       const page = 1;
@@ -250,7 +251,7 @@ describe('CaseListComponent', () => {
       component.elasticSearchFlag = false;
     });
 
-    it('should call findCaseListPaginationMetadata() on page change with values from session storage.', () => {
+    it('should call findCaseListPaginationMetadata() on page change with values from localStorage.', () => {
       const spyOnFindCaseListPaginationMetadata = spyOn(component, 'findCaseListPaginationMetadata').and.callThrough();
 
       const event = {
@@ -259,8 +260,9 @@ describe('CaseListComponent', () => {
         },
       };
 
+      const localStorageGetItemSpy = spyOn(localStorage, 'getItem');
       component.savedQueryParams = { id: '' };
-      mockWindowService.getSessionStorage.and.returnValue(
+      localStorageGetItemSpy.and.returnValue(
         '{' + '"jurisdiction": "Probate", ' + '"case-type": "GrantOfRepresentation", ' + '"case-state": "BOReadyToIssue"' + '}'
       );
       component.elasticSearchFlag = false;
@@ -279,7 +281,7 @@ describe('CaseListComponent', () => {
     beforeEach(async () => {
       const jurisdiction = { id: 'PROBATE' };
       const caseType = { id: 'GrantOfRepresentation' };
-      const caseState = { id: 'CaseCreated' };
+      const caseState = [{ id: 'CaseCreated', name: 'Case created', description: '' }];
       const metadataFields = ['[CASE_REFERENCE]'];
       const formGroupValues = {};
       const page = 1;
@@ -321,6 +323,50 @@ describe('CaseListComponent', () => {
 
       expect(component.page).toEqual(event.selected.page);
     });
+
+    it('should display the validation errors and not apply the filter when there are case edit validation errors.', () => {
+      const validationErrors = [
+        { id: 'dateFrom', message: 'dateFrom is older than the minimum date allowed' },
+        { id: 'dateTo', message: 'dateTo is later than the maximum date allowed' },
+      ] as CaseEditValidationError[];
+      const scrollToSpy = spyOn(window, 'scrollTo');
+      const getElasticSearchResultsSpy = spyOn(component, 'getElasticSearchResults');
+      component.caseEditValidationErrors = validationErrors;
+      component.page = 2;
+
+      component.applyFilter(event);
+
+      expect(component.filterValidationError).toEqual({
+        title: 'There is a problem',
+        description: 'Check the form for errors and try again.',
+        multiple: true,
+        errors: [
+          { error: 'dateFrom is older than the minimum date allowed', name: 'dateFrom' },
+          { error: 'dateTo is later than the maximum date allowed', name: 'dateTo' },
+        ],
+      });
+      expect(scrollToSpy).toHaveBeenCalledWith(0, 0);
+      expect(component.page).toBe(2);
+      expect(component.selected).toBeUndefined();
+      expect(getElasticSearchResultsSpy).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('handleValidationErrors()', () => {
+    it('should store the case edit validation errors and clear the filter validation error.', () => {
+      const validationErrors = [
+        { id: 'dateOfBirth', message: 'The date of birth must be in the past' },
+      ] as CaseEditValidationError[];
+      component.filterValidationError = {
+        title: 'There is a problem',
+        description: 'Check the form for errors and try again.',
+      };
+
+      component.handleValidationErrors(validationErrors);
+
+      expect(component.caseEditValidationErrors).toBe(validationErrors);
+      expect(component.filterValidationError).toBeNull();
+    });
   });
 
   describe('onPaginationSubscribeHandler()', () => {
@@ -353,7 +399,7 @@ describe('CaseListComponent', () => {
 
       expect(component.jurisdiction.id).toEqual('PROBATE');
       expect(component.caseType.id).toEqual('GrantOfRepresentation');
-      expect(component.caseState.id).toEqual('SolAppUpdated');
+      expect(component.caseState[0].id).toEqual('SolAppUpdated');
       expect(component.metadataFields[0]).toEqual('[CASE_REFERENCE]');
     });
   });
@@ -464,7 +510,7 @@ describe('CaseListComponent', () => {
         'case-type': 'PROBATE_CASE_TYPE',
         'case-state': null,
       });
-      mockWindowService.removeSessionStorage.calls.reset();
+      mockWindowService.removeLocalStorage.calls.reset();
 
       component.applyCaseListFilterDefaults([
         {
@@ -483,8 +529,8 @@ describe('CaseListComponent', () => {
         },
       ]);
 
-      expect(mockWindowService.removeSessionStorage).toHaveBeenCalledWith('savedQueryParams');
-      expect(mockWindowService.removeSessionStorage).toHaveBeenCalledWith('workbasket-filter-form-group-value');
+      expect(mockWindowService.removeLocalStorage).toHaveBeenCalledWith('savedQueryParams');
+      expect(mockWindowService.removeLocalStorage).toHaveBeenCalledWith('workbasket-filter-form-group-value');
     });
 
     it('should set the defaults.', async () => {
@@ -519,8 +565,9 @@ describe('CaseListComponent', () => {
       });
     });
 
-    it('should set the defaults from session storage.', async () => {
-      mockWindowService.getSessionStorage.and.returnValue(
+    it('should set the defaults from localStorage.', async () => {
+      const localStorageGetItemSpy = spyOn(localStorage, 'getItem');
+      localStorageGetItemSpy.and.returnValue(
         '{' + '"jurisdiction": "Probate", ' + '"case-type": "GrantOfRepresentation", ' + '"case-state": null' + '}'
       );
       component.jurisdictionsBehaviourSubject$.next([
@@ -554,12 +601,13 @@ describe('CaseListComponent', () => {
       });
     });
 
-    it('should set the defaults from session storage when case state is null.', () => {
+    it('should set the defaults from localStorage, case state is null.', () => {
       component.defaults = {};
 
       fixture.detectChanges();
 
-      mockWindowService.getSessionStorage.and.returnValue(
+      const localStorageGetItemSpy = spyOn(localStorage, 'getItem');
+      localStorageGetItemSpy.and.returnValue(
         '{' + '"jurisdiction": "Probate", ' + '"case-type": "GrantOfRepresentation", ' + '"case-state": "BOReadyToIssue"' + '}'
       );
       component.jurisdictionsBehaviourSubject$.next([
@@ -598,11 +646,11 @@ describe('CaseListComponent', () => {
 
     it('jurisdiction matches createEvent jurisdiction.', () => {
       const data = {
-        metadataFieldsGroupFromSessionStorage: undefined,
-        jurisdictionFromSessionStorage: { id: 'PUBLICLAW' },
-        caseStateGroupFromSessionStorage: { id: null },
-        caseTypeGroupFromSessionStorage: { id: 'CARE_SUPERVISION_EPO' },
-        formGroupFromSessionStorage: {
+        metadataFieldsGroupFromLS: undefined,
+        jurisdictionFromLS: { id: 'PUBLICLAW' },
+        caseStateGroupFromLS: { id: null },
+        caseTypeGroupFromLS: { id: 'CARE_SUPERVISION_EPO' },
+        formGroupFromLS: {
           '[CASE_REFERENCE]': null,
           caseLocalAuthority: 'BNS',
           caseName: null,
@@ -612,24 +660,24 @@ describe('CaseListComponent', () => {
         },
       };
       const event = component.createEvent(
-        data.jurisdictionFromSessionStorage,
-        data.caseTypeGroupFromSessionStorage,
-        data.caseStateGroupFromSessionStorage,
-        data.metadataFieldsGroupFromSessionStorage,
-        data.formGroupFromSessionStorage,
+        data.jurisdictionFromLS,
+        data.caseTypeGroupFromLS,
+        data.caseStateGroupFromLS,
+        data.metadataFieldsGroupFromLS,
+        data.formGroupFromLS,
         1,
         undefined
       );
-      expect(event.selected.jurisdiction).toEqual(data.jurisdictionFromSessionStorage);
+      expect(event.selected.jurisdiction).toEqual(data.jurisdictionFromLS);
     });
 
     it('case type matches createEvent case type.', () => {
       const data = {
-        metadataFieldsGroupFromSessionStorage: undefined,
-        jurisdictionFromSessionStorage: { id: 'PUBLICLAW' },
-        caseStateGroupFromSessionStorage: { id: null },
-        caseTypeGroupFromSessionStorage: { id: 'CARE_SUPERVISION_EPO' },
-        formGroupFromSessionStorage: {
+        metadataFieldsGroupFromLS: undefined,
+        jurisdictionFromLS: { id: 'PUBLICLAW' },
+        caseStateGroupFromLS: { id: null },
+        caseTypeGroupFromLS: { id: 'CARE_SUPERVISION_EPO' },
+        formGroupFromLS: {
           '[CASE_REFERENCE]': null,
           caseLocalAuthority: 'BNS',
           caseName: null,
@@ -639,24 +687,24 @@ describe('CaseListComponent', () => {
         },
       };
       const event = component.createEvent(
-        data.jurisdictionFromSessionStorage,
-        data.caseTypeGroupFromSessionStorage,
-        data.caseStateGroupFromSessionStorage,
-        data.metadataFieldsGroupFromSessionStorage,
-        data.formGroupFromSessionStorage,
+        data.jurisdictionFromLS,
+        data.caseTypeGroupFromLS,
+        data.caseStateGroupFromLS,
+        data.metadataFieldsGroupFromLS,
+        data.formGroupFromLS,
         1,
         undefined
       );
-      expect(event.selected.caseType).toEqual(data.caseTypeGroupFromSessionStorage);
+      expect(event.selected.caseType).toEqual(data.caseTypeGroupFromLS);
     });
 
     it('form group matches createEvent formgroup.', () => {
       const data = {
-        metadataFieldsGroupFromSessionStorage: undefined,
-        jurisdictionFromSessionStorage: { id: 'PUBLICLAW' },
-        caseStateGroupFromSessionStorage: { id: null },
-        caseTypeGroupFromSessionStorage: { id: 'CARE_SUPERVISION_EPO' },
-        formGroupFromSessionStorage: {
+        metadataFieldsGroupFromLS: undefined,
+        jurisdictionFromLS: { id: 'PUBLICLAW' },
+        caseStateGroupFromLS: { id: null },
+        caseTypeGroupFromLS: { id: 'CARE_SUPERVISION_EPO' },
+        formGroupFromLS: {
           '[CASE_REFERENCE]': null,
           caseLocalAuthority: 'BNS',
           caseName: null,
@@ -666,15 +714,15 @@ describe('CaseListComponent', () => {
         },
       };
       const event = component.createEvent(
-        data.jurisdictionFromSessionStorage,
-        data.caseTypeGroupFromSessionStorage,
-        data.caseStateGroupFromSessionStorage,
-        data.metadataFieldsGroupFromSessionStorage,
-        data.formGroupFromSessionStorage,
+        data.jurisdictionFromLS,
+        data.caseTypeGroupFromLS,
+        data.caseStateGroupFromLS,
+        data.metadataFieldsGroupFromLS,
+        data.formGroupFromLS,
         1,
         undefined
       );
-      expect(event.selected.formGroup.value).toEqual(data.formGroupFromSessionStorage);
+      expect(event.selected.formGroup.value).toEqual(data.formGroupFromLS);
     });
   });
 

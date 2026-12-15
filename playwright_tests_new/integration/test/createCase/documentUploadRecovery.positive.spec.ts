@@ -49,7 +49,7 @@ test.describe('Create case document upload success', { tag: ['@integration', '@i
       });
       const acceptedUpload = await uploadResponse;
       expect(acceptedUpload.status()).toBe(200);
-      await acceptedUpload.finished();
+      await expect(createCasePage.evidenceDocumentCancelUploadButton).toBeDisabled();
       await expect(createCasePage.evidenceDocumentUploadError).toBeHidden();
       await expect(createCasePage.caseTitleInput).toHaveValue('First upload accepted');
       await expect(createCasePage.caseReferenceInput).toHaveValue('456');

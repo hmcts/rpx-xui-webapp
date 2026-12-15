@@ -15,7 +15,8 @@ type JourneyHarness = {
 };
 
 const test = base.extend<{ journeyHarness: JourneyHarness }>({
-  journeyHarness: async ({}, use) => {
+  journeyHarness: async ({ browserName: _browserName }, use) => {
+    void _browserName;
     const routes = new Map<string | RegExp, (route: Route) => Promise<void>>();
     let requestListener: (request: Request) => void;
     const page = {
@@ -36,6 +37,7 @@ const test = base.extend<{ journeyHarness: JourneyHarness }>({
     vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, {
       exports,
       URL,
+      process: { env: process.env },
       require: (specifier: string) => {
         if (specifier.endsWith('/caseworkerJurisdictionMockRoutes.helper')) {
           return { setupCaseworkerJurisdictionsRoute: async () => undefined };

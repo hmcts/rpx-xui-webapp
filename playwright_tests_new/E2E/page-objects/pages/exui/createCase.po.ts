@@ -75,6 +75,7 @@ export class CreateCasePage extends Base {
   readonly caseReferenceInput!: Locator;
   readonly evidenceDocumentInput!: Locator;
   readonly evidenceDocumentUploadError!: Locator;
+  readonly evidenceDocumentCancelUploadButton!: Locator;
 
   readonly legalRepParty1Block!: Locator;
   readonly legalRepParty2Block!: Locator;

@@ -1,7 +1,9 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Node CommonJS test. */
 /* global require, __dirname */
 const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const vm = require('node:vm');
 const ts = require('typescript');
@@ -34,4 +36,28 @@ test('smoke uses a distinct report filename while retaining explicit overrides a
     ).length,
     3
   );
+});
+
+test('Accessibility only removes stale smoke artifacts before skipping the browser run', (context) => {
+  const reportDir = fs.mkdtempSync(path.join(os.tmpdir(), 'preview-smoke-'));
+  const outputDir = fs.mkdtempSync(path.join(os.tmpdir(), 'preview-smoke-results-'));
+  context.after(() => fs.rmSync(reportDir, { recursive: true, force: true }));
+  context.after(() => fs.rmSync(outputDir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(reportDir, 'index.html'), 'existing report');
+  fs.writeFileSync(path.join(outputDir, 'trace.zip'), 'existing trace');
+
+  const result = spawnSync(process.execPath, [path.join(__dirname, 'run-playwright-smoke.cjs')], {
+    encoding: 'utf8',
+    env: {
+      PW_SKIP_PREVIEW_SMOKE: 'true',
+      CI: 'true',
+      PLAYWRIGHT_SMOKE_REPORT_FOLDER: reportDir,
+      PLAYWRIGHT_OUTPUT_DIR: outputDir,
+    },
+  });
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /Skipping Playwright smoke/);
+  assert.equal(fs.existsSync(reportDir), false);
+  assert.equal(fs.existsSync(outputDir), false);
 });

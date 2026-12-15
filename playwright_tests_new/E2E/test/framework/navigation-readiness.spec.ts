@@ -4,6 +4,21 @@ import { TaskListPage } from '../../page-objects/pages/exui/taskList.po.js';
 import { caseActionDocument, caseTabDocument } from '../../utils/test-setup/navigationReadinessMock.js';
 
 test.describe('Navigation readiness on a synthetic local document', { tag: ['@e2e', '@e2e-reliability'] }, () => {
+  test('case details readiness waits for a visible loading spinner', async ({ page }) => {
+    await page.setContent(caseTabDocument({ spinner: true }));
+    const details = new CaseDetailsPage(page);
+    let ready = false;
+    const readiness = details.waitForCaseDetailsReady(2_000).then(() => {
+      ready = true;
+    });
+
+    await page.waitForTimeout(50);
+    expect(ready).toBe(false);
+    await page.locator('xuilib-loading-spinner').evaluate((spinner) => spinner.remove());
+    await readiness;
+    expect(ready).toBe(true);
+  });
+
   test('persistent visible spinner prevents tab selection from completing', async ({ page }) => {
     await page.setContent(caseTabDocument({ spinner: true }));
     const details = new CaseDetailsPage(page);

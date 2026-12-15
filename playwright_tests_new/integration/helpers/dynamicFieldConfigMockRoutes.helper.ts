@@ -28,7 +28,18 @@ export async function openDynamicFieldConfigJourney(
     });
   });
   await page.route(`**/data/case-types/${CASE_TYPE}/validate*`, async (route) => {
-    const requestBody = route.request().postDataJSON() as { data?: unknown } | undefined;
+    const requestBody = route.request().postDataJSON() as { data?: { dateOfBirth?: string } } | undefined;
+    if (requestBody?.data?.dateOfBirth === '1990-02-31') {
+      // AAT rejects this impossible date in CCD validation after the browser submits the form.
+      await route.fulfill({
+        status: 422,
+        json: {
+          message: 'Case data validation failed',
+          details: { field_errors: [{ id: 'dateOfBirth', message: 'Date or Time entered is not valid' }] },
+        },
+      });
+      return;
+    }
     await route.fulfill({
       status: 200,
       contentType: 'application/json',

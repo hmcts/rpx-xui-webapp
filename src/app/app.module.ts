@@ -4,7 +4,7 @@ import { BrowserModule } from '@angular/platform-browser';
 import { BrowserAnimationsModule } from '@angular/platform-browser/animations';
 import { RouterModule } from '@angular/router';
 import { PaymentLibModule } from '@hmcts/ccpay-web-component';
-import { CURRENT_USER_DETAILS } from '@hmcts/ccd-case-ui-toolkit';
+import { CURRENT_USER_DETAILS } from './services/user/current-user.service';
 import {
   CookieService,
   ExuiCommonLibModule,

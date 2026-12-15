@@ -1,4 +1,4 @@
-import { safeJsonParse } from '@hmcts/ccd-case-ui-toolkit/json-utils';
+import { safeJsonParse } from '@hmcts/ccd-case-ui-toolkit';
 import { Component, OnDestroy, OnInit, ViewEncapsulation } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { FeatureToggleService } from '@hmcts/rpx-xui-common-lib';

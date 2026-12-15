@@ -14,7 +14,7 @@ import {
   ExpiredLoginLinkComponent,
   SessionErrorWrapperComponent,
 } from './components';
-import { SessionStorageGuard } from '@hmcts/ccd-case-ui-toolkit/core';
+import { SessionStorageGuard } from '@hmcts/ccd-case-ui-toolkit';
 import { AcceptTcWrapperComponent, LegacyTermsAndConditionsComponent, TermsAndConditionsComponent } from './containers';
 import { AcceptTermsGuard } from './guards/acceptTerms.guard';
 import { AuthGuard } from './services/auth/auth.guard';

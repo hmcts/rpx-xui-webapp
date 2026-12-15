@@ -1,4 +1,5 @@
-import { CurrentUserService, SessionStorageService } from '@hmcts/ccd-case-ui-toolkit';
+import { SessionStorageService } from '@hmcts/ccd-case-ui-toolkit';
+import { CurrentUserService } from '../../../app/services/user/current-user.service';
 import { Location as StateLocation } from '@angular/common';
 import { Component, OnDestroy, OnInit } from '@angular/core';
 import { FormGroup } from '@angular/forms';

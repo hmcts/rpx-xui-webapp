@@ -1,4 +1,4 @@
-import { CurrentUserService } from '@hmcts/ccd-case-ui-toolkit';
+import { CurrentUserService } from '../../app/services/user/current-user.service';
 import { Component, OnInit } from '@angular/core';
 import { Store } from '@ngrx/store';
 import * as fromRoot from '../../app/store';

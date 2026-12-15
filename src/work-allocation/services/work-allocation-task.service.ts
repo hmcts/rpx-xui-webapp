@@ -1,4 +1,4 @@
-import { CurrentUserService } from '@hmcts/ccd-case-ui-toolkit';
+import { CurrentUserService } from '../../app/services/user/current-user.service';
 import { HttpClient } from '@angular/common/http';
 import { Injectable, Optional } from '@angular/core';
 import { BehaviorSubject, Observable, of } from 'rxjs';

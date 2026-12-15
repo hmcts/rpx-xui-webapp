@@ -1,4 +1,4 @@
-import { CurrentUserService } from '@hmcts/ccd-case-ui-toolkit';
+import { CurrentUserService } from '../../services/user/current-user.service';
 import { Component, OnInit } from '@angular/core';
 import { ContactDetailsDataModel } from '@hmcts/rpx-xui-common-lib';
 import { Store } from '@ngrx/store';

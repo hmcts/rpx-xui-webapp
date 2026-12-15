@@ -1,5 +1,5 @@
 import { Component, OnInit } from '@angular/core';
-import { CurrentUserService } from '@hmcts/ccd-case-ui-toolkit';
+import { CurrentUserService } from '../../services/user/current-user.service';
 import { select, Store } from '@ngrx/store';
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';

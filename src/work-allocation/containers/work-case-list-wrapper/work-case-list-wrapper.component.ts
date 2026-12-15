@@ -1,5 +1,6 @@
-import { safeJsonParse } from '@hmcts/ccd-case-ui-toolkit/json-utils';
-import { CurrentUserService, AlertService, Jurisdiction, LoadingService } from '@hmcts/ccd-case-ui-toolkit';
+import { safeJsonParse } from '@hmcts/ccd-case-ui-toolkit';
+import { AlertService, Jurisdiction, LoadingService } from '@hmcts/ccd-case-ui-toolkit';
+import { CurrentUserService } from '../../../app/services/user/current-user.service';
 import { Location as StateLocation } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { ChangeDetectorRef, Component, OnDestroy, OnInit } from '@angular/core';

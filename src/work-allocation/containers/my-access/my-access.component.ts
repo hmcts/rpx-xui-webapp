@@ -1,4 +1,5 @@
-import { CurrentUserService, CasesService } from '@hmcts/ccd-case-ui-toolkit';
+import { CasesService } from '@hmcts/ccd-case-ui-toolkit';
+import { CurrentUserService } from '../../../app/services/user/current-user.service';
 import { Component } from '@angular/core';
 import { take } from 'rxjs/operators';
 import { AppUtils } from '../../../app/app-utils';

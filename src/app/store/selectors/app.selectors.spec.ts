@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { CurrentUserService } from '@hmcts/ccd-case-ui-toolkit';
+import { CurrentUserService } from '../../services/user/current-user.service';
 import { combineReducers, Store, StoreModule } from '@ngrx/store';
 import * as fromRoot from '../../../app/store/reducers';
 import * as fromActions from '../actions';

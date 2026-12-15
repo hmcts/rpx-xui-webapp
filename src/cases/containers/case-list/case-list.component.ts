@@ -1,6 +1,5 @@
-import { safeJsonParse } from '@hmcts/ccd-case-ui-toolkit/json-utils';
+import { safeJsonParse } from '@hmcts/ccd-case-ui-toolkit';
 import {
-  CurrentUserService,
   CaseEditValidationError,
   CaseState,
   CaseType,
@@ -12,6 +11,7 @@ import {
   SearchResultViewItem,
   WindowService,
 } from '@hmcts/ccd-case-ui-toolkit';
+import { CurrentUserService } from '../../../app/services/user/current-user.service';
 import { ChangeDetectorRef, Component, OnDestroy, OnInit, ViewChild, ViewEncapsulation } from '@angular/core';
 import { FormGroup } from '@angular/forms';
 import { FeatureToggleService } from '@hmcts/rpx-xui-common-lib';

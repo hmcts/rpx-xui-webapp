@@ -1,4 +1,4 @@
-import { safeJsonParse } from '@hmcts/ccd-case-ui-toolkit/json-utils';
+import { safeJsonParse } from '@hmcts/ccd-case-ui-toolkit';
 import { Location as StateLocation } from '@angular/common';
 import { Component, EventEmitter, Input, OnChanges, Output } from '@angular/core';
 import { Router } from '@angular/router';

@@ -1,5 +1,5 @@
-import { safeJsonParse } from '@hmcts/ccd-case-ui-toolkit/json-utils';
-import { CurrentUserService } from '@hmcts/ccd-case-ui-toolkit';
+import { safeJsonParse } from '@hmcts/ccd-case-ui-toolkit';
+import { CurrentUserService } from '../../app/services/user/current-user.service';
 import { NavigationExtras } from '@angular/router';
 import { getPersonRoleForWorkAllocation, RoleCategory } from '@hmcts/rpx-xui-common-lib';
 import { HMCTSServiceDetails } from '../../app/models';

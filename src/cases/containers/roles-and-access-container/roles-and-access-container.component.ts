@@ -1,4 +1,5 @@
-import { CurrentUserService, CaseField, CaseNotifier, CaseView } from '@hmcts/ccd-case-ui-toolkit';
+import { CaseField, CaseNotifier, CaseView } from '@hmcts/ccd-case-ui-toolkit';
+import { CurrentUserService } from '../../../app/services/user/current-user.service';
 import { Component, OnInit } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { Store } from '@ngrx/store';

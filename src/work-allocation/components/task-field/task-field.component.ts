@@ -1,4 +1,4 @@
-import { CurrentUserService } from '@hmcts/ccd-case-ui-toolkit';
+import { CurrentUserService } from '../../../app/services/user/current-user.service';
 import { Component, Input, OnInit, ViewEncapsulation } from '@angular/core';
 import { RoleCategory } from '@hmcts/rpx-xui-common-lib';
 

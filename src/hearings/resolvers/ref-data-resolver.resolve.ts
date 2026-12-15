@@ -1,4 +1,4 @@
-import { safeJsonParse } from '@hmcts/ccd-case-ui-toolkit/json-utils';
+import { safeJsonParse } from '@hmcts/ccd-case-ui-toolkit';
 import { Injectable } from '@angular/core';
 import { ActivatedRouteSnapshot, Router } from '@angular/router';
 import { select, Store } from '@ngrx/store';

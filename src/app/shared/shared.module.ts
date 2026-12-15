@@ -8,7 +8,7 @@ import {
   SessionJsonErrorLogger,
   WindowService,
   FocusService,
-} from '@hmcts/ccd-case-ui-toolkit/core';
+} from '@hmcts/ccd-case-ui-toolkit';
 import { ExuiCommonLibModule } from '@hmcts/rpx-xui-common-lib';
 import { RpxTranslationModule } from 'rpx-xui-translation';
 import * as fromAppComponents from '../components';

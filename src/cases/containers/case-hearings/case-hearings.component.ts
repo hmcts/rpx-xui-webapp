@@ -1,6 +1,7 @@
 import { Component, OnDestroy, OnInit, Optional } from '@angular/core';
 import { ActivatedRouteSnapshot, NavigationEnd, Router } from '@angular/router';
-import { CaseNotifier, CurrentUserService, LoadingService } from '@hmcts/ccd-case-ui-toolkit';
+import { CaseNotifier, LoadingService } from '@hmcts/ccd-case-ui-toolkit';
+import { CurrentUserService } from '../../../app/services/user/current-user.service';
 import { Store, select } from '@ngrx/store';
 import moment from 'moment';
 import { Observable, Subscription, combineLatest } from 'rxjs';

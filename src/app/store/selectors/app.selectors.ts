@@ -1,5 +1,5 @@
 import { createSelector } from '@ngrx/store';
-import { CurrentUserService } from '@hmcts/ccd-case-ui-toolkit';
+import { CurrentUserService } from '../../services/user/current-user.service';
 import * as fromFeature from '../reducers';
 import * as fromApp from '../reducers/app-config.reducer';
 

@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { CurrentUserService } from '@hmcts/ccd-case-ui-toolkit';
+import { CurrentUserService } from '../../services/user/current-user.service';
 import { RoleService } from '@hmcts/rpx-xui-common-lib';
 import { Actions, createEffect, ofType } from '@ngrx/effects';
 import { of } from 'rxjs';

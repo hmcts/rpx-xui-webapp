@@ -1,5 +1,5 @@
-import { safeJsonParse } from '@hmcts/ccd-case-ui-toolkit/json-utils';
-import { CurrentUserService } from '@hmcts/ccd-case-ui-toolkit';
+import { safeJsonParse } from '@hmcts/ccd-case-ui-toolkit';
+import { CurrentUserService } from '../../../app/services/user/current-user.service';
 import { Component, OnInit } from '@angular/core';
 import { AppUtils } from '../../../app/app-utils';
 import { UserRole } from '../../../app/models';

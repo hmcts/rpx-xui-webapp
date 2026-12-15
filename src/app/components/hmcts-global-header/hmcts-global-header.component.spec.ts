@@ -6,7 +6,7 @@ import { RouterTestingModule } from '@angular/router/testing';
 import { Store, StoreModule, combineReducers } from '@ngrx/store';
 import { BehaviorSubject, of } from 'rxjs';
 import { skip, switchMap, take } from 'rxjs/operators';
-import { CurrentUserService } from '@hmcts/ccd-case-ui-toolkit';
+import { CurrentUserService } from '../../services/user/current-user.service';
 import * as fromRoot from '../../../app/store/reducers';
 import * as fromNocStore from '../../../noc/store';
 import { WAVerificationService } from '../../../work-allocation/services';

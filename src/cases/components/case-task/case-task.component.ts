@@ -1,4 +1,5 @@
-import { CurrentUserService, AlertService } from '@hmcts/ccd-case-ui-toolkit';
+import { AlertService } from '@hmcts/ccd-case-ui-toolkit';
+import { CurrentUserService } from '../../../app/services/user/current-user.service';
 import { Component, EventEmitter, Input, OnInit, Output } from '@angular/core';
 import { Router } from '@angular/router';
 import { RoleCategory } from '@hmcts/rpx-xui-common-lib';

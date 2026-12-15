@@ -1,4 +1,4 @@
-import { safeJsonParse } from '@hmcts/ccd-case-ui-toolkit/json-utils';
+import { safeJsonParse } from '@hmcts/ccd-case-ui-toolkit';
 import { ActivatedRouteSnapshot } from '@angular/router';
 import { RoleCategory } from '@hmcts/rpx-xui-common-lib';
 import {

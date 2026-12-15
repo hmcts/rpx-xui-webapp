@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@angular/core';
-import { CurrentUserService } from '@hmcts/ccd-case-ui-toolkit';
+import { CurrentUserService } from '../app/services/user/current-user.service';
 import { SessionStorageService } from '../app/services';
 import { EnvironmentService } from '../app/shared/services/environment.service';
 import { getWebUrlForCaseType } from '../../common/decentralisation/decentralised-redirect.util';

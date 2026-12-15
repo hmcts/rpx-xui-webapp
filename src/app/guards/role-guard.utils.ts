@@ -1,4 +1,4 @@
-import { CurrentUserService } from '@hmcts/ccd-case-ui-toolkit';
+import { CurrentUserService } from '../services/user/current-user.service';
 import { Router } from '@angular/router';
 
 import { SessionStorageService } from '../services';

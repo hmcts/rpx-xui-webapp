@@ -2,7 +2,7 @@ import { CUSTOM_ELEMENTS_SCHEMA, Pipe, PipeTransform } from '@angular/core';
 import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { RouterTestingModule } from '@angular/router/testing';
-import { Store } from '@ngrx/store';
+import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { of } from 'rxjs';
 import { UserDetails, WAVerificationModel } from '../../models';
 import { HeaderConfigService } from '../../services/header-config/header-config.service';
@@ -23,7 +23,7 @@ class RpxTranslateMockPipe implements PipeTransform {
 describe('SitemapComponent', () => {
   let component: SitemapComponent;
   let fixture: ComponentFixture<SitemapComponent>;
-  let storeMock: jasmine.SpyObj<Store<fromRoot.State>>;
+  let storeMock: MockStore<fromRoot.State>;
   let headerConfigServiceMock: jasmine.SpyObj<HeaderConfigService>;
   let waVerificationServiceMock: jasmine.SpyObj<WAVerificationService>;
 
@@ -68,19 +68,10 @@ describe('SitemapComponent', () => {
     { active: false, href: '/booking', roles: ['fee-paid-judge'], text: 'Work access' },
   ];
 
-  const createState = (details: UserDetails, isTermsAndConditionsFeatureEnabled = false): fromRoot.State =>
-    ({
-      routerReducer: undefined,
-      appConfig: { userDetails: details, isTermsAndConditionsFeatureEnabled },
-    }) as unknown as fromRoot.State;
-
   beforeEach(waitForAsync(() => {
-    fromRoot.getUserDetails.clearResult();
-    storeMock = jasmine.createSpyObj<Store<fromRoot.State>>('store', ['pipe']);
     headerConfigServiceMock = jasmine.createSpyObj<HeaderConfigService>('headerConfigService', ['constructHeaderConfig']);
     waVerificationServiceMock = jasmine.createSpyObj<WAVerificationService>('waVerificationService', ['getWAVerification']);
 
-    mockStoreState(userDetails);
     headerConfigServiceMock.constructHeaderConfig.and.returnValue(of(headerItems));
     waVerificationServiceMock.getWAVerification.and.returnValue(of(waVerification));
 
@@ -89,11 +80,14 @@ describe('SitemapComponent', () => {
       declarations: [SitemapComponent, RpxTranslateMockPipe],
       schemas: [CUSTOM_ELEMENTS_SCHEMA],
       providers: [
-        { provide: Store, useValue: storeMock },
+        provideMockStore(),
         { provide: HeaderConfigService, useValue: headerConfigServiceMock },
         { provide: WAVerificationService, useValue: waVerificationServiceMock },
       ],
     }).compileComponents();
+
+    storeMock = TestBed.inject(MockStore);
+    mockStoreState(userDetails);
   }));
 
   beforeEach(() => {
@@ -102,10 +96,14 @@ describe('SitemapComponent', () => {
     fixture.detectChanges();
   });
 
+  afterEach(() => {
+    storeMock.resetSelectors();
+  });
+
   function mockStoreState(details: UserDetails, isTermsAndConditionsFeatureEnabled = false): void {
-    storeMock.pipe.and.callFake((...operators: any[]) =>
-      operators.reduce((source, operator) => operator(source), of(createState(details, isTermsAndConditionsFeatureEnabled)))
-    );
+    storeMock.overrideSelector(fromRoot.getUserDetails, details);
+    storeMock.overrideSelector(fromRoot.getIsTermsAndConditionsFeatureEnabled, isTermsAndConditionsFeatureEnabled);
+    storeMock.refreshState();
   }
 
   function createUserDetails(roles: string[], roleAssignmentInfo: UserDetails['roleAssignmentInfo'] = []): UserDetails {

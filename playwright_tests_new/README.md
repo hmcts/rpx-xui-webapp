@@ -68,7 +68,7 @@ For a Jenkins CNP or nightly verification run, set `TEST_ENV` to `aat` or `demo`
 
 ### Playwright upgrade and order-dependency checks
 
-The runner is pinned to Playwright **1.65.1**. Run `yarn test:setup:playwright-version`
+The runner is pinned to Playwright **1.66.0**. Run `yarn test:setup:playwright-version`
 after an immutable install to check that `@playwright/test`, `playwright` and
 `playwright-core` match the manifest. Jenkins and the Docker dependency build use
 the same check; the application image does not install browser binaries.

@@ -1,17 +1,18 @@
 import { expect, test } from '../../fixtures';
-import { resolveCaseReferenceFromGlobalSearch, resolveNonExistentCaseReference } from '../../../E2E/utils/case-reference.utils';
+import { resolveCaseReferenceFromGlobalSearch } from '../../../E2E/utils/case-reference.utils';
 import { openHomeWithCapturedSession, PUBLIC_LAW_CASE_REFERENCE_OPTIONS } from './searchCase.setup';
 
+// This reference has a valid CCD checksum and uses a timestamp prefix from 2255.
+const MISSING_CASE_REFERENCE = '9000000000000001';
+
 test.describe('FPL global search user - 16-digit case search', { tag: ['@e2e', '@e2e-search-case', '@nightly'] }, () => {
-  let availableCaseReference = '';
   test.beforeEach(async ({ page, identityLease }) => {
     const lease = await identityLease.acquire({ pool: 'FPL_GLOBAL_SEARCH' });
     await openHomeWithCapturedSession(page, lease.identity.userIdentifier);
-    availableCaseReference = await resolveCaseReferenceFromGlobalSearch(page, PUBLIC_LAW_CASE_REFERENCE_OPTIONS);
   });
 
   test('Search by 16-digit case reference', async ({ caseDetailsPage, searchCasePage, page }) => {
-    const caseNumber = availableCaseReference;
+    const caseNumber = await resolveCaseReferenceFromGlobalSearch(page, PUBLIC_LAW_CASE_REFERENCE_OPTIONS);
 
     await test.step('Search using 16-digit case reference', async () => {
       await searchCasePage.searchWith16DigitCaseId(caseNumber);
@@ -38,10 +39,9 @@ test.describe('FPL global search user - 16-digit case search', { tag: ['@e2e', '
   });
 
   test('Search non-existent 16-digit case reference shows no results', async ({ caseListPage, searchCasePage, page }) => {
-    const invalidCaseReference = await resolveNonExistentCaseReference(page, { jurisdictionIds: ['PUBLICLAW'] });
-
-    await test.step('Submit a non-existent 16 digit case reference', async () => {
-      await searchCasePage.searchWith16DigitCaseId(invalidCaseReference);
+    await test.step('Submit a non-existent 16-digit case reference', async () => {
+      const lookupStatus = await searchCasePage.searchWith16DigitCaseId(MISSING_CASE_REFERENCE);
+      expect(lookupStatus).toBe(404);
     });
 
     await test.step('Search results not found content is shown', async () => {

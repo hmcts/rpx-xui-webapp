@@ -7,5 +7,8 @@ export function dependencyBodyForError(body: string): string {
 }
 
 export function civilDependencyError(message: string, body: string): string {
-  return `${message}${dependencyBodyForError(body)}`;
+  const failedCitizenRoleLookup =
+    body.includes('CoreCaseDataApi#startForCitizen') && body.includes('Client error when getting Role Assignments');
+  const detail = failedCitizenRoleLookup ? ' CCD could not read role assignments while requesting the citizen event token.' : '';
+  return `${message}${detail}${dependencyBodyForError(body)}`;
 }

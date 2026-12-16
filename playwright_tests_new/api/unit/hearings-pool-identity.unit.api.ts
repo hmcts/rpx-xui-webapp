@@ -1,9 +1,6 @@
 import { expect, test } from '@playwright/test';
-import {
-  HEARINGS_POOL_MODE,
-  resolveHearingJourneyIdentity,
-  validateHearingPoolSelection,
-} from '../../E2E/utils/test-setup/hearingsPoolIdentity.js';
+import { HEARINGS_POOL_MODE, validateHearingPoolSelection } from '../../E2E/utils/test-setup/hearingsPoolIdentity.js';
+import { resolveHearingJourneyIdentity } from '../../integration/helpers/hearingManagerUserPool.helper.js';
 
 const configuredEnv = Object.fromEntries(
   [1, 2, 3, 4].flatMap((slot) => [

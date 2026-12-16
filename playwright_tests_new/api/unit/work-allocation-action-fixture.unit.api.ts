@@ -405,24 +405,29 @@ test.describe('Owned WA action fixture', { tag: '@svc-internal' }, () => {
     expect(waits).toBe(8);
   });
 
-  test('does not retry non-transient case provisioning failures', async () => {
-    let creates = 0;
-    await expect(
-      provisionOwnedActionTask({
-        createCase: async () => {
-          creates++;
-          throw new Error('PRL hearings setup could not start the testing-support admin create event (HTTP 403).');
-        },
-        sendMessage: async () => {
-          throw new Error('Unexpected workflow call');
-        },
-        readTasks: async () => [],
-        wait: async () => {},
-        now: () => 0,
-      })
-    ).rejects.toThrow('HTTP 403');
-    expect(creates).toBe(1);
-  });
+  for (const failure of [
+    'PRL hearings setup could not start the testing-support admin create event (HTTP 403).',
+    'apiRequestContext.post: Timeout 60000ms exceeded.',
+  ]) {
+    test(`does not resubmit a case after ${failure}`, async () => {
+      let creates = 0;
+      await expect(
+        provisionOwnedActionTask({
+          createCase: async () => {
+            creates++;
+            throw new Error(failure);
+          },
+          sendMessage: async () => {
+            throw new Error('Unexpected workflow call');
+          },
+          readTasks: async () => [],
+          wait: async () => {},
+          now: () => 0,
+        })
+      ).rejects.toThrow(failure);
+      expect(creates).toBe(1);
+    });
+  }
 
   test('workflow errors fail without retrying or searching tasks', async () => {
     let sends = 0;

@@ -88,3 +88,30 @@ export function resolveHearingManagerSessionCandidates(
   const selected = resolveHearingManagerUserIdentifier(userIdentifier, source, env);
   return [selected, ...configuredUserIdentifiers.filter((candidate) => candidate !== selected)];
 }
+
+type HearingSelectionContext = {
+  parallelIndex?: number;
+  repeatEachIndex?: number;
+  config?: { metadata?: Record<string, unknown> };
+};
+
+export function resolveHearingJourneyIdentity(
+  userIdentifier: HearingManagerUserIdentifier,
+  context: HearingSelectionContext,
+  env: NodeJS.ProcessEnv = process.env
+): HearingManagerUserIdentifier {
+  if (context.config?.metadata?.prlHearingsPool !== true) {
+    return resolveHearingManagerUserIdentifier(userIdentifier, context, env);
+  }
+
+  if (userIdentifier !== 'HEARING_MANAGER_CR84_ON') {
+    throw new Error('The four-user hearing pool check requires the CR84 ON pool.');
+  }
+  const repeatIndex = context.repeatEachIndex;
+  if (repeatIndex === undefined || !Number.isInteger(repeatIndex) || repeatIndex < 0 || repeatIndex > 3) {
+    throw new Error('The four-user hearing pool check requires repetition indices 0 through 3.');
+  }
+
+  const repeatedUserIdentifier: HearingManagerUserIdentifier = `HEARING_MANAGER_CR84_ON-${repeatIndex + 1}`;
+  return resolveHearingManagerUserIdentifier(repeatedUserIdentifier, undefined, env);
+}

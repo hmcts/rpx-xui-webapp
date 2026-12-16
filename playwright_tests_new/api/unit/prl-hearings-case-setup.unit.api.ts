@@ -3,6 +3,7 @@ import type { APIRequestContext } from '@playwright/test';
 
 import { __test__ as resolverTest } from '../../E2E/utils/test-setup/hearingsCaseResolver';
 import { __test__, PrlHearingsCaseSetupConfig } from '../../E2E/utils/test-setup/prlHearingsCaseSetup';
+import { withEnv } from '../utils/testEnv';
 
 test.describe('PRL hearings case setup', () => {
   test('resolves required setup config with redirect fallback', () => {
@@ -505,6 +506,35 @@ test.describe('PRL hearings case setup', () => {
       'PRL hearings setup found no seeded Work Allocation court for role locations: 111111, 222222. Preflight failures: 111111: preflight failed for 111111 | 222222: preflight failed for 222222.'
     );
   });
+
+  for (const [environment, expectedTimeout] of [
+    ['demo', 60_000],
+    ['aat', undefined],
+  ] as const) {
+    test(`does not repeat an uncertain PRL case submission in ${environment}`, async () => {
+      const timeouts: Array<number | undefined> = [];
+      const apiContext = {
+        get: async () => ({ ok: () => true, json: async () => ({ token: 'ccd-create-token' }) }),
+        post: async (_url: string, options: { timeout?: number }) => {
+          timeouts.push(options.timeout);
+          throw new Error('Case submission timed out');
+        },
+      } as unknown as APIRequestContext;
+
+      await withEnv({ TEST_ENV: environment }, async () => {
+        await expect(
+          __test__.createTestingSupportAdminCase(
+            apiContext,
+            { ccdDataStoreUrl: 'https://ccd.example.test/' } as Required<PrlHearingsCaseSetupConfig>,
+            'court-admin-token',
+            's2s-token',
+            'user-123'
+          )
+        ).rejects.toThrow('Case submission timed out');
+      });
+      expect(timeouts).toEqual([expectedTimeout]);
+    });
+  }
 
   test('creates the PRL case through the CCD testing-support admin event', async () => {
     const requests: Array<{ method: string; url: string; data?: unknown; headers?: unknown }> = [];

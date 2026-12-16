@@ -1,8 +1,10 @@
 import { expect, test } from '../../fixtures';
 import { AdditionalFacility, TypeOfJudges } from '../../utils/hearing-model';
 import { continueHearingsFlow } from '../../../integration/helpers/hearingJourneySetup.helper.ts';
-import type { HearingManagerUserIdentifier } from '../../../integration/helpers/hearingManagerUserPool.helper';
-import { resolveHearingJourneyIdentity } from '../../utils/test-setup/hearingsPoolIdentity';
+import {
+  type HearingManagerUserIdentifier,
+  resolveHearingJourneyIdentity,
+} from '../../../integration/helpers/hearingManagerUserPool.helper';
 import { openEligibleHearingsCaseForUser } from '../../utils/test-setup/hearingsCaseResolver';
 import {
   createHearingJourneyModel,

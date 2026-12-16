@@ -77,6 +77,7 @@ const CASE_REFERENCE_REGEX = /^\d{16}$/;
 const PRL_JURISDICTION = 'PRIVATELAW';
 const PRL_CASE_TYPE = 'PRLAPPS';
 const TESTING_SUPPORT_ADMIN_CREATE_EVENT_ID = 'testingSupportDummyAdminCreateNoc';
+const DEMO_CASE_CREATE_TIMEOUT_MS = 60_000;
 const TRANSFER_TO_ANOTHER_COURT_EVENT_ID = 'transferToAnotherCourt';
 const JUDICIAL_REVIEW_STATE = 'JUDICIAL_REVIEW';
 const DEFAULT_SERVICE_MICROSERVICE = 'ccd_data';
@@ -418,6 +419,8 @@ async function createTestingSupportAdminCase(
   const createResponse = await apiContext.post(
     `${ccdBaseUrl}/caseworkers/${encodeURIComponent(userId)}/jurisdictions/${PRL_JURISDICTION}/case-types/${PRL_CASE_TYPE}/cases?ignore-warning=true`,
     {
+      // Demo CCD can finish after the 20s action timeout. Wait for this single write, never resubmit it.
+      timeout: process.env.TEST_ENV?.trim().toLowerCase() === 'demo' ? DEMO_CASE_CREATE_TIMEOUT_MS : undefined,
       headers: {
         Authorization: `Bearer ${bearerToken}`,
         ServiceAuthorization: `Bearer ${serviceToken}`,

@@ -12,7 +12,7 @@ export class CaseListPage extends Base {
   readonly filtersContainer = this.page.locator('.search-block .hmcts-filter-layout__filter');
   readonly showHideFilterButton = this.page.locator('.search-block button[aria-controls]').first();
   readonly applyFilterButton = this.page.locator('.search-block button[type="submit"]');
-  readonly resetFilterButton = this.page.locator('.search-block button[type="reset"]');
+  readonly resetFilterButton = this.page.getByRole('button', { name: 'Reset filter', exact: true });
   readonly jurisdictionSelect = this.page.locator('#wb-jurisdiction');
   readonly caseTypeSelect = this.page.locator('#wb-case-type');
   readonly stateSelect = this.page.locator('#wb-case-state');
@@ -302,7 +302,20 @@ export class CaseListPage extends Base {
   }
 
   async getPaginationFinalItem(): Promise<string | undefined> {
-    const items = (await this.pagination.locator('li').allTextContents()).map((i) => i.trim());
+    const nextTitle = this.pagination.locator('.govuk-pagination__next .govuk-pagination__link-title');
+    if (await nextTitle.count()) {
+      const label = await nextTitle.first().evaluate((element) =>
+        Array.from(element.childNodes)
+          .filter((node) => node.nodeType === Node.TEXT_NODE)
+          .map((node) => node.textContent ?? '')
+          .join(' ')
+      );
+      return label.replace(/\s+/g, ' ').trim();
+    }
+
+    const items = (await this.pagination.locator('.govuk-pagination__item:not(.small-screen)').allTextContents()).map((i) =>
+      i.trim()
+    );
     return items.at(-1);
   }
 

@@ -80,7 +80,9 @@ export class ChooseRoleComponent implements OnInit, OnDestroy {
       this.radioOptionControl.setErrors({
         invalid: true,
       });
-      this.error = { ...ERROR_MESSAGE, fieldId: `${this.radioControlName}-error` };
+      // GOV.UK error summary links target the first radio so activating the link moves focus to it.
+      const firstOptionId = this.optionsList?.[0]?.optionId;
+      this.error = { ...ERROR_MESSAGE, fieldId: firstOptionId ?? `${this.radioControlName}-error` };
       setErrorTitle(this.titleService);
       return;
     }

@@ -1,0 +1,5 @@
+// Long cookie names have no break points, so let them wrap rather than widen the page on small screens.
+.govuk-table__header,
+.govuk-table__cell {
+  overflow-wrap: anywhere;
+}

@@ -43,7 +43,7 @@ export class HearingsTabPage {
   }
 
   clearLinkedCaseLink(caseName: string): Locator {
-    return this.linkedCaseTable(caseName).getByRole('link', { name: 'Clear', exact: true });
+    return this.linkedCaseTable(caseName).getByRole('button', { name: 'Clear', exact: true });
   }
 
   linkedCaseSelection(caseName: string): Locator {

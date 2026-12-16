@@ -61,7 +61,7 @@ export class HearingsJourneyPage {
   readonly hearingPriorityStandard: Locator = this.page.locator('#hearing-priority .govuk-radios #Standard');
   readonly hearingPriorityUrgent: Locator = this.page.locator('#hearing-priority .govuk-radios #Urgent');
 
-  readonly addLocationsButton = this.page.locator('.search-location').getByRole('link', { name: ' Add location ' });
+  readonly addLocationsButton = this.page.locator('.search-location').getByRole('button', { name: ' Add location ' });
   readonly selectedVenueTags = this.page.getByRole('link', { name: /^Click to remove:/ });
 
   private async activeVenueOptions(timeoutMs = 30_000): Promise<Locator> {
@@ -297,7 +297,7 @@ export class HearingsJourneyPage {
   }
 
   removeLocationLink(locationName: string): Locator {
-    return this.page.locator('.hmcts-filter-tags a.hmcts-filter__tag').filter({ hasText: locationName });
+    return this.page.locator('.hmcts-filter-tags .hmcts-filter__tag').filter({ hasText: locationName });
   }
 
   hearingsTabStatusLink(): Locator {

@@ -46,9 +46,9 @@
                 width="80px"
                 *ngIf="mode === pageMode.MANAGE_HEARINGS && !hasCurrentHearing(case)"
               >
-                <a href="#" class="clear-link" (click)="clearHearings(i); $event.preventDefault()">{{
-                  'Clear' | rpxTranslate
-                }}</a>
+                <button type="button" class="xui-link-button clear-link" (click)="clearHearings(i)">
+                  {{ 'Clear' | rpxTranslate }}
+                </button>
               </th>
             </tr>
             <tr class="govuk-table__row" *ngIf="case.caseHearings.length === 0">

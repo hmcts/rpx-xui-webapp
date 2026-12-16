@@ -898,10 +898,7 @@ describe('QueryManagementContainerComponent', () => {
 
           expect(component.showQualifyingQuestionsHeading).toBeFalse();
           component.qualifyingQuestions$.subscribe((questions) => {
-            expect(questions.map((question) => question.name)).toEqual([
-              'Follow-up on an existing query',
-              'Raise a new query',
-            ]);
+            expect(questions.map((question) => question.name)).toEqual(['Follow-up on an existing query', 'Raise a new query']);
           });
         });
       });

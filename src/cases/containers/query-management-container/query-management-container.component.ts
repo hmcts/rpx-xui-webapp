@@ -149,7 +149,8 @@ export class QueryManagementContainerComponent implements OnInit, OnDestroy {
     this.jurisdictionId = this.activatedRoute.snapshot?.data?.case?.case_type?.jurisdiction?.id;
     this.caseType = this.activatedRoute.snapshot?.data?.case?.case_type?.id;
     this.queryCreateContext = this.getQueryCreateContext();
-    this.showQualifyingQuestionsHeading = !isInternalUser(this.sessionStorageService) && !isJudiciaryUser(this.sessionStorageService);
+    this.showQualifyingQuestionsHeading =
+      !isInternalUser(this.sessionStorageService) && !isJudiciaryUser(this.sessionStorageService);
     this.qualifyingQuestions$ = this.getQualifyingQuestions();
     this.qualifyingQuestionsControl = new FormControl(null, Validators.required);
     this.showSpinner$ = this.loadingService.isLoading as any;

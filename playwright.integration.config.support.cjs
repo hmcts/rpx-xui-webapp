@@ -83,14 +83,7 @@ const resolveIntegrationRetries = (env = process.env) => {
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : 2;
 };
 
-const resolveBrowserChannel = (env = process.env) => {
-  const configured = env.PLAYWRIGHT_BROWSER_CHANNEL;
-  if (configured === undefined) {
-    return 'chrome';
-  }
-  const normalized = configured.trim();
-  return normalized.length > 0 ? normalized : undefined;
-};
+const resolveBrowserChannel = (env = process.env) => env.PLAYWRIGHT_BROWSER_CHANNEL?.trim() || undefined;
 
 const resolveFlag = (rawValue, defaultValue) => {
   if (rawValue === undefined) {
@@ -221,6 +214,14 @@ const buildConfig = (env = process.env) => {
   const reporter = [[resolveDefaultReporter(env)]];
   const { consoleLog, consoleError } = resolveOdhinConsoleCapture(env);
   reporter.push(['./playwright_tests_new/common/reporters/flake-gate.reporter.cjs']);
+  reporter.push([
+    './playwright_tests_new/common/reporters/test-ledger.reporter.cjs',
+    { outputFolder: odhinOutputFolder, repository: 'rpx-xui-webapp' },
+  ]);
+  reporter.push([
+    './playwright_tests_new/common/reporters/events.reporter.cjs',
+    { outputFolder: odhinOutputFolder, repository: 'rpx-xui-webapp', suite: 'integration' },
+  ]);
   if (resolveFlag(env.PW_ENABLE_PERFETTO, true)) {
     reporter.push(['perfetto', { outputFile: resolvePerfettoOutputFile(env) }]);
   }

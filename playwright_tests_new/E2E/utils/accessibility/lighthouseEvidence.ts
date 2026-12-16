@@ -18,12 +18,13 @@ export async function runLighthouseAuditWithEvidence(
     pageState: string;
     url: string;
   },
-  screenshot?: Buffer
+  screenshot?: Buffer,
+  reportDirectory = LIGHTHOUSE_REPORT_DIR
 ): Promise<LighthouseAuditEvidence> {
-  const beforeReports = new Set(await listLighthouseReports());
+  const beforeReports = new Set(await listLighthouseReports(reportDirectory));
   await audit();
 
-  const lighthouseReportPath = await findGeneratedLighthouseReport(beforeReports);
+  const lighthouseReportPath = await findGeneratedLighthouseReport(beforeReports, reportDirectory);
   if (!lighthouseReportPath) {
     const message = 'Lighthouse audit passed, but no generated Lighthouse HTML report was found under test-results.';
     const safeTitle = sanitiseFileName(testInfo.title);
@@ -113,21 +114,20 @@ export async function runLighthouseAuditWithEvidence(
   };
 }
 
-async function listLighthouseReports(): Promise<string[]> {
+async function listLighthouseReports(reportDirectory: string): Promise<string[]> {
   try {
-    const entries = await fs.readdir(LIGHTHOUSE_REPORT_DIR);
+    const entries = await fs.readdir(reportDirectory);
     return entries
       .filter((entry) => /^lighthouse-report-\d+\.html$/.test(entry))
-      .map((entry) => path.resolve(LIGHTHOUSE_REPORT_DIR, entry));
+      .map((entry) => path.resolve(reportDirectory, entry));
   } catch {
     return [];
   }
 }
 
-async function findGeneratedLighthouseReport(beforeReports: Set<string>): Promise<string | undefined> {
-  const reports = await listLighthouseReports();
-  const newReports = reports.filter((report) => !beforeReports.has(report));
-  const candidates = newReports.length > 0 ? newReports : reports;
+async function findGeneratedLighthouseReport(beforeReports: Set<string>, reportDirectory: string): Promise<string | undefined> {
+  const reports = await listLighthouseReports(reportDirectory);
+  const candidates = reports.filter((report) => !beforeReports.has(report));
   const stats = await Promise.all(
     candidates.map(async (report) => ({
       report,

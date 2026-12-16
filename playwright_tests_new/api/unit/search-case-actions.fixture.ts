@@ -10,6 +10,7 @@ type SearchState = {
   noResults?: boolean;
   restrictedAccess?: boolean;
   caseLookupStatus?: number;
+  caseLookupMethod?: string;
   malformedLookup?: boolean;
   requestFailed?: boolean;
   noLookupResponse?: boolean;
@@ -62,6 +63,10 @@ export function buildSearch(state: SearchState = {}) {
       if (!state.delayed) currentPath = destination;
     },
   };
+  const request = {
+    url: () => `https://example.test/data/internal/cases/${CASE_REFERENCE}`,
+    method: () => state.caseLookupMethod ?? 'GET',
+  };
   const subject: SearchCasePage = Object.assign(Object.create(SearchCasePage.prototype), {
     caseIdTextBox: visibleLocator(),
     searchCaseFindButton: findButton,
@@ -78,13 +83,13 @@ export function buildSearch(state: SearchState = {}) {
           : visibleLocator(selector === '#next-step' && state.readOnly ? false : (state.detailsReady ?? true)),
       getByText: () => visibleLocator(state.noCases ?? false),
       getByRole: (role: string) => visibleLocator(role === 'tablist' && (state.detailsReady ?? true)),
-      waitForResponse: async (matches: (response: { url: () => string; status: () => number }) => boolean) => {
+      waitForResponse: async (matches: (response: { request: () => typeof request; status: () => number }) => boolean) => {
         await submission;
         if (state.delayed) await navigation;
         if (state.requestFailed) throw new Error('Request failed');
         if (state.noLookupResponse) throw new Error('page.waitForResponse: Timeout exceeded');
         const response = {
-          url: () => `https://example.test/data/internal/cases/${CASE_REFERENCE}`,
+          request: () => request,
           status: () =>
             state.caseLookupStatus ??
             (destination === '/search/noresults' ? 404 : destination.startsWith('/cases/restricted-case-access/') ? 403 : 200),
@@ -96,10 +101,9 @@ export function buildSearch(state: SearchState = {}) {
         if (!matches(response)) throw new Error('No matching missing-case response');
         return response;
       },
-      waitForEvent: async (event: string, options: { predicate: (request: { url: () => string }) => boolean }) => {
+      waitForEvent: async (event: string, options: { predicate: (failedRequest: typeof request) => boolean }) => {
         await submission;
         if (state.delayed) await navigation;
-        const request = { url: () => `https://example.test/data/internal/cases/${CASE_REFERENCE}` };
         if (event !== 'requestfailed' || !state.requestFailed || !options.predicate(request)) {
           throw new Error('No matching failed request');
         }

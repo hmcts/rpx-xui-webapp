@@ -88,16 +88,18 @@ test.describe('Live booking location handoff', { tag: ['@e2e', '@e2e-booking-liv
         )
       );
     });
-    await bookingUiPage.confirmBooking();
-    const created = await createdResponse;
-    expect(created.status()).toBe(201);
+    // Register both observations before confirmation. An earlier failure can end the test before either is awaited.
+    void refreshedResponse.catch(() => undefined);
+    void scopedTasksResponse.catch(() => undefined);
+    const [created] = await Promise.all([createdResponse, bookingUiPage.confirmBooking()]);
+    expect(created.status(), 'Create the multi-day booking').toBe(201);
     expect(created.request().postDataJSON()).toEqual({
       userId,
       locationId: location.epimms_id,
       regionId: location.region_id,
       ...getUtcDayRangeForLocalDate(start, end),
     });
-    expect((await refreshedResponse).status()).toBe(200);
+    expect((await refreshedResponse).status(), 'Refresh judicial role assignments after the booking was created').toBe(200);
     const scopedTasks = await scopedTasksResponse;
     expect(scopedTasks.status()).toBe(200);
     await expect(page).toHaveURL(/\/work\/my-work\/list/);

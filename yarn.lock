@@ -3196,9 +3196,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@hmcts/ccd-case-ui-toolkit@npm:7.4.31":
-  version: 7.4.31
-  resolution: "@hmcts/ccd-case-ui-toolkit@npm:7.4.31"
+"@hmcts/ccd-case-ui-toolkit@npm:7.4.32":
+  version: 7.4.32
+  resolution: "@hmcts/ccd-case-ui-toolkit@npm:7.4.32"
   dependencies:
     "@edium/fsm": "npm:^3.0.2"
     "@hmcts/ccpay-web-component": "npm:6.5.28"
@@ -3245,7 +3245,7 @@ __metadata:
     rxjs-compat: ^6.6.7
     underscore: ^1.9.1
     zone.js: ^0.15.1
-  checksum: 10/ba95c0574fb943a56425e3bea2ca355c4635c260a3c222640fd0e7da082f6a1943408a0bc21e5802ae35b281633b47b44e802d1dfb561feb0ba44c32e26da860
+  checksum: 10/4b2c7fa69195e5c440806051941efb6e1e28f5bcf1c79a05ec0f07aad5b6628d2c228f917548b737486425c69a7c60e56650b3194cf11b8d2ec69f08e02db8fd
   languageName: node
   linkType: hard
 
@@ -7969,15 +7969,6 @@ __metadata:
   linkType: hard
 
 "@types/node@npm:*, @types/node@npm:>=10.0.0, @types/node@npm:>=13.7.0":
-  version: 26.6.11
-  resolution: "@types/node@npm:26.6.11"
-  dependencies:
-    undici-types: "npm:~8.9.0"
-  checksum: 10/684887f6f6d1fec32605d9707a11614ededc482b270708d7da0aad6ef2a8641d3aad52c060178450373f88d770743cd43f0d43f9d977da6813b020639e800f58
-  languageName: node
-  linkType: hard
-
-"@types/node@npm:>=13.7.0":
   version: 26.6.11
   resolution: "@types/node@npm:26.6.11"
   dependencies:
@@ -14033,7 +14024,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"https-proxy-agent@npm:7.0.6, https-proxy-agent@npm:^7.0.1, https-proxy-agent@npm:^7.0.4, https-proxy-agent@npm:^7.0.6":
+"https-proxy-agent@npm:7.0.6, https-proxy-agent@npm:^7.0.0, https-proxy-agent@npm:^7.0.1, https-proxy-agent@npm:^7.0.4, https-proxy-agent@npm:^7.0.6":
   version: 7.0.6
   resolution: "https-proxy-agent@npm:7.0.6"
   dependencies:
@@ -19722,7 +19713,7 @@ __metadata:
     "@eslint-community/eslint-plugin-eslint-comments": "npm:^4.8.1"
     "@eslint/js": "npm:^9.39.5"
     "@faker-js/faker": "npm:^9.2.0"
-    "@hmcts/ccd-case-ui-toolkit": "npm:7.4.31"
+    "@hmcts/ccd-case-ui-toolkit": "npm:7.4.32"
     "@hmcts/ccpay-web-component": "npm:6.5.28"
     "@hmcts/media-viewer": "npm:4.2.50"
     "@hmcts/nodejs-healthcheck": "npm:^1.8.6"
@@ -20049,7 +20040,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"schema-utils@npm:^4.0.0, schema-utils@npm:^4.2.0, schema-utils@npm:^4.3.0, schema-utils@npm:^4.5.0, schema-utils@npm:^4.8.5":
+"schema-utils@npm:^4.0.0, schema-utils@npm:^4.2.0, schema-utils@npm:^4.3.0, schema-utils@npm:^4.8.5":
   version: 4.8.6
   resolution: "schema-utils@npm:4.8.6"
   dependencies:

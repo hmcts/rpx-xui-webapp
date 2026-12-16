@@ -4,8 +4,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { RouterTestingModule } from '@angular/router/testing';
 import { AbstractAppConfig } from '@hmcts/ccd-case-ui-toolkit';
-import { Store } from '@ngrx/store';
-import { provideMockStore } from '@ngrx/store/testing';
+import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { of } from 'rxjs';
 import { MockRpxTranslatePipe } from '../../../app/shared/test/mock-rpx-translate.pipe';
 import { caseInfoStore, initialState } from '../../hearing.test.data';
@@ -22,7 +21,7 @@ import { RequestHearingComponent } from './request-hearing.component';
 describe('RequestHearingComponent', () => {
   let component: RequestHearingComponent;
   let fixture: ComponentFixture<RequestHearingComponent>;
-  let mockStore: any;
+  let mockStore: MockStore;
   const mockPageFlow = jasmine.createSpyObj('PageFlow', ['getCurrentPage']);
   const appConfig = jasmine.createSpyObj('AbstractAppConfig', ['logMessage']);
   const mockedHttpClient = jasmine.createSpyObj('HttpClient', ['get', 'post']);
@@ -53,10 +52,14 @@ describe('RequestHearingComponent', () => {
         { provide: HearingsService, useValue: hearingsService },
       ],
     }).compileComponents();
-    mockStore = TestBed.inject(Store);
+    mockStore = TestBed.inject(MockStore);
     fixture = TestBed.createComponent(RequestHearingComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
+  });
+
+  afterEach(() => {
+    mockStore.resetSelectors();
   });
 
   it('should wait for confirmation before leaving the current page', () => {
@@ -118,6 +121,27 @@ describe('RequestHearingComponent', () => {
     component.submitRequest(ACTION.VIEW_EDIT_SUBMIT);
     const buttonDisabled = component.buttonDisabled(ACTION.VIEW_EDIT_SUBMIT);
     expect(buttonDisabled).toEqual(false);
+  });
+
+  [400, 500].forEach((status) => {
+    it(`should enable the submit button after a ${status} response`, () => {
+      spyOn(hearingsService, 'navigateAction');
+      component.submitRequest(ACTION.SUBMIT);
+
+      mockStore.overrideSelector(fromHearingStore.getHearingsFeatureState, {
+        ...initialState.hearings,
+        hearingRequest: {
+          ...initialState.hearings.hearingRequest,
+          lastError: {
+            status,
+            message: `Http failure response: ${status}`,
+          },
+        },
+      });
+      mockStore.refreshState();
+
+      expect(component.buttonDisabled(ACTION.SUBMIT)).toBeFalse();
+    });
   });
 
   it('should check buttonDisabled returns true for continue when hearing request continue is disabled', () => {

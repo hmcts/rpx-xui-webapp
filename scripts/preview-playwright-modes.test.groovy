@@ -11,6 +11,37 @@ for (parameter in ['RUN_PLAYWRIGHT_ACCESSIBILITY_ONLY', 'INCLUDE_PLAYWRIGHT_ACCE
 }
 assert !source.contains('PREVIEW_PLAYWRIGHT_MODE')
 assert !(source =~ /booleanParam\(\s*name: 'RUN_PLAYWRIGHT_ACCESSIBILITY',/).find()
+def previewApiSuite = source.substring(source.indexOf('def createPreviewApiSuite('), source.indexOf("\ndef ", source.indexOf('def createPreviewApiSuite(') + 1))
+assert previewApiSuite.contains("recordPlaywrightLoadEvent(previewLoadProfileEvents, 'API', 'start')")
+assert previewApiSuite.contains("recordPlaywrightLoadEvent(previewLoadProfileEvents, 'API', 'finish')")
+assert !previewApiSuite.contains("playwrightLoadProfileEventsFile('preview')")
+def previewApiEvents = []
+def previewApiCommands = []
+def previewApiBinding = new Binding([
+    params: [API_PW_INCLUDE_TAGS: '', API_PW_EXCLUDED_TAGS_OVERRIDE: '', PLAYWRIGHT_IGNORE_GLOBAL_EXCLUDES: false],
+    stage: { name, body -> body() },
+    withEnv: { values, body -> body() },
+    recordPlaywrightLoadEvent: { file, label, event -> previewApiEvents << [file, label, event] },
+    ensureHtmlReportForPublishing: { dir, file, name, outcome -> assert outcome == 'completed' },
+    publishHTML: { values -> },
+    publishPlaywrightJUnit: { file, outcome -> assert outcome == 'completed' },
+    echo: { message -> }
+])
+def previewApiScript = new GroovyShell(loader, previewApiBinding).parse(previewApiSuite)
+previewApiScript.run()
+previewApiScript.invokeMethod('createPreviewApiSuite', [
+    false,
+    false,
+    null,
+    [yarn: { command -> previewApiCommands << command }],
+    ['TEST_ENV=demo'],
+    'preview-events.jsonl'
+] as Object[]).call()
+assert previewApiEvents == [
+    ['preview-events.jsonl', 'API', 'start'],
+    ['preview-events.jsonl', 'API', 'finish']
+]
+assert previewApiCommands == ['test:api:pw:raw']
 def start = source.indexOf('    def accessibilityOnly =')
 assert start >= 0 : 'Preview needs a smoke skip hook before the library invokes the runner'
 def runSuites = source.substring(source.indexOf('def runPreviewPlaywrightSuites('), source.indexOf('withPipeline(type, product, component)'))

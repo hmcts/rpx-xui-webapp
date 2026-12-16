@@ -882,7 +882,7 @@ def createPreviewApiSuite(boolean postcodeOnly, boolean runPostcode, Exception a
                         'PLAYWRIGHT_JUNIT_OUTPUT=functional-output/tests/playwright-api/odhin-report/playwright-junit.xml'
                     ]) {
                         try {
-                            recordPlaywrightLoadEvent(playwrightLoadProfileEventsFile('preview'), 'API', 'start')
+                            recordPlaywrightLoadEvent(previewLoadProfileEvents, 'API', 'start')
                             withEnv(playwrightTargetOverrides) {
                                 yarnBuilder.yarn('test:api:pw:raw')
                             }
@@ -901,7 +901,7 @@ def createPreviewApiSuite(boolean postcodeOnly, boolean runPostcode, Exception a
                             echo "[parallel-report-gathering] API Tests failed: ${e.getClass().getName()}: ${e.getMessage()}"
                             throw e
                         } finally {
-                            recordPlaywrightLoadEvent(playwrightLoadProfileEventsFile('preview'), 'API', 'finish')
+                            recordPlaywrightLoadEvent(previewLoadProfileEvents, 'API', 'finish')
                             ensureHtmlReportForPublishing(
                                 'functional-output/tests/playwright-api/odhin-report',
                                 'xui-playwright-api.html',

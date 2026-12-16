@@ -1,4 +1,5 @@
-import { Component, OnDestroy } from '@angular/core';
+import { Component, inject, OnDestroy } from '@angular/core';
+import { Router } from '@angular/router';
 import { select, Store } from '@ngrx/store';
 import { ACTION, HearingRequestPageRouteNames } from '../../models/hearings.enum';
 import { HearingsService } from '../../services/hearings.service';
@@ -9,6 +10,8 @@ import { HearingRequestMainModel } from '../../models/hearingRequestMain.model';
 import { ServiceHearingValuesModel } from '../../models/serviceHearingValues.model';
 import { Subscription } from 'rxjs';
 
+import { HearingCancellationService } from '../../services/hearing-cancellation.service';
+
 @Component({
   standalone: false,
   selector: 'exui-request-hearing',
@@ -16,21 +19,42 @@ import { Subscription } from 'rxjs';
   styleUrls: ['./request-hearing.component.scss'],
 })
 export class RequestHearingComponent implements OnDestroy {
+  private readonly hearingCancellation = inject(HearingCancellationService);
+
   public action = ACTION;
   public hearingStateSub: Subscription;
   public serviceHearingValuesModel: ServiceHearingValuesModel;
   public hearingRequestMainModel: HearingRequestMainModel;
   public showMismatchErrorMessage: boolean;
+  private submitRequestFailed = false;
   public validationErrors: { id: string; message: string[] };
+  private caseInfo: { jurisdictionId?: string; caseType?: string; caseReference?: string };
 
   constructor(
     private readonly hearingStore: Store<fromHearingStore.State>,
     private readonly pageFlow: AbstractPageFlow,
-    private readonly hearingsService: HearingsService
+    private readonly hearingsService: HearingsService,
+    private readonly router: Router
   ) {
     this.hearingStateSub = this.hearingStore.pipe(select(fromHearingStore.getHearingsFeatureState)).subscribe((hearingState) => {
       this.serviceHearingValuesModel = { ...hearingState.hearingValues.serviceHearingValuesModel };
       this.hearingRequestMainModel = { ...hearingState.hearingRequest.hearingRequestMainModel };
+      this.submitRequestFailed = !!hearingState.hearingRequest.lastError;
+      this.caseInfo = hearingState.hearingValues.caseInfo;
+    });
+  }
+
+  public onCancel(): void {
+    this.hearingCancellation.confirm(() => {
+      void this.router.navigate([
+        '/',
+        'cases',
+        'case-details',
+        this.caseInfo?.jurisdictionId,
+        this.caseInfo?.caseType,
+        this.caseInfo?.caseReference || this.hearingRequestMainModel?.caseDetails?.caseRef,
+        'hearings',
+      ]);
     });
   }
 
@@ -57,7 +81,9 @@ export class RequestHearingComponent implements OnDestroy {
         this.hearingsService.recordValidationFailure('case-context-mismatch');
         this.showMismatchErrorMessage = true;
         this.validationErrors = { id: 'reload-error-message', message: HearingsUtils.DISCREPANCY_MESSAGE_LIST };
+        window.scrollTo({ left: 0, top: 0, behavior: 'smooth' });
       } else {
+        this.submitRequestFailed = false;
         this.hearingsService.hearingRequestForSubmitValid = true;
         this.hearingsService.navigateAction(action);
       }
@@ -73,7 +99,7 @@ export class RequestHearingComponent implements OnDestroy {
       return this.hearingsService.hearingRequestContinueDisabled;
     }
     if (action === ACTION.VIEW_EDIT_SUBMIT || action === ACTION.SUBMIT) {
-      return this.hearingsService.hearingRequestForSubmitValid;
+      return this.hearingsService.hearingRequestForSubmitValid && !this.submitRequestFailed;
     }
     return false;
   }

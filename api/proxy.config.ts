@@ -1,7 +1,7 @@
 import authInterceptor from './lib/middleware/auth';
 import { getOrgServices } from './ref-data/orgServices';
 import * as bodyParser from 'body-parser';
-import { Express } from 'express';
+import { Express, Request } from 'express';
 import * as amendedJurisdictions from './amendedJurisdictions';
 import { getConfigValue } from './configuration';
 import {
@@ -89,6 +89,22 @@ export const initProxy = (app: Express) => {
   });
 
   applyProxy(app, {
+    onReq: (proxyReq, req: Request) => {
+      if (req.method !== 'GET') {
+        return;
+      }
+      // The CCD gateway accepts Authorization or its accessToken cookie.
+      const accessToken = req.headers.cookie
+        ?.split(';')
+        .map((cookie) => cookie.trim())
+        .find((cookie) => cookie.startsWith('accessToken='));
+      if (accessToken) {
+        proxyReq.setHeader('cookie', accessToken);
+      } else {
+        proxyReq.removeHeader('cookie');
+      }
+      proxyReq.removeHeader('x-xsrf-token');
+    },
     onRes: (response, _req, res) => {
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
       res.setHeader('X-Content-Type-Options', 'nosniff');

@@ -65,7 +65,7 @@ test.describe('Session and cookie utilities coverage', { tag: '@svc-internal' },
 
   test('CookieUtils writes and updates session files', async () => {
     const cookieUtils = new CookieUtils();
-    const tmpDir = await fsp.mkdtemp(path.join(process.cwd(), 'test-results', 'cookie-utils-'));
+    const tmpDir = test.info().outputPath();
     const sessionPath = path.join(tmpDir, 'session.json');
 
     const initial = { cookies: [baseCookie('__userid__', 'user-1')] };
@@ -102,7 +102,7 @@ test.describe('Session and cookie utilities coverage', { tag: '@svc-internal' },
 
   test('CookieUtils surfaces errors when session data is invalid', async () => {
     const cookieUtils = new CookieUtils();
-    const tmpDir = await fsp.mkdtemp(path.join(process.cwd(), 'test-results', 'cookie-utils-error-'));
+    const tmpDir = test.info().outputPath();
     const badPath = path.join(tmpDir, 'bad.json');
     await fsp.writeFile(badPath, '{bad-json', 'utf8');
     await expect(cookieUtils.addManageCasesAnalyticsCookie(badPath)).rejects.toThrow('Failed to read or write session data');
@@ -128,7 +128,7 @@ test.describe('Session and cookie utilities coverage', { tag: '@svc-internal' },
         PW_IAC_CASEOFFICER_R1_PASSWORD: mockPassword,
       },
       async () => {
-        const tmpDir = await fsp.mkdtemp(path.join(process.cwd(), 'test-results', 'session-utils-'));
+        const tmpDir = test.info().outputPath();
         const originalCwd = process.cwd();
         process.chdir(tmpDir);
         try {
@@ -179,7 +179,7 @@ test.describe('Session and cookie utilities coverage', { tag: '@svc-internal' },
   });
 
   test('isSessionFresh rejects sessions whose auth cookies target a different host', async () => {
-    const tmpDir = await fsp.mkdtemp(path.join(process.cwd(), 'test-results', 'session-target-'));
+    const tmpDir = test.info().outputPath();
     const sessionPath = path.join(tmpDir, 'session.storage.json');
 
     const aatCookies = [
@@ -217,7 +217,7 @@ test.describe('Session and cookie utilities coverage', { tag: '@svc-internal' },
   });
 
   test('isSessionFresh preserves host-only and dotted-domain cookie semantics', async () => {
-    const tmpDir = await fsp.mkdtemp(path.join(process.cwd(), 'test-results', 'session-cookie-domain-'));
+    const tmpDir = test.info().outputPath();
     const sessionPath = path.join(tmpDir, 'session.storage.json');
     const targetUrl = 'https://manage.example.test';
     const idamUrl = 'https://idam.example.test';
@@ -235,7 +235,7 @@ test.describe('Session and cookie utilities coverage', { tag: '@svc-internal' },
   });
 
   test('isSessionFresh rejects incomplete and expired authentication state', async () => {
-    const tmpDir = await fsp.mkdtemp(path.join(process.cwd(), 'test-results', 'session-auth-contract-'));
+    const tmpDir = test.info().outputPath();
     const sessionPath = path.join(tmpDir, 'session.storage.json');
     const targetUrl = 'https://manage-case.example.test';
     const idamUrl = 'https://idam.example.test';
@@ -277,7 +277,7 @@ test.describe('Session and cookie utilities coverage', { tag: '@svc-internal' },
   });
 
   test('rejects empty or whitespace-only authentication cookie values before reuse or persistence', async () => {
-    const tmpDir = await fsp.mkdtemp(path.join(process.cwd(), 'test-results', 'session-empty-auth-cookie-'));
+    const tmpDir = test.info().outputPath();
     const sessionPath = path.join(tmpDir, 'session.storage.json');
     const targetUrl = 'https://manage-case.example.test';
     const idamUrl = 'https://idam.example.test';
@@ -305,7 +305,7 @@ test.describe('Session and cookie utilities coverage', { tag: '@svc-internal' },
   });
 
   test('loadSessionCookies uses explicit sessionKey for dynamic identities', async () => {
-    const tmpDir = await fsp.mkdtemp(path.join(process.cwd(), 'test-results', 'session-identity-'));
+    const tmpDir = test.info().outputPath();
     const originalCwd = process.cwd();
     process.chdir(tmpDir);
     try {
@@ -337,7 +337,7 @@ test.describe('Session and cookie utilities coverage', { tag: '@svc-internal' },
   });
 
   test('persistSession writes cookies and surfaces errors', async () => {
-    const tmpDir = await fsp.mkdtemp(path.join(process.cwd(), 'test-results', 'session-persist-'));
+    const tmpDir = test.info().outputPath();
     const sessionPath = path.join(tmpDir, 'session.json');
     const ctx = {
       addCookies: async () => {},

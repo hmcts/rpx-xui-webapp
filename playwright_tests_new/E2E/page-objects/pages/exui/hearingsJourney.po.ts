@@ -62,7 +62,7 @@ export class HearingsJourneyPage {
   readonly hearingPriorityUrgent: Locator = this.page.locator('#hearing-priority .govuk-radios #Urgent');
 
   readonly addLocationsButton = this.page.locator('.search-location').getByRole('button', { name: ' Add location ' });
-  readonly selectedVenueTags = this.page.getByRole('link', { name: /^Click to remove:/ });
+  readonly selectedVenueTags = this.page.getByRole('button', { name: /^Click to remove:/ });
 
   private async activeVenueOptions(timeoutMs = 30_000): Promise<Locator> {
     // Material exposes aria-controls (MDC) or aria-owns (legacy) for this input's panel.

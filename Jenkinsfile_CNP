@@ -46,9 +46,14 @@ properties([
             description: 'Bypass Key Vault-backed Playwright global exclusions for a verification run that is fixing an excluded test.'
         ),
         booleanParam(
-            name: 'RUN_PLAYWRIGHT_ACCESSIBILITY',
+            name: 'RUN_PLAYWRIGHT_ACCESSIBILITY_ONLY',
             defaultValue: false,
-            description: 'Manual-only: run only the non-blocking unified Playwright accessibility pack on this CNP build.'
+            description: 'Accessibility only. On PR previews, skips Playwright Smoke, API, Integration and E2E, even if Include Accessibility is also checked.'
+        ),
+        booleanParam(
+            name: 'INCLUDE_PLAYWRIGHT_ACCESSIBILITY',
+            defaultValue: false,
+            description: 'Include Accessibility after the standard Playwright suites on PR previews. Leave both accessibility boxes clear for a standard run.'
         ),
         text(
             name: 'INTEGRATION_PW_PROFILE_RUNS',
@@ -698,6 +703,173 @@ static LinkedHashMap<String, Object> secret(String secretName, String envVar) {
     ]
 }
 
+def resolvePreviewApiLanes() {
+    withEnv([
+        "API_PW_INCLUDE_TAGS=${params.API_PW_INCLUDE_TAGS ?: ''}",
+        "API_PW_EXCLUDED_TAGS_OVERRIDE=${params.API_PW_EXCLUDED_TAGS_OVERRIDE ?: ''}",
+        "PLAYWRIGHT_IGNORE_GLOBAL_EXCLUDES=${params.PLAYWRIGHT_IGNORE_GLOBAL_EXCLUDES ? 'true' : 'false'}"
+    ]) {
+        steps.sh(
+            returnStdout: true,
+            script: '''
+                set -eu
+                selection_dir=$(mktemp -d)
+                trap 'rm -rf "$selection_dir"' EXIT
+                PLAYWRIGHT_OUTPUT_DIR="$selection_dir/results" PLAYWRIGHT_JSON_OUTPUT_FILE="$selection_dir/selection.json" \
+                    yarn playwright test --list --project=node-api --reporter=json --pass-with-no-tests >&2
+                node scripts/resolve-preview-api-lanes.cjs "$selection_dir/selection.json"
+            '''
+        ).trim()
+    }
+}
+
+def isPreviewPostcodeInterruption(Exception e) {
+    e instanceof org.jenkinsci.plugins.workflow.steps.FlowInterruptedException ||
+        (e instanceof hudson.AbortException && ((e.message ?: '') =~ /(exit code|status)\s+(129|137|143)/).find())
+}
+
+def runPreviewPostcodeLookup(def yarnBuilder, String eventsFile) {
+    stage('Preview Live Postcode Lookup') {
+        def reportDir = 'functional-output/tests/playwright-postcode-preview/odhin-report'
+        def reportFile = 'xui-preview-live-postcode.html'
+        def junitFile = "${reportDir}/playwright-junit.xml"
+        Exception lookupFailure = null
+        try {
+            recordPlaywrightLoadEvent(eventsFile, 'Live Postcode Lookup', 'start')
+            steps.sh "rm -rf '${reportDir}'"
+            withEnv([
+                'CI=true',
+                'PLAYWRIGHT_INCLUDE_A11Y=false',
+                'PLAYWRIGHT_INCLUDE_WAVE_A11Y=false',
+                'API_PW_INCLUDE_TAGS=@svc-postcode-lookup',
+                'PREVIEW_LIVE_POSTCODE=true',
+                "API_PW_EXCLUDED_TAGS_OVERRIDE=${params.API_PW_EXCLUDED_TAGS_OVERRIDE ?: ''}",
+                "PLAYWRIGHT_IGNORE_GLOBAL_EXCLUDES=${params.PLAYWRIGHT_IGNORE_GLOBAL_EXCLUDES ? 'true' : 'false'}",
+                "PLAYWRIGHT_REPORT_FOLDER=${reportDir}",
+                "PLAYWRIGHT_REPORT_INDEX_FILENAME=${reportFile}",
+                "PLAYWRIGHT_OUTPUT_DIR=${reportDir}/test-results",
+                "PLAYWRIGHT_JUNIT_OUTPUT=${junitFile}",
+                "PLAYWRIGHT_JSON_OUTPUT=${reportDir}/ci-evidence/playwright.json"
+            ]) {
+                steps.sh '''
+                    case "$TEST_URL" in
+                        https://*.preview.platform.hmcts.net|https://*.preview.platform.hmcts.net/) ;;
+                        *) echo 'Expected a deployed Preview webapp TEST_URL' >&2; exit 1 ;;
+                    esac
+                '''
+                yarnBuilder.yarn('playwright test --project node-api --workers=1 playwright_tests_new/api/postcode-lookup.api.ts')
+                if (!fileExists(junitFile)) {
+                    error("The live postcode lookup completed without JUnit results: ${junitFile}")
+                }
+            }
+        } catch (Exception e) {
+            if (isPreviewPostcodeInterruption(e)) {
+                throw e
+            }
+            lookupFailure = e
+        }
+        try {
+            recordPlaywrightLoadEvent(eventsFile, 'Live Postcode Lookup', 'finish')
+            if (fileExists(junitFile)) {
+                junit allowEmptyResults: false, skipMarkingBuildUnstable: true, testResults: junitFile
+            }
+            ensureHtmlReportForPublishing(
+                reportDir, reportFile, 'PREVIEW Live Postcode Lookup', lookupFailure ? 'test-failure' : 'completed'
+            )
+            publishHTML([
+                allowMissing         : false,
+                alwaysLinkToLastBuild: true,
+                keepAll              : true,
+                reportDir            : reportDir,
+                reportFiles          : reportFile,
+                reportName           : 'PREVIEW Live Postcode Lookup'
+            ])
+        } catch (Exception e) {
+            if (isPreviewPostcodeInterruption(e)) {
+                throw e
+            }
+            if (lookupFailure == null) {
+                lookupFailure = e
+            } else {
+                echo '[playwright-report] Postcode report publication failed after the lookup failed.'
+            }
+        }
+        if (lookupFailure != null) {
+            catchError(buildResult: 'SUCCESS', stageResult: 'FAILURE', catchInterruptions: false) {
+                throw lookupFailure
+            }
+        }
+    }
+}
+
+def runPreviewPlaywrightSuites(boolean previewAccessibilityOnly, boolean includeAccessibility, Map previewFunctionalSuites, def yarnBuilder, String eventsFile, Closure publishPlaywrightAccessibilityJUnit) {
+    Exception standardFailure = null
+    if (!previewAccessibilityOnly) {
+        try {
+            // failFast is not a branch. Use the number of standard suites for worker sizing.
+            withEnv(["PW_PARALLEL_SUITES=${previewFunctionalSuites.size() - 1}"]) {
+                parallel(previewFunctionalSuites)
+            }
+        } catch (Exception e) {
+            if (!includeAccessibility ||
+                e instanceof org.jenkinsci.plugins.workflow.steps.FlowInterruptedException ||
+                (e instanceof hudson.AbortException && ((e.getMessage() ?: '') =~ /(exit code|status)\s+(129|137|143)/).find())) {
+                throw e
+            }
+            standardFailure = e
+        }
+    }
+
+    if (previewAccessibilityOnly || includeAccessibility) {
+        stage('Playwright Accessibility Tests') {
+            try {
+                recordPlaywrightLoadEvent(eventsFile, 'Accessibility', 'start')
+                withEnv([
+                    "ORG_USER_ASSIGNMENT_MODE=external",
+                    "ORG_USER_ASSIGNMENT_MODE_ORDER=external,internal",
+                    "PW_ACCESSIBILITY_WORKERS=6",
+                    "FUNCTIONAL_TESTS_WORKERS=6",
+                    "PW_SESSION_CAPTURE_FAILURE_TTL_MS=0",
+                    "A11Y_STRICT=false",
+                    "PLAYWRIGHT_SKIP_INSTALL=true",
+                    "PLAYWRIGHT_IGNORE_GLOBAL_EXCLUDES=${params.PLAYWRIGHT_IGNORE_GLOBAL_EXCLUDES ? 'true' : 'false'}"
+                ]) {
+                    yarnBuilder.yarn('test:accessibility:playwright')
+                }
+                assertHtmlReportExists(
+                    playwrightAccessibilityReportDir,
+                    playwrightAccessibilityReportFile
+                )
+            } catch (Exception e) {
+                if (e instanceof org.jenkinsci.plugins.workflow.steps.FlowInterruptedException) {
+                    throw e
+                }
+                if (e instanceof hudson.AbortException && ((e.getMessage() ?: '') =~ /(exit code|status)\s+(129|137|143)/).find()) {
+                    throw e
+                }
+                echo "[parallel-report-gathering] Playwright Accessibility failed but is non-blocking: ${e.getClass().getName()}: ${e.getMessage()}"
+            } finally {
+                recordPlaywrightLoadEvent(eventsFile, 'Accessibility', 'finish')
+                publishPlaywrightAccessibilityJUnit()
+                try {
+                    publishPlaywrightAccessibilityReport('PREVIEW Playwright Accessibility')
+                } catch (Exception publishException) {
+                    if (publishException instanceof org.jenkinsci.plugins.workflow.steps.FlowInterruptedException) {
+                        throw publishException
+                    }
+                    if (publishException instanceof hudson.AbortException && ((publishException.getMessage() ?: '') =~ /(exit code|status)\s+(129|137|143)/).find()) {
+                        throw publishException
+                    }
+                    echo "[playwright-accessibility] Report publish wrapper failed but is non-blocking: ${publishException.getClass().getName()}: ${publishException.getMessage()}"
+                }
+            }
+        }
+    }
+    if (standardFailure) {
+        throw standardFailure
+    }
+}
+
 withPipeline(type, product, component) {
 
     enableSlackNotifications(channel)
@@ -807,27 +979,59 @@ withPipeline(type, product, component) {
         publishCiLoadProfile('DEMO CI System Load')
     }
 
+    // Builds queued before the rename can still carry the old checkbox.
+    def accessibilityOnly = params.RUN_PLAYWRIGHT_ACCESSIBILITY_ONLY == true || params.RUN_PLAYWRIGHT_ACCESSIBILITY == true
+    def includeAccessibility = params.INCLUDE_PLAYWRIGHT_ACCESSIBILITY == true
+
+    before('smoketest:preview') {
+        env.PW_SKIP_PREVIEW_SMOKE = accessibilityOnly.toString()
+    }
+
     afterAlways('smoketest:preview') {
-        recordPlaywrightLoadEvent(ciLoadProfileEventsFile, 'PREVIEW smoke report publish', 'start')
-        publishHTML([
-            allowMissing         : true,
-            alwaysLinkToLastBuild: true,
-            keepAll              : true,
-            reportDir            : "functional-output/tests/playwright-smoke/odhin-report/",
-            reportFiles          : 'xui-playwright-smoke.html',
-            reportName           : 'PREVIEW Playwright Smoke'
-        ])
-        archivePlaywrightDiagnostics()
-        recordPlaywrightLoadEvent(ciLoadProfileEventsFile, 'PREVIEW smoke report publish', 'finish')
+        env.PW_SKIP_PREVIEW_SMOKE = 'false'
+        if (!accessibilityOnly) {
+            recordPlaywrightLoadEvent(ciLoadProfileEventsFile, 'PREVIEW smoke report publish', 'start')
+            publishHTML([
+                allowMissing         : true,
+                alwaysLinkToLastBuild: true,
+                keepAll              : true,
+                reportDir            : "functional-output/tests/playwright-smoke/odhin-report/",
+                reportFiles          : 'xui-playwright-smoke.html',
+                reportName           : 'PREVIEW Playwright Smoke'
+            ])
+            archivePlaywrightDiagnostics()
+            recordPlaywrightLoadEvent(ciLoadProfileEventsFile, 'PREVIEW smoke report publish', 'finish')
+        }
 
         stage('Preview Functional Tests (Parallel Report Gathering)') {
             def previewLoadProfileEvents = playwrightLoadProfileEventsFile('preview')
+            def apiLanes = 'api'
+            Exception apiSelectionFailure = null
+            if (!accessibilityOnly) {
+                try {
+                    apiLanes = resolvePreviewApiLanes()
+                } catch (Exception e) {
+                    if (isPreviewPostcodeInterruption(e)) {
+                        throw e
+                    }
+                    apiSelectionFailure = e
+                }
+            }
+            def postcodeOnly = apiLanes == 'postcode'
+            def runPostcode = apiLanes in ['both', 'postcode']
             def failureSummary = load 'scripts/notify-playwright-failures.groovy'
-            def failureReports = params.RUN_PLAYWRIGHT_ACCESSIBILITY ? [] : [
+            def failureReports = accessibilityOnly ? [] : [
                 [suite: 'API', path: 'functional-output/tests/playwright-api/odhin-report/ci-evidence/playwright.json'],
+                [suite: 'Postcode', path: 'functional-output/tests/playwright-postcode-preview/odhin-report/ci-evidence/playwright.json'],
                 [suite: 'E2E', path: 'functional-output/tests/playwright-e2e/odhin-report/ci-evidence/playwright.json']
             ] + resolveIntegrationRunConfigs('preview').collect { run ->
                 [suite: 'Integration', path: "${run.reportDir}/ci-evidence/playwright.json"]
+            }
+            if (!runPostcode) {
+                failureReports = failureReports.findAll { it.suite != 'Postcode' }
+            }
+            if (postcodeOnly) {
+                failureReports = failureReports.findAll { it.suite != 'API' }
             }
             def summaryReady = failureReports && failureSummary.prepare(failureReports)
             try {
@@ -836,50 +1040,62 @@ withPipeline(type, product, component) {
                 def previewFunctionalSuites = [
                     failFast: false,
                     api: {
-                        stage('API Tests') {
-                            def apiOutcome = 'interrupted'
-                            withEnv([
-                                "API_PW_INCLUDE_TAGS=${params.API_PW_INCLUDE_TAGS ?: ''}",
-                                "API_PW_EXCLUDED_TAGS_OVERRIDE=${params.API_PW_EXCLUDED_TAGS_OVERRIDE ?: ''}",
-                                "PLAYWRIGHT_IGNORE_GLOBAL_EXCLUDES=${params.PLAYWRIGHT_IGNORE_GLOBAL_EXCLUDES ? 'true' : 'false'}",
-                                "ORG_USER_ASSIGNMENT_MODE=external",
-                                "ORG_USER_ASSIGNMENT_MODE_ORDER=external,internal",
-                                "FUNCTIONAL_TESTS_WORKERS=6",
-                                'PLAYWRIGHT_OUTPUT_DIR=functional-output/tests/playwright-api/test-results',
-                                'PLAYWRIGHT_JUNIT_OUTPUT=functional-output/tests/playwright-api/odhin-report/playwright-junit.xml'
-                            ]) {
-                                try {
-                                    recordPlaywrightLoadEvent(playwrightLoadProfileEventsFile('preview'), 'API', 'start')
-                                    yarnBuilder.yarn('test:api:pw:raw')
-                                    apiOutcome = 'completed'
-                                } catch (Exception e) {
-                                    if (e instanceof org.jenkinsci.plugins.workflow.steps.FlowInterruptedException) {
-                                        throw e
+                        def apiOutcome = postcodeOnly ? 'skipped' : 'interrupted'
+                        try {
+                            if (!postcodeOnly) {
+                                stage('API Tests') {
+                                    withEnv([
+                                        "API_PW_INCLUDE_TAGS=${params.API_PW_INCLUDE_TAGS ?: ''}",
+                                        "API_PW_EXCLUDED_TAGS_OVERRIDE=${params.API_PW_EXCLUDED_TAGS_OVERRIDE ?: ''}",
+                                        'PREVIEW_SEPARATE_LIVE_POSTCODE=true',
+                                        "PLAYWRIGHT_IGNORE_GLOBAL_EXCLUDES=${params.PLAYWRIGHT_IGNORE_GLOBAL_EXCLUDES ? 'true' : 'false'}",
+                                        "ORG_USER_ASSIGNMENT_MODE=external",
+                                        "ORG_USER_ASSIGNMENT_MODE_ORDER=external,internal",
+                                        "FUNCTIONAL_TESTS_WORKERS=6",
+                                        'PLAYWRIGHT_OUTPUT_DIR=functional-output/tests/playwright-api/test-results',
+                                        'PLAYWRIGHT_JUNIT_OUTPUT=functional-output/tests/playwright-api/odhin-report/playwright-junit.xml'
+                                    ]) {
+                                        try {
+                                            recordPlaywrightLoadEvent(playwrightLoadProfileEventsFile('preview'), 'API', 'start')
+                                            yarnBuilder.yarn('test:api:pw:raw')
+                                            if (apiSelectionFailure != null) {
+                                                throw apiSelectionFailure
+                                            }
+                                            apiOutcome = 'completed'
+                                        } catch (Exception e) {
+                                            if (e instanceof org.jenkinsci.plugins.workflow.steps.FlowInterruptedException) {
+                                                throw e
+                                            }
+                                            if (e instanceof hudson.AbortException && ((e.getMessage() ?: '') =~ /(exit code|status)\s+(129|137|143)/).find()) {
+                                                throw e
+                                            }
+                                            apiOutcome = 'test-failure'
+                                            echo "[parallel-report-gathering] API Tests failed: ${e.getClass().getName()}: ${e.getMessage()}"
+                                            throw e
+                                        } finally {
+                                            recordPlaywrightLoadEvent(playwrightLoadProfileEventsFile('preview'), 'API', 'finish')
+                                            ensureHtmlReportForPublishing(
+                                                'functional-output/tests/playwright-api/odhin-report',
+                                                'xui-playwright-api.html',
+                                                'PREVIEW API Functional Test',
+                                                apiOutcome
+                                            )
+                                            publishHTML([
+                                                allowMissing         : true,
+                                                alwaysLinkToLastBuild: true,
+                                                keepAll              : true,
+                                                reportDir            : 'functional-output/tests/playwright-api/odhin-report/',
+                                                reportFiles          : 'xui-playwright-api.html',
+                                                reportName           : 'PREVIEW API Functional Test'
+                                            ])
+                                            publishPlaywrightJUnit('functional-output/tests/playwright-api/odhin-report/playwright-junit.xml', apiOutcome)
+                                        }
                                     }
-                                    if (e instanceof hudson.AbortException && ((e.getMessage() ?: '') =~ /(exit code|status)\s+(129|137|143)/).find()) {
-                                        throw e
-                                    }
-                                    apiOutcome = 'test-failure'
-                                    echo "[parallel-report-gathering] API Tests failed: ${e.getClass().getName()}: ${e.getMessage()}"
-                                    throw e
-                                } finally {
-                                    recordPlaywrightLoadEvent(playwrightLoadProfileEventsFile('preview'), 'API', 'finish')
-                                    ensureHtmlReportForPublishing(
-                                        'functional-output/tests/playwright-api/odhin-report',
-                                        'xui-playwright-api.html',
-                                        'PREVIEW API Functional Test',
-                                        apiOutcome
-                                    )
-                                    publishHTML([
-                                        allowMissing         : true,
-                                        alwaysLinkToLastBuild: true,
-                                        keepAll              : true,
-                                        reportDir            : 'functional-output/tests/playwright-api/odhin-report/',
-                                        reportFiles          : 'xui-playwright-api.html',
-                                        reportName           : 'PREVIEW API Functional Test'
-                                    ])
-                                    publishPlaywrightJUnit('functional-output/tests/playwright-api/odhin-report/playwright-junit.xml', apiOutcome)
                                 }
+                            }
+                        } finally {
+                            if (runPostcode && apiOutcome != 'interrupted') {
+                                runPreviewPostcodeLookup(yarnBuilder, previewLoadProfileEvents)
                             }
                         }
                     },
@@ -952,61 +1168,10 @@ withPipeline(type, product, component) {
                     }
                 ]
 
-                if (params.RUN_PLAYWRIGHT_ACCESSIBILITY) {
-                    previewFunctionalSuites = [failFast: false]
-                    previewFunctionalSuites.playwrightAccessibility = {
-                        stage('Playwright Accessibility Tests') {
-                            try {
-                                recordPlaywrightLoadEvent(playwrightLoadProfileEventsFile('preview'), 'Accessibility', 'start')
-                                withEnv([
-                                    "ORG_USER_ASSIGNMENT_MODE=external",
-                                    "ORG_USER_ASSIGNMENT_MODE_ORDER=external,internal",
-                                    "PW_ACCESSIBILITY_WORKERS=6",
-                                    "FUNCTIONAL_TESTS_WORKERS=6",
-                                    "PW_SESSION_CAPTURE_FAILURE_TTL_MS=0",
-                                    "A11Y_STRICT=false",
-                                    "PLAYWRIGHT_SKIP_INSTALL=true",
-                                    "PLAYWRIGHT_IGNORE_GLOBAL_EXCLUDES=${params.PLAYWRIGHT_IGNORE_GLOBAL_EXCLUDES ? 'true' : 'false'}"
-                                ]) {
-                                    yarnBuilder.yarn('test:accessibility:playwright')
-                                }
-                                assertHtmlReportExists(
-                                    playwrightAccessibilityReportDir,
-                                    playwrightAccessibilityReportFile
-                                )
-                            } catch (Exception e) {
-                                if (e instanceof org.jenkinsci.plugins.workflow.steps.FlowInterruptedException) {
-                                    throw e
-                                }
-                                if (e instanceof hudson.AbortException && ((e.getMessage() ?: '') =~ /(exit code|status)\s+(129|137|143)/).find()) {
-                                    throw e
-                                }
-                                echo "[parallel-report-gathering] Playwright Accessibility failed but is non-blocking: ${e.getClass().getName()}: ${e.getMessage()}"
-                            } finally {
-                                recordPlaywrightLoadEvent(playwrightLoadProfileEventsFile('preview'), 'Accessibility', 'finish')
-                                publishPlaywrightAccessibilityJUnit()
-                                try {
-                                    publishPlaywrightAccessibilityReport('PREVIEW Playwright Accessibility')
-                                } catch (Exception publishException) {
-                                    if (publishException instanceof org.jenkinsci.plugins.workflow.steps.FlowInterruptedException) {
-                                        throw publishException
-                                    }
-                                    if (publishException instanceof hudson.AbortException && ((publishException.getMessage() ?: '') =~ /(exit code|status)\s+(129|137|143)/).find()) {
-                                        throw publishException
-                                    }
-                                    echo "[playwright-accessibility] Report publish wrapper failed but is non-blocking: ${publishException.getClass().getName()}: ${publishException.getMessage()}"
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    echo '[playwright-accessibility] CNP stage omitted by default. Set RUN_PLAYWRIGHT_ACCESSIBILITY=true on a manual build to run only this pack.'
-                }
-
-                // Suites share one agent: browser suites cap workers at max(4, cpus / branch count); failFast is not a branch.
-                withEnv(["PW_PARALLEL_SUITES=${previewFunctionalSuites.size() - 1}"]) {
-                    parallel(previewFunctionalSuites)
-                }
+                runPreviewPlaywrightSuites(
+                    accessibilityOnly, includeAccessibility, previewFunctionalSuites, yarnBuilder,
+                    previewLoadProfileEvents, publishPlaywrightAccessibilityJUnit
+                )
             } finally {
                 failureSummary.publish(channel, 'PREVIEW', summaryReady ? failureReports : [])
                 if (failureReports) {
@@ -1036,7 +1201,7 @@ withPipeline(type, product, component) {
         stage('AAT Functional Tests (Parallel Report Gathering)') {
             def aatLoadProfileEvents = playwrightLoadProfileEventsFile('aat')
             def failureSummary = load 'scripts/notify-playwright-failures.groovy'
-            def failureReports = params.RUN_PLAYWRIGHT_ACCESSIBILITY ? [] : [
+            def failureReports = accessibilityOnly ? [] : [
                 [suite: 'API', path: 'functional-output/tests/playwright-api/odhin-report/ci-evidence/playwright.json'],
                 [suite: 'E2E', path: 'functional-output/tests/playwright-e2e/odhin-report/ci-evidence/playwright.json']
             ] + resolveIntegrationRunConfigs('aat').collect { run ->
@@ -1163,7 +1328,7 @@ withPipeline(type, product, component) {
                     }
                 ]
 
-                if (params.RUN_PLAYWRIGHT_ACCESSIBILITY) {
+                if (accessibilityOnly) {
                     aatFunctionalSuites = [failFast: false]
                     aatFunctionalSuites.playwrightAccessibility = {
                         stage('Playwright Accessibility Tests') {
@@ -1211,7 +1376,7 @@ withPipeline(type, product, component) {
                         }
                     }
                 } else {
-                    echo '[playwright-accessibility] CNP stage omitted by default. Set RUN_PLAYWRIGHT_ACCESSIBILITY=true on a manual build to run only this pack.'
+                    echo '[playwright-accessibility] CNP stage omitted by default. Set RUN_PLAYWRIGHT_ACCESSIBILITY_ONLY=true on a manual build to run only this pack.'
                 }
 
                 // Suites share one agent: browser suites cap workers at max(4, cpus / branch count); failFast is not a branch.

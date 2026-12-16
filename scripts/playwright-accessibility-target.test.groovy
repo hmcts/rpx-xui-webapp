@@ -25,6 +25,8 @@ def check = { String name, String phase, String target, boolean shared, boolean 
         def commands = []
         def context = new Binding([
             env: env, params: params, hearingsPoolOnly: false, playwrightTargetOverrides: overrides,
+            resolvePreviewApiLanes: { 'api' },
+            isPreviewPostcodeInterruption: { error -> false },
             before: { event, body -> },
             afterAlways: { event, body -> if (event == "smoketest:${phase}") body() },
             stage: { label, body -> body() },
@@ -53,6 +55,7 @@ def check = { String name, String phase, String target, boolean shared, boolean 
         new GroovyShell(loader, context).evaluate('''
             def publishPlaywrightAccessibilityJUnit = { }
             def playwrightLoadProfileEventsFile = { phase -> 'synthetic-events' }
+            def createPreviewApiSuite = { postcodeOnly, runPostcode, selectionFailure, yarnBuilder, overrides, events -> { } }
         ''' + runSuites + '\n' + callbacks)
         assert commands.size() == 1
         assert commands[0].command == 'test:accessibility:playwright'

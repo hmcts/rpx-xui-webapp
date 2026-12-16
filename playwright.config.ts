@@ -124,6 +124,7 @@ const resolveApiTagFilters = (env: EnvMap = process.env) =>
     excludedTagsEnvVar: 'API_PW_EXCLUDED_TAGS_OVERRIDE',
     configPathEnvVar: 'API_PW_TAG_FILTER_CONFIG',
     defaultConfigPath: defaultApiTagFilterConfigPath,
+    requiredExcludedTags: env.PREVIEW_SEPARATE_LIVE_POSTCODE === 'true' ? ['@svc-postcode-lookup'] : [],
     globalExcludedTagsEnvVar: 'PLAYWRIGHT_GLOBAL_EXCLUDED_TAGS',
     ignoreGlobalExcludesEnvVar: 'PLAYWRIGHT_IGNORE_GLOBAL_EXCLUDES',
     globalExcludedTagsPattern: /^(@svc-.+|@wa-action)$/,

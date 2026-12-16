@@ -21,6 +21,8 @@ def validate = { accessibilityOnly, includeAccessibility, standardFailure, expec
     def env = [TEST_URL: 'https://preview.aat.platform.hmcts.net']
     def context = new Binding([
         hearingsPoolOnly: hearingPool,
+        resolvePreviewApiLanes: { 'api' },
+        isPreviewPostcodeInterruption: { error -> false },
         playwrightTargetOverrides: ['TEST_ENV=demo', 'TEST_URL=https://manage-case.demo.platform.hmcts.net'],
         playwrightE2eCommand: 'playwright test --config=playwright.hearings-pool.config.ts',
         params: [
@@ -83,6 +85,7 @@ def validate = { accessibilityOnly, includeAccessibility, standardFailure, expec
         new GroovyShell(loader, context).evaluate('''
             def publishPlaywrightAccessibilityJUnit = { }
             def playwrightLoadProfileEventsFile = { phase -> 'events' }
+            def createPreviewApiSuite = { postcodeOnly, runPostcode, selectionFailure, yarnBuilder, overrides, events -> { } }
         ''' + runSuites + '\n' + callbacks)
     } catch (Exception error) {
         caught = error

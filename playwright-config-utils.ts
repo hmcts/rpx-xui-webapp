@@ -50,6 +50,7 @@ export type ResolveTagFiltersOptions = {
   excludedTagsEnvVar: string;
   configPathEnvVar: string;
   defaultConfigPath: string;
+  requiredExcludedTags?: string[];
   suiteTag?: string;
   globalExcludedTagsEnvVar?: string;
   ignoreGlobalExcludesEnvVar?: string;
@@ -429,6 +430,7 @@ export function resolveTagFilters({
   excludedTagsEnvVar,
   configPathEnvVar,
   defaultConfigPath,
+  requiredExcludedTags = [],
   suiteTag,
   globalExcludedTagsEnvVar,
   ignoreGlobalExcludesEnvVar,
@@ -467,7 +469,7 @@ export function resolveTagFilters({
     ignoreGlobalExcludesEnvVar,
     globalExcludedTagsPattern,
   });
-  const combinedExcludedTags = mergeTags(excludedTags, globalExcludedTags);
+  const combinedExcludedTags = mergeTags(excludedTags, globalExcludedTags, requiredExcludedTags);
 
   validateKnownTags({
     tags: configuredExcludedTags,
@@ -485,6 +487,12 @@ export function resolveTagFilters({
     tags: excludedTags,
     allowedTags: allowedTagSet,
     tagSource: excludedTagsEnvVar,
+    configPath,
+  });
+  validateKnownTags({
+    tags: requiredExcludedTags,
+    allowedTags: allowedTagSet,
+    tagSource: 'Required excluded tags',
     configPath,
   });
   validateKnownTags({
@@ -516,7 +524,11 @@ export function resolveTagFilters({
     grep: buildTagRegex(normalizedIncludeTags),
     grepInvert: buildTagRegex(combinedExcludedTags),
     excludedTagsSource:
-      overrideExcludedTags.length > 0 || clearExcludedTagsOverride || globalExcludedTags.length > 0 || ignoreGlobalExcludes
+      overrideExcludedTags.length > 0 ||
+      clearExcludedTagsOverride ||
+      globalExcludedTags.length > 0 ||
+      requiredExcludedTags.length > 0 ||
+      ignoreGlobalExcludes
         ? 'env'
         : 'file',
     configPath,

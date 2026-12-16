@@ -48,6 +48,7 @@
             *ngSwitchCase="queryCreateContextEnum.NEW_QUERY_QUALIFYING_QUESTION_OPTIONS"
             [qualifyingQuestionsControl]="qualifyingQuestionsControl"
             [qualifyingQuestions$]="qualifyingQuestions$"
+            [showQualifyingQuestionsHeading]="showQualifyingQuestionsHeading"
             (questionSelected)="onQuestionSelected($event)"
           >
           </ccd-qualifying-question-options>

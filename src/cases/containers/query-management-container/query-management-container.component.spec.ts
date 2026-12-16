@@ -208,6 +208,8 @@ describe('QueryManagementContainerComponent', () => {
   casesService.createEvent.and.returnValue(of({ status: 200 }));
 
   beforeEach(waitForAsync(() => {
+    mockSessionStorageService = jasmine.createSpyObj('SessionStorageService', ['getItem']);
+    mockSessionStorageService.getItem.and.returnValue(null);
     TestBed.configureTestingModule({
       declarations: [
         QueryManagementContainerComponent,
@@ -872,6 +874,35 @@ describe('QueryManagementContainerComponent', () => {
         component.qualifyingQuestions$.subscribe((qualifyingQuestions) => {
           expect(qualifyingQuestions[0].markdown).toBe(markdown('123'));
           expect(qualifyingQuestions[1].markdown).toBe(markdown('123'));
+        });
+      });
+    });
+
+    describe('Qualifying-question visibility for HMCTS users', () => {
+      const qualifyingQuestions = {
+        TestAddressBookCase: [
+          { name: 'Question 1', markdown: 'Details 1', url: '/question-1' },
+          { name: 'Question 2', markdown: 'Details 2', url: '/question-2' },
+        ],
+      };
+
+      [
+        { description: 'internal', roles: ['caseworker-civil'] },
+        { description: 'judiciary', roles: ['caseworker-ia-iacjudge'] },
+      ].forEach(({ description, roles }) => {
+        it(`should keep only the named query options for ${description} users regardless of their position`, () => {
+          mockSessionStorageService.getItem.and.returnValue(JSON.stringify({ roles }));
+          mockFeatureToggleService.getValue.and.returnValue(of(qualifyingQuestions));
+
+          component.ngOnInit();
+
+          expect(component.showQualifyingQuestionsHeading).toBeFalse();
+          component.qualifyingQuestions$.subscribe((questions) => {
+            expect(questions.map((question) => question.name)).toEqual([
+              'Follow-up on an existing query',
+              'Raise a new query',
+            ]);
+          });
         });
       });
     });

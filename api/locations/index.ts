@@ -43,7 +43,7 @@ export async function getLocations(req: EnhancedRequest, res: Response, next: Ne
   if (!isValidServiceId(serviceIds[0])) {
     serviceIds = getServiceIdsByService(serviceIds);
   }
-  const markupPath: string = `${url}/refdata/location/court-venues/venue-search?search-string=${searchTerm}&court-type-id=${courtTypeIds}&service_code=${serviceIds}`;
+  const markupPath: string = `${url}/refdata/location/court-venues/venue-search?search-string=${searchTerm}&service_code=${serviceIds}`;
   trackTrace(`POFCC-138 - Track trace - getLocations, markupPath used -->: ${markupPath}`, { functionCall: 'getLocations' });
   logger.info(`POFCC-138 - Logger - getLocations, markupPath used -->: ${markupPath}`);
   try {
@@ -66,7 +66,10 @@ export async function getLocations(req: EnhancedRequest, res: Response, next: Ne
       const regionIds = getRegionIdsFromLocationList(userLocation.locations);
       // when we are trying to filter out locations when booking location is present - my work
       if (containsServiceCode) {
-        results = filterOutResultsWhenServiceCodePresent(results, locationIds, regionIds);
+        const serviceCodes = isValidServiceId(userLocation.service)
+          ? [userLocation.service.trim().toUpperCase()]
+          : getServiceIdsByService([userLocation.service]);
+        results = filterOutResultsWhenServiceCodePresent(results, locationIds, regionIds, serviceCodes);
       } else {
         results = filterOutResults(results, locationIds, regionIds, courtTypes);
       }
@@ -106,13 +109,19 @@ export function filterOutResults(
 export function filterOutResultsWhenServiceCodePresent(
   locations: LocationModel[],
   locationIds: string[],
-  regions: string[]
+  regions: string[],
+  serviceCodes: string[]
 ): LocationModel[] {
   trackTrace(`POFCC-138 - in new filter method filterOutResultsWhenServiceCodePresent`, {
     functionCall: 'filterOutResultsWhenServiceIdPresent',
   });
   logger.info('POFCC-138 - in new filter method filterOutResultsWhenServiceCodePresent');
-  return locations.filter((location) => locationIds.includes(location.epimms_id) || regions.includes(location.region_id));
+  return locations.filter(
+    (location) =>
+      (location.service_code && !serviceCodes.includes(location.service_code.trim().toUpperCase())) ||
+      locationIds.includes(location.epimms_id) ||
+      regions.includes(location.region_id)
+  );
 }
 
 /**

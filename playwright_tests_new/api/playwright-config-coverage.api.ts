@@ -831,7 +831,7 @@ test.describe('Playwright config coverage', { tag: '@svc-internal' }, () => {
     expect(result.stderr).toContain('HEARING_MANAGER_CR84_ON has no configured credential identities.');
   });
 
-  test('integration config allows local browser channel override for reproducible reruns', async () => {
+  test('integration config defaults to bundled Chromium and allows a browser channel override', async () => {
     const withDefaultChannel = buildIntegrationConfig({
       CI: undefined,
       PLAYWRIGHT_BROWSER_CHANNEL: undefined,
@@ -839,16 +839,16 @@ test.describe('Playwright config coverage', { tag: '@svc-internal' }, () => {
       TEST_TYPE: undefined,
       HEAD: undefined,
     });
-    const withBundledChromium = buildIntegrationConfig({
+    const withChromeOverride = buildIntegrationConfig({
       CI: undefined,
-      PLAYWRIGHT_BROWSER_CHANNEL: '',
+      PLAYWRIGHT_BROWSER_CHANNEL: ' chrome ',
       TEST_URL: undefined,
       TEST_TYPE: undefined,
       HEAD: undefined,
     });
 
-    expect(withDefaultChannel.projects.find((project) => project.name === 'chromium')?.use?.channel).toBe('chrome');
-    expect(withBundledChromium.projects.find((project) => project.name === 'chromium')?.use?.channel).toBeUndefined();
+    expect(withDefaultChannel.projects.find((project) => project.name === 'chromium')?.use?.channel).toBeUndefined();
+    expect(withChromeOverride.projects.find((project) => project.name === 'chromium')?.use?.channel).toBe('chrome');
   });
 
   test('nightly config keeps a root baseURL so cross-browser relative navigation stays valid', async () => {

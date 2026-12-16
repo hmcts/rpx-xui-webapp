@@ -349,6 +349,80 @@ describe('Fee Pay Judge', () => {
       });
     }
 
+    for (const reverse of [false, true]) {
+      it(`keeps the permitted service row when a venue has the same EPIMMS ID in both services (${reverse})`, async () => {
+        const restrictedIaVenue = { ...mockLocations[0], epimms_id: 'shared-venue', service_code: 'BFA1' };
+        const permittedCivilVenue = { ...mockLocations[2], epimms_id: 'shared-venue', service_code: 'AAA6' };
+        sandbox
+          .stub(http, GET)
+          .resolves(
+            mockHttpResponse(reverse ? [permittedCivilVenue, restrictedIaVenue] : [restrictedIaVenue, permittedCivilVenue])
+          );
+        const response = mockRes();
+
+        await getLocations(
+          mockReq({
+            body: {
+              searchTerm: 'Gla',
+              serviceIds: ['IA', 'CIVIL'],
+              userLocations: [
+                { service: 'IA', locations: [] },
+                { service: 'CIVIL', locations: [{ id: 'shared-venue' }] },
+              ],
+            },
+          }),
+          response,
+          next
+        );
+
+        expect(next).not.to.have.been.called;
+        expect(getSentLocations(response)).to.deep.equal([permittedCivilVenue]);
+      });
+    }
+
+    for (const locationType of ['hearing', 'case-management']) {
+      it(`applies the ${locationType} flag to service-coded venues`, async () => {
+        const isHearing = locationType === 'hearing';
+        const permittedVenue = {
+          ...mockLocations[0],
+          court_type_id: '99',
+          service_code: 'BFA1',
+          is_hearing_location: isHearing ? 'Y' : 'N',
+          is_case_management_location: isHearing ? 'N' : 'Y',
+        };
+        const wrongTypeVenue = {
+          ...mockLocations[1],
+          court_type_id: '99',
+          service_code: 'BFA1',
+          is_hearing_location: isHearing ? 'N' : 'Y',
+          is_case_management_location: isHearing ? 'Y' : 'N',
+        };
+        sandbox.stub(http, GET).resolves(mockHttpResponse([permittedVenue, wrongTypeVenue]));
+        const response = mockRes();
+
+        await getLocations(
+          mockReq({ body: { searchTerm: 'Gla', serviceIds: ['IA'], locationType, userLocations: [] } }),
+          response,
+          next
+        );
+
+        expect(next).not.to.have.been.called;
+        expect(getSentLocations(response)).to.deep.equal([permittedVenue]);
+      });
+    }
+
+    it('passes a reference-data search failure to the error handler without sending locations', async () => {
+      const upstreamError = new Error('reference-data search failed');
+      spy = sandbox.stub(http, GET).rejects(upstreamError);
+      const response = mockRes();
+
+      await getLocations(mockReq({ body: { searchTerm: 'Gla', serviceIds: ['IA'], userLocations: [] } }), response, next);
+
+      expect(spy).to.have.been.calledOnce;
+      expect(next).to.have.been.calledOnceWithExactly(upstreamError);
+      expect(response.send).not.to.have.been.called;
+    });
+
     it('should not remove service_code results using the legacy court type cleanup', async () => {
       const serviceFilteredLocations = [
         {

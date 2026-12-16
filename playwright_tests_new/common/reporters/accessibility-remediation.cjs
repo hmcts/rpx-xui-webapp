@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { redactText, redactUrl } = require('./failure-context.cjs');
+const { analyseAccessibilitySources } = require('./accessibility-source-locations.cjs');
 
 const instructionsFile = 'ACCESSIBILITY_FIX_INSTRUCTIONS.md';
 const findingsFile = 'accessibility-findings.json';
@@ -38,10 +39,61 @@ function familyFor(rule) {
   return ['label', 'accessible-name', 'sr-accessible-name'].includes(rule) ? 'accessible-name' : rule;
 }
 
+// Legacy manifests omitted engine status; counts alone cannot establish a pass.
+function resolveAccessibilityStatuses(evidenceDir, entries) {
+  const identity = (entry) =>
+    JSON.stringify([
+      entry.testTitle,
+      entry.feature,
+      entry.pageState,
+      ...['scenarioId', ...contextKeys].map((key) => entry.context?.[key] ?? null),
+    ]);
+  const rules = (value) =>
+    Array.isArray(value) && value.every((rule) => typeof rule === 'string') ? JSON.stringify([...new Set(value)].sort()) : null;
+  const summaries = new Map();
+  for (const entry of entries.filter((entry) => entry.engine === 'summary')) {
+    let summary;
+    try {
+      const file = safeEvidenceFile(evidenceDir, entry.jsonFileName);
+      if (!file || fs.statSync(file).size > 1024 * 1024) continue;
+      summary = JSON.parse(fs.readFileSync(file, { encoding: 'utf8', flag: fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW }));
+      if (
+        summary.feature !== entry.feature ||
+        summary.pageState !== entry.pageState ||
+        ['scenarioId', ...contextKeys].some((key) => (summary.context?.[key] ?? null) !== (entry.context?.[key] ?? null)) ||
+        !Array.isArray(summary.outcomes)
+      )
+        continue;
+    } catch {
+      continue;
+    }
+    const key = identity(entry);
+    summaries.set(key, [...(summaries.get(key) || []), ...summary.outcomes]);
+  }
+  return entries.map((entry) => {
+    if (entry.status || entry.engine === 'summary') return entry;
+    const matches = summaries.get(identity(entry))?.filter((outcome) => outcome?.engine === entry.engine) || [];
+    if (matches.length !== 1) return entry;
+    const outcome = matches[0];
+    if (
+      !['passed', 'issues-found', 'known-findings', 'needs-review', 'error', 'blocked', 'unreachable'].includes(outcome.status) ||
+      !Number.isSafeInteger(outcome.issueCount) ||
+      outcome.issueCount < 0 ||
+      outcome.issueCount !== entry.violationCount ||
+      rules(outcome.rules) === null ||
+      rules(outcome.rules) !== rules(entry.rules) ||
+      (outcome.reviewCount ?? 0) !== (entry.reviewCount ?? 0) ||
+      rules(outcome.reviewRules ?? []) !== rules(entry.reviewRules ?? []) ||
+      (outcome.status === 'passed' && (outcome.issueCount || outcome.reviewCount || outcome.reviewRules?.length))
+    )
+      return entry;
+    return { ...entry, status: outcome.status };
+  });
+}
+
 // Project only the structured facts needed for triage; raw report artifacts stay protected.
 function investigationData(evidenceDir, entries, warnings) {
   const files = new Map();
-  const summaryFiles = new Set(entries.filter((entry) => entry.engine === 'summary').map((entry) => entry.jsonFileName));
   for (const entry of entries) {
     for (const name of [entry.htmlFileName, entry.jsonFileName, entry.screenshotFileName]) {
       if (!name || files.has(name)) continue;
@@ -59,8 +111,8 @@ function investigationData(evidenceDir, entries, warnings) {
         }
         const bytes = fs.readFileSync(descriptor);
         files.set(name, {
-          // Only page summaries need to remain in memory after hashing.
-          bytes: summaryFiles.has(name) && bytes.length <= 1024 * 1024 ? bytes : undefined,
+          // Retain bounded JSON for structured page and source-ownership projections only.
+          bytes: name.endsWith('.json') && bytes.length <= 1024 * 1024 ? bytes : undefined,
           sha256: createHash('sha256').update(bytes).digest('hex'),
         });
       } catch {
@@ -71,6 +123,7 @@ function investigationData(evidenceDir, entries, warnings) {
     }
   }
   const pages = [];
+  const authenticationHandoffs = [];
   let missingPageSummaries = 0;
   const strictValues = [];
   const statuses = ['passed', 'failed', 'known-findings', 'issues-found', 'needs-review', 'error', 'blocked', 'unreachable'];
@@ -81,6 +134,29 @@ function investigationData(evidenceDir, entries, warnings) {
       const bytes = files.get(entry.jsonFileName)?.bytes;
       if (!bytes || bytes.length > 1024 * 1024) throw new Error('Missing or oversized page summary');
       summary = JSON.parse(bytes.toString('utf8'));
+      if (
+        entry.feature === 'Authentication' &&
+        entry.pageState === 'authenticated-handoff' &&
+        entry.context?.scenarioId === 'login-authenticated-handoff' &&
+        summary?.stage === entry.pageState &&
+        summary.status === 'passed' &&
+        entry.status === 'passed' &&
+        entry.violationCount === 0 &&
+        entry.rules?.length === 0 &&
+        Array.isArray(summary.rules) &&
+        summary.rules.length === 0 &&
+        summary.outcomes === undefined &&
+        ['scenarioId', ...contextKeys].every((key) => (summary.context?.[key] ?? null) === (entry.context?.[key] ?? null))
+      ) {
+        authenticationHandoffs.push({
+          stage: 'authenticated-handoff',
+          status: 'passed',
+          context: Object.fromEntries(
+            ['scenarioId', ...contextKeys].filter((key) => entry.context?.[key]).map((key) => [key, safeText(entry.context[key])])
+          ),
+        });
+        continue;
+      }
       if (!summary || !Array.isArray(summary.outcomes) || (summary.checks !== undefined && !Array.isArray(summary.checks))) {
         throw new Error('Invalid page summary');
       }
@@ -128,7 +204,7 @@ function investigationData(evidenceDir, entries, warnings) {
         .filter((check) => check && typeof check.name === 'string')
         .map((check) => ({
           name: safeText(check.name).slice(0, 200),
-          status: ['passed', 'failed'].includes(check.status) ? check.status : 'unknown',
+          status: ['passed', 'failed', 'known', 'needs-review', 'skipped'].includes(check.status) ? check.status : 'unknown',
         })),
     });
   }
@@ -142,12 +218,14 @@ function investigationData(evidenceDir, entries, warnings) {
         : strictValues[0];
   return {
     strictMode,
+    sourceAnalysis: analyseAccessibilitySources(entries, files),
     data: {
       privacy:
         'Privacy-minimized structured data, not guaranteed sanitized or publicly shareable. Protected raw artifacts are not embedded.',
       completeness: 'not-established',
       runAndAttemptIdentity: 'not-recorded',
       missingPageSummaries,
+      authenticationHandoffs,
       pages,
       artifacts: [...files]
         .map(([name, file]) => ({ reference: `./accessibility-evidence/${name}`, sha256: file.sha256 }))
@@ -165,6 +243,7 @@ function writeAccessibilityRemediationPack(outputFolder, entries, evidenceWarnin
   } catch {
     return null;
   }
+  entries = resolveAccessibilityStatuses(evidenceDir, entries);
   const warnings = new Set(evidenceWarnings);
   warnings.add(
     'Original runner checkout and deployed application revision are not recorded; verify them separately against original run evidence.'
@@ -324,15 +403,22 @@ function writeAccessibilityRemediationPack(outputFolder, entries, evidenceWarnin
     grouping:
       'Candidate groups by feature, persona/language/setup, rule family and selector. These are not confirmed root causes or PR counts.',
     investigation: investigation.data,
+    sourceAnalysis: investigation.sourceAnalysis,
     warnings: Array.from(warnings).sort(),
     findings,
   };
   const template = fs.readFileSync(path.join(__dirname, 'accessibility-fix-instructions.md'), 'utf8');
   const overview = `\n## This report\n\n${entries.length} evidence entries; ${summaries.length} page summaries; ${findings.length} candidate groups; ${pack.warnings.length} evidence warnings.\n\nOpen [the structured findings](./${findingsFile}) for classifications, context, selectors and relative evidence links. Counts are observations, not confirmed defects. Zero groups does not establish accessibility conformance.\n`;
+  const sourceLocations = new Map(
+    pack.sourceAnalysis.records
+      .flatMap((record) => record.locations)
+      .map((location) => [`${location.file}:${location.line}:${location.kind}`, location])
+  );
+  const sourceOverview = `\n## Reference source ownership\n\nReference checkout: ${pack.sourceAnalysis.referenceRevision || 'unknown'}. These are current source owners and check implementations, not a claim about the historical deployed revision. Match each structured finding's rule and evidence JSON filename to sourceAnalysis.records. Only product-owner/route-input records identify product code; check-implementation records identify how the signal was produced. Missing or contradictory evidence must remain unresolved. Full source/evidence digests and source excerpts are in the JSON download.\n\n${[...sourceLocations.values()].map((location) => `- ${location.kind}: ${location.file}:${location.line} — ${location.reason}`).join('\n')}\n`;
   const flags = fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_TRUNC | fs.constants.O_NOFOLLOW;
   fs.writeFileSync(path.join(outputFolder, findingsFile), `${JSON.stringify(pack, null, 2)}\n`, { flag: flags });
-  fs.writeFileSync(path.join(outputFolder, instructionsFile), template + overview, { flag: flags });
+  fs.writeFileSync(path.join(outputFolder, instructionsFile), template + overview + sourceOverview, { flag: flags });
   return pack;
 }
 
-module.exports = { safeEvidenceFile, writeAccessibilityRemediationPack };
+module.exports = { safeEvidenceFile, resolveAccessibilityStatuses, writeAccessibilityRemediationPack };

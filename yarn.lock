@@ -8647,8 +8647,8 @@ __metadata:
   linkType: hard
 
 "accessibility-checker@npm:^4.0.0":
-  version: 4.0.34
-  resolution: "accessibility-checker@npm:4.0.34"
+  version: 4.0.36
+  resolution: "accessibility-checker@npm:4.0.36"
   dependencies:
     "@ibm/telemetry-js": "npm:^1.9.1"
     chromedriver: "npm:*"
@@ -8658,7 +8658,7 @@ __metadata:
     write-excel-file: "npm:^4.1.1"
   bin:
     achecker: bin/achecker.js
-  checksum: 10/d0c3a1f42b4d28bb5fb661d8c42c833f99dbebdcf8b7724614bc406af1f5768d17c024c3df293e48f6f4eb55ec689e4235b0752aacf20a26ec4a9165e471252f
+  checksum: 10/86421ec341bab5a541b63741824b884cd24736cc0c8368a503dcf9c999b9d412b648de964c223fb004122cbfa91d1390b5741d19fec71cd7663f940576df4f86
   languageName: node
   linkType: hard
 

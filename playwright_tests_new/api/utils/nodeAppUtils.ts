@@ -44,9 +44,14 @@ export function assertUserDetailsKeys(payload: Record<string, any>, expected: Re
   const expectedKeys = Object.keys(expected);
   expect(Object.keys(payload)).toEqual(expect.arrayContaining(expectedKeys));
 
-  if (Array.isArray(payload.roleAssignmentInfo) && payload.roleAssignmentInfo.length > 0) {
-    const expectedRoleKeys = Object.keys(expected.roleAssignmentInfo[0]);
-    expect(Object.keys(payload.roleAssignmentInfo[0])).toEqual(expect.arrayContaining(expectedRoleKeys));
+  const expectedRoleKeys = Object.keys(expected.roleAssignmentInfo[0]);
+  const sharedKeys = expectedRoleKeys.filter((key) => key !== 'caseId');
+  for (const assignment of payload.roleAssignmentInfo) {
+    expect(Object.keys(assignment)).toEqual(expect.arrayContaining(sharedKeys));
+    if (!expectedRoleKeys.includes('caseId')) continue;
+    const hasGroupScope = assignment.roleType === 'ORGANISATION' && !('caseId' in assignment);
+    const scopeId = hasGroupScope ? assignment.caseAccessGroupId : assignment.caseId;
+    expect(scopeId).toEqual(expect.stringMatching(/\S/));
   }
 }
 

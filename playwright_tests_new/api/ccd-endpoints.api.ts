@@ -15,11 +15,13 @@ test.describe('CCD endpoints', { tag: '@svc-ccd' }, () => {
 
   const jurisdictions = testConfig.jurisdictions[testConfig.testEnv] ?? [];
   for (const jurisdiction of jurisdictions) {
+    const workbasketRole = 'workbasketRole' in jurisdiction ? jurisdiction.workbasketRole : undefined;
     const uniqueCaseTypes = Array.from(new Set(jurisdiction.caseTypeIds ?? []));
     for (const caseTypeId of uniqueCaseTypes) {
       const caseTypeIdText = stringifyCaseTypeId(caseTypeId);
-      test(`work-basket inputs available for ${caseTypeIdText}`, async ({ apiClient }, testInfo) => {
+      test(`work-basket inputs available for ${caseTypeIdText}`, async ({ apiClientFor }, testInfo) => {
         testInfo.setTimeout(90_000);
+        const apiClient = await apiClientFor(workbasketRole ?? 'solicitor');
         interface WorkbasketInput {
           label?: string;
           field?: {

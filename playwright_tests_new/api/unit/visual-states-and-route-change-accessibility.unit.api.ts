@@ -548,27 +548,30 @@ test.describe('focus, hover and transition review fixes', { tag: '@svc-internal'
     expect((await collectVisualStateFindings(browserPage)).findings).toEqual([]);
   });
 
-  test('does not wait for infinite animations such as spinners', async ({ page: browserPage }) => {
-    const links = Array.from(
-      { length: 20 },
-      (_, index) => `<a href="/l${index}" id="l${index}">Link ${index} <span class="spinner"></span></a>`
-    ).join(' ');
-    await browserPage.setContent(
-      page(
-        links,
-        `.spinner { display: inline-block; width: 8px; height: 8px; border: 2px solid #0b0c0c; animation: spin 1s linear infinite; }
-         @keyframes spin { to { transform: rotate(360deg); } }`
-      )
-    );
+  const infiniteSpinnerLinks = Array.from(
+    { length: 20 },
+    (_, index) => `<a href="/l${index}" id="l${index}">Link ${index} <span class="spinner"></span></a>`
+  ).join(' ');
+  const infiniteSpinnerStyles = `.spinner { display: inline-block; width: 8px; height: 8px; border: 2px solid #0b0c0c; animation: spin 1s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }`;
+
+  test('keyboard traversal ignores infinite spinner animations', async ({ page: browserPage }) => {
+    await browserPage.setContent(page(infiniteSpinnerLinks, infiniteSpinnerStyles));
 
     const keyboard = await collectKeyboardAccessibilityFindings(browserPage);
-    const visual = await collectVisualStateFindings(browserPage);
 
     expect(keyboard.tabStops).toHaveLength(20);
     expect(keyboard.findings).toEqual([]);
     // Every stop saw its spinner and none of them was waited for.
     expect(keyboard.settle).toEqual({ waits: 0, infiniteAnimationsIgnored: 20 });
     expect(keyboard.settleBudgetSpent).toBe(false);
+  });
+
+  test('visual state scan covers links while their spinners animate', async ({ page: browserPage }) => {
+    await browserPage.setContent(page(infiniteSpinnerLinks, infiniteSpinnerStyles));
+
+    const visual = await collectVisualStateFindings(browserPage);
+
     expect(visual.findings).toEqual([]);
     expect(visual.hoveredElements).toBe(20);
   });

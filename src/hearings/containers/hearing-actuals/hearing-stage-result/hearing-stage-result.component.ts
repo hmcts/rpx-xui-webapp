@@ -1,7 +1,7 @@
 import { Location } from '@angular/common';
-import { Component, OnDestroy, OnInit, Optional } from '@angular/core';
+import { Component, inject, OnDestroy, OnInit, Optional } from '@angular/core';
 import { FormBuilder, FormGroup, Validators } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { Store } from '@ngrx/store';
 import { HearingsService } from '../../../services/hearings.service';
 import moment from 'moment';
@@ -13,6 +13,8 @@ import { HearingResult, HearingStageResultEnum } from '../../../models/hearings.
 import { LovRefDataModel } from '../../../models/lovRefData.model';
 import * as fromHearingStore from '../../../store';
 
+import { HearingCancellationService } from '../../../services/hearing-cancellation.service';
+
 @Component({
   standalone: false,
   selector: 'exui-hearing-stage-result',
@@ -20,6 +22,8 @@ import * as fromHearingStore from '../../../store';
   styleUrls: ['./hearing-stage-result.component.scss'],
 })
 export class HearingStageResultComponent implements OnInit, OnDestroy {
+  private readonly hearingCancellation = inject(HearingCancellationService);
+
   public hearingStageResultForm: FormGroup;
   public validationErrors: { id: string; message: string }[] = [];
   public hearingResult: HearingResult;
@@ -29,6 +33,8 @@ export class HearingStageResultComponent implements OnInit, OnDestroy {
   public actualCancellationReasonCodes: LovRefDataModel[];
   public hearingActualsMainModel: HearingActualsMainModel;
   public sub: Subscription;
+  private caseInfoSub: Subscription;
+  private caseInfo: { jurisdictionId?: string; caseType?: string; caseReference?: string };
   public submitted = false;
   public adjournHearingErrorMessage = '';
   public cancelHearingErrorMessage = '';
@@ -40,6 +46,7 @@ export class HearingStageResultComponent implements OnInit, OnDestroy {
     private readonly location: Location,
     private readonly formBuilder: FormBuilder,
     private readonly route: ActivatedRoute,
+    private readonly router: Router,
     @Optional() private readonly hearingsService?: HearingsService
   ) {
     this.route.params.subscribe((params) => {
@@ -64,6 +71,9 @@ export class HearingStageResultComponent implements OnInit, OnDestroy {
   }
 
   public ngOnInit(): void {
+    this.caseInfoSub = this.hearingStore.select(fromHearingStore.getHearingValuesCaseInfo).subscribe((caseInfo) => {
+      this.caseInfo = caseInfo;
+    });
     this.hearingStageResultForm = this.formBuilder.group({
       hearingStage: [''],
       hearingResult: ['', Validators.required],
@@ -111,6 +121,9 @@ export class HearingStageResultComponent implements OnInit, OnDestroy {
     if (this.sub) {
       this.sub.unsubscribe();
     }
+    if (this.caseInfoSub) {
+      this.caseInfoSub.unsubscribe();
+    }
   }
 
   public onSubmit(): void {
@@ -150,6 +163,20 @@ export class HearingStageResultComponent implements OnInit, OnDestroy {
   public onBack(): void {
     this.hearingsService?.recordAction('back');
     this.location.back();
+  }
+
+  public onCancel(): void {
+    this.hearingCancellation.confirm(() => {
+      void this.router.navigate([
+        '/',
+        'cases',
+        'case-details',
+        this.caseInfo?.jurisdictionId,
+        this.caseInfo?.caseType,
+        this.caseInfo?.caseReference || this.hearingActualsMainModel?.caseDetails?.caseRef,
+        'hearings',
+      ]);
+    });
   }
 
   private isFormValid(): boolean {

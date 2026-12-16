@@ -4,6 +4,15 @@
     <div class="govuk-grid-column-full">
       <main id="content" role="main">
         <router-outlet></router-outlet>
+        <button
+          *ngIf="!isConfirmationPage && !isSummaryPage"
+          type="button"
+          class="govuk-button govuk-button--secondary govuk-!-margin-left-3"
+          data-module="govuk-button"
+          (click)="onCancel()"
+        >
+          {{ 'Cancel' | rpxTranslate }}
+        </button>
       </main>
     </div>
   </div>

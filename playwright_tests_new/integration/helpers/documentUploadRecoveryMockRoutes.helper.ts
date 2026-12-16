@@ -1,7 +1,7 @@
 import type { Page, Request } from '@playwright/test';
 import { setupCaseworkerJurisdictionsRoute } from './caseworkerJurisdictionMockRoutes.helper';
 import { openDynamicFieldConfigJourney } from './dynamicFieldConfigMockRoutes.helper';
-import { setupXuiAppShellBaseRoutes } from './xuiAppShellMockRoutes.helper';
+import { buildXuiAppShellAppConfigMock, setupXuiAppShellBaseRoutes } from './xuiAppShellMockRoutes.helper';
 import { buildHearingsUserDetailsMock } from '../mocks/hearings.mock';
 import {
   DOCUMENT_UPLOAD_RECOVERY_REPLACEMENT_FILE,
@@ -12,7 +12,8 @@ import {
 
 export async function openDocumentUploadRecoveryJourney(
   page: Page,
-  scenario: 'recovery' | 'first-attempt-success' | 'repeated-rejection' = 'recovery'
+  scenario: 'recovery' | 'first-attempt-success' | 'repeated-rejection' = 'recovery',
+  cdamExclusionList?: { value: string | undefined }
 ): Promise<{
   uploadRequests: Request[];
   createCaseRequests: Request[];
@@ -27,6 +28,24 @@ export async function openDocumentUploadRecoveryJourney(
   });
 
   await setupXuiAppShellBaseRoutes(page);
+  if (cdamExclusionList) {
+    const { value } = cdamExclusionList;
+    const appConfig = buildXuiAppShellAppConfigMock();
+    const caseEditorConfig = appConfig.caseEditorConfig as Record<string, unknown>;
+    if (value === undefined) {
+      delete caseEditorConfig.documentSecureModeCaseTypeExclusions;
+      delete caseEditorConfig.mc_cdam_exclusion_list;
+    } else {
+      caseEditorConfig.documentSecureModeCaseTypeExclusions = value;
+      caseEditorConfig.mc_cdam_exclusion_list = value;
+    }
+    await page.route('**/assets/config/config.json*', (route) => route.fulfill({ json: appConfig }));
+    await page.route('**/*launchdarkly.com/sdk/eval**', (route) =>
+      route.fulfill({ json: value === undefined ? {} : { 'mc-cdam-exclusion-list': { value, version: 1 } } })
+    );
+    // Fail closed if the browser selects the legacy upload route in either CDAM scenario.
+    await page.route(/\/documents(?:\?.*)?$/, (route) => route.fulfill({ status: 400, json: {} }));
+  }
   await setupCaseworkerJurisdictionsRoute(page, ['DIVORCE']);
   await page.route('**/auth/isAuthenticated*', async (route) => {
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(true) });

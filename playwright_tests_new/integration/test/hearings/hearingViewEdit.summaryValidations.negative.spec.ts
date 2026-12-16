@@ -68,7 +68,7 @@ test.describe(
       await expect(hearingViewEditSummaryPage.sectionTag('Hearing requirements', 'ACTION NEEDED')).toBeVisible();
       await hearingViewEditSummaryPage.submitUpdatedRequestButton.click();
 
-      await expect(page).toHaveURL(/\/hearings\/request\/hearing-edit-summary$/);
+      await expect(page).toHaveURL(/\/hearings\/request\/hearing-edit-summary#?$/);
       await expect(hearingViewEditSummaryPage.unconfirmedChangesWarning).toBeVisible();
       await expect(hearingViewEditSummaryPage.changeReasonHeading).toBeHidden();
     });

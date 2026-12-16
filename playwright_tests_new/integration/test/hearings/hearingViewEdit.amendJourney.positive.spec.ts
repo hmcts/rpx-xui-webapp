@@ -42,7 +42,7 @@ test.describe(
         hearingViewEditSummaryPage.sectionTag('Length, date and priority level of hearing', 'ACTION NEEDED')
       ).toBeVisible();
 
-      await hearingViewEditSummaryPage.rowChangeButton('Reasonable adjustments').click();
+      await hearingViewEditSummaryPage.rowChangeLink('Reasonable adjustments').click();
       await expect(page).toHaveURL(/\/hearings\/request\/hearing-requirements/);
       await expect(page.getByRole('heading', { name: /^hearing requirements$/i })).toBeVisible();
       await page.getByRole('button', { name: /^continue$/i }).click();

@@ -39,6 +39,10 @@ export class HearingViewEditSummaryPage {
     return this.summaryRow(label).getByRole('button', { name: /change/i });
   }
 
+  rowChangeLink(label: string): Locator {
+    return this.summaryRow(label).getByRole('link', { name: /change/i });
+  }
+
   rowValue(label: string): Locator {
     return this.summaryRow(label).locator('.govuk-summary-list__value').first();
   }

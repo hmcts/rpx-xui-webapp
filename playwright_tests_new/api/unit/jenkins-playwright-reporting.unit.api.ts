@@ -5,6 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { resolveTagFilters } from '../../../playwright-config-utils';
+
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const source = fs.readFileSync(path.join(repositoryRoot, 'Jenkinsfile_CNP'), 'utf8');
 const nightlySource = fs.readFileSync(path.join(repositoryRoot, 'Jenkinsfile_nightly'), 'utf8');
@@ -85,6 +87,38 @@ function expectInterruptedOutcomesToBypassFailure(jenkinsfile: string, expectedF
 }
 
 test.describe('Jenkins Playwright report publication', { tag: '@svc-internal' }, () => {
+  test('keeps the separate Preview postcode check out of the API gate alongside file, global and manual exclusions', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'preview-postcode-tags-'));
+    const configPath = path.join(root, 'api-tags.json');
+    const postcode = '@svc-postcode-lookup';
+    createFile(
+      configPath,
+      JSON.stringify({
+        availableTags: ['@svc-auth', '@svc-ccd', '@svc-cors', postcode],
+        excludedTags: ['@svc-auth'],
+      })
+    );
+
+    const resolveGateFilters = (manualOverride?: string) =>
+      resolveTagFilters({
+        env: { API_EXCLUDED_TAGS: manualOverride, GLOBAL_EXCLUDED_TAGS: '@svc-ccd' },
+        includeTagsEnvVar: 'API_INCLUDE_TAGS',
+        excludedTagsEnvVar: 'API_EXCLUDED_TAGS',
+        configPathEnvVar: 'API_TAG_CONFIG',
+        defaultConfigPath: configPath,
+        globalExcludedTagsEnvVar: 'GLOBAL_EXCLUDED_TAGS',
+        requiredExcludedTags: [postcode],
+      });
+
+    try {
+      expect(resolveGateFilters().excludedTags).toEqual(['@svc-auth', '@svc-ccd', postcode]);
+      expect(resolveGateFilters('@svc-cors').excludedTags).toEqual(['@svc-cors', '@svc-ccd', postcode]);
+      expect(resolveGateFilters('@none').excludedTags).toEqual(['@svc-ccd', postcode]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   test('keeps inline Jenkinsfile_CNP code under the CPS script method size limit', () => {
     // Jenkins compiles the script body (top-level statements and closures) into one method capped at 64 KB of
     // bytecode. Builds at 65,632 measured bytes failed with "Method too large"; 65,536 passed. Script methods

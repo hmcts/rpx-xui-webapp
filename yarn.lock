@@ -3201,9 +3201,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@hmcts/ccd-case-ui-toolkit@npm:7.4.28-srt-rc1":
-  version: 7.4.28-srt-rc1
-  resolution: "@hmcts/ccd-case-ui-toolkit@npm:7.4.28-srt-rc1"
+"@hmcts/ccd-case-ui-toolkit@npm:7.4.28-srt-styling-fixes-6":
+  version: 7.4.28-srt-styling-fixes-6
+  resolution: "@hmcts/ccd-case-ui-toolkit@npm:7.4.28-srt-styling-fixes-6"
   dependencies:
     "@edium/fsm": "npm:^3.0.2"
     "@hmcts/ccpay-web-component": "npm:6.5.28-v6"
@@ -3250,7 +3250,7 @@ __metadata:
     rxjs-compat: ^6.6.7
     underscore: ^1.9.1
     zone.js: ^0.15.1
-  checksum: 10/ed0c11c43ecff1372806b79567a2de56b1ec1332ae2ccb3c79626cda7b56f38934eff28545b449c07a4c34498cd35cd249532b4e4bed9b9918882d2efbd531e4
+  checksum: 10/e7d9d85374e6f1e40c2a2538af029d0694e1ce068a71cd39f71d9da7e250f7f0c897ab2a09ff394627969e0bbfedd54d8c39db4f79dd6552ed8aed3ca57e4dc5
   languageName: node
   linkType: hard
 
@@ -16518,12 +16518,12 @@ __metadata:
   linkType: hard
 
 "minimatch@npm:^11.0.1, minimatch@npm:^11.0.5, minimatch@npm:^11.0.8":
-  version: 11.0.10
-  resolution: "minimatch@npm:11.0.10"
+  version: 11.0.12
+  resolution: "minimatch@npm:11.0.12"
   dependencies:
     "@isaacs/nonrecursive-glob-match": "npm:^1.1.0"
     brace-expansion: "npm:^5.0.12"
-  checksum: 10/1729832b0d6d1b0b66949f994d69d129d12c90f695bab5470a6cd9127f9ee5bd88ed85b7dc00774c66c5926491eeaa4000f11b28ecf754ecffbb24cab0c0c81b
+  checksum: 10/e91cdc9fd73db09df01fac0265684b51afac62b45b99ffc4939f608b28ef6b2c4372d85e4ca3bf9198cd88c168edf385755746056842deeeec05befc5362867c
   languageName: node
   linkType: hard
 
@@ -17624,7 +17624,7 @@ __metadata:
 
 "odhin-reports-playwright@patch:odhin-reports-playwright@npm%3A1.1.8#~/.yarn/patches/odhin-reports-playwright-npm-1.1.8-a445ed88b7.patch":
   version: 1.1.8
-  resolution: "odhin-reports-playwright@patch:odhin-reports-playwright@npm%3A1.1.8#~/.yarn/patches/odhin-reports-playwright-npm-1.1.8-a445ed88b7.patch::version=1.1.8&hash=42863d"
+  resolution: "odhin-reports-playwright@patch:odhin-reports-playwright@npm%3A1.1.8#~/.yarn/patches/odhin-reports-playwright-npm-1.1.8-a445ed88b7.patch::version=1.1.8&hash=339c37"
   dependencies:
     ansi-to-html: "npm:^0.7.2"
     autoprefixer: "npm:^10.4.14"
@@ -17650,7 +17650,7 @@ __metadata:
     typescript: "npm:^5.1.6"
     xhr2: "npm:^0.2.1"
     xmlhttprequest: "npm:^1.8.0"
-  checksum: 10/715c492966120f4d66178e04f82797a6af29fa93991c33d18929fc9a8726fb8ce03ba3defb3a6c5f03c4d50f4cdead67a3eca97f8a312d928b6e8a98c0ea8835
+  checksum: 10/c5e41a3ddcbfb681961e58b127bd6abaef06fb92bce5c7da4518f7835407941b39cb3b9cd189b9fb9ea8c7fdf45900f3a55dbefd03c57fae51ff48b38e72a4c0
   languageName: node
   linkType: hard
 
@@ -19922,7 +19922,7 @@ __metadata:
     "@eslint-community/eslint-plugin-eslint-comments": "npm:^4.8.1"
     "@eslint/js": "npm:^9.39.5"
     "@faker-js/faker": "npm:^9.2.0"
-    "@hmcts/ccd-case-ui-toolkit": "npm:7.4.28-srt-rc1"
+    "@hmcts/ccd-case-ui-toolkit": "npm:7.4.28-srt-styling-fixes-6"
     "@hmcts/ccpay-web-component": "npm:6.5.28-v6"
     "@hmcts/media-viewer": "npm:4.2.50-innerhtml-security-update-1"
     "@hmcts/nodejs-healthcheck": "npm:^1.8.6"

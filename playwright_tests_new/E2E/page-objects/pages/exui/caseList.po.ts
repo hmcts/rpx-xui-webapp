@@ -12,7 +12,7 @@ export class CaseListPage extends Base {
   readonly filtersContainer = this.page.locator('.search-block .hmcts-filter-layout__filter');
   readonly showHideFilterButton = this.page.locator('.search-block button[aria-controls]').first();
   readonly applyFilterButton = this.page.locator('.search-block button[type="submit"]');
-  readonly resetFilterButton = this.page.locator('.search-block button[type="reset"]');
+  readonly resetFilterButton = this.page.getByRole('button', { name: 'Reset filter', exact: true });
   readonly jurisdictionSelect = this.page.locator('#wb-jurisdiction');
   readonly caseTypeSelect = this.page.locator('#wb-case-type');
   readonly stateSelect = this.page.locator('#wb-case-state');

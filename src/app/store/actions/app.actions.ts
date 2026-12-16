@@ -1,5 +1,6 @@
 import { TCDocument } from '@hmcts/rpx-xui-common-lib';
 import { Action } from '@ngrx/store';
+import { RoleAssignmentInfo } from '../../models';
 
 export const APP_LOAD_CONFIG = '[App] Load Config';
 export const APP_LOAD_CONFIG_SUCCESS = '[App] Load Config Success';
@@ -29,7 +30,7 @@ export const LOAD_FEATURE_TOGGLE_CONFIG_FAIL = '[App] Load Feature Toggle Config
 
 export const LOAD_USER_DETAILS = '[App] Load User Details';
 export const LOAD_USER_DETAILS_SUCCESS = '[App] Load User Details Success';
-export const LOAD_USER_DETAILS_FAIL = '[App] Load User Details Success';
+export const LOAD_USER_DETAILS_FAIL = '[App] Load User Details Fail';
 
 export const START_IDLE_SESSION_TIMEOUT = '[App] Start Idle Session Timeout';
 export const STOP_IDLE_SESSION_TIMEOUT = '[App] Stop Idle Session Timeout';
@@ -132,6 +133,7 @@ export class LoadUserDetails implements Action {
 
 export class LoadUserDetailsSuccess implements Action {
   public readonly type = LOAD_USER_DETAILS_SUCCESS;
+  constructor(public roleAssignmentInfo?: RoleAssignmentInfo[]) {}
 }
 
 export class LoadUserDetailsFail implements Action {
@@ -159,6 +161,7 @@ export type AppActions =
   | StartAppInitilizer
   | FinishAppInitilizer
   | Logout
+  | IdleUserLogOut
   | LoadHasAcceptedTC
   | LoadHasAcceptedTCSuccess
   | LoadHasAcceptedTCFail

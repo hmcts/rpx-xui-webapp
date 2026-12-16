@@ -1,5 +1,5 @@
 import { expect, test } from '../../../E2E/fixtures';
-import { setupMigrationVisualRoutes } from '../../helpers/migrationVisualRoutes.helper';
+import { applySessionCookies } from '../../../common/sessionCapture';
 import { buildCaseListJurisdictionsMock, buildCaseListMock } from '../../mocks/caseList.mock';
 import { CASE_LIST_MALFORMED_JSON_BODY, CASE_LIST_ERROR_STATUS_CODES } from '../../testData';
 
@@ -8,7 +8,7 @@ const caseListJurisdictionsMock = buildCaseListJurisdictionsMock();
 const caseListMockResponse = buildCaseListMock(15);
 
 test.beforeEach(async ({ page }) => {
-  await setupMigrationVisualRoutes(page, ['pui-case-manager', 'caseworker-divorce-solicitor']);
+  await applySessionCookies(page, userIdentifier);
   await page.route('**/caseworkers/**/jurisdictions*', async (route) => {
     const body = JSON.stringify(caseListJurisdictionsMock);
     await route.fulfill({ status: 200, contentType: 'application/json', body });

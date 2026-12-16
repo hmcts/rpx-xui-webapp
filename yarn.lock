@@ -3196,9 +3196,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@hmcts/ccd-case-ui-toolkit@npm:7.4.31":
-  version: 7.4.31
-  resolution: "@hmcts/ccd-case-ui-toolkit@npm:7.4.31"
+"@hmcts/ccd-case-ui-toolkit@npm:7.4.31-documents-count-accessibility-2":
+  version: 7.4.31-documents-count-accessibility-2
+  resolution: "@hmcts/ccd-case-ui-toolkit@npm:7.4.31-documents-count-accessibility-2"
   dependencies:
     "@edium/fsm": "npm:^3.0.2"
     "@hmcts/ccpay-web-component": "npm:6.5.28"
@@ -3245,7 +3245,7 @@ __metadata:
     rxjs-compat: ^6.6.7
     underscore: ^1.9.1
     zone.js: ^0.15.1
-  checksum: 10/ba95c0574fb943a56425e3bea2ca355c4635c260a3c222640fd0e7da082f6a1943408a0bc21e5802ae35b281633b47b44e802d1dfb561feb0ba44c32e26da860
+  checksum: 10/bd2fad4ac0f0e900f9a9af2590c0a210b85ffd78652b35193f0d1f6aa9d98bca64c42f112236687a0aede1be390d8003c820b069bb75cc356e664cb73ff1fc1d
   languageName: node
   linkType: hard
 
@@ -19713,7 +19713,7 @@ __metadata:
     "@eslint-community/eslint-plugin-eslint-comments": "npm:^4.8.1"
     "@eslint/js": "npm:^9.39.5"
     "@faker-js/faker": "npm:^9.2.0"
-    "@hmcts/ccd-case-ui-toolkit": "npm:7.4.31"
+    "@hmcts/ccd-case-ui-toolkit": "npm:7.4.31-documents-count-accessibility-2"
     "@hmcts/ccpay-web-component": "npm:6.5.28"
     "@hmcts/media-viewer": "npm:4.2.50"
     "@hmcts/nodejs-healthcheck": "npm:^1.8.6"

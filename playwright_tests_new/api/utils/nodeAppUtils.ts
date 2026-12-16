@@ -16,8 +16,8 @@ export function assertUserInfoDetails(userInfo: Record<string, any>) {
   }
 }
 
-export function assertUiConfigResponse(data: Record<string, unknown>, expectedKeys: string[]) {
-  expect(Object.keys(data)).toEqual(expect.arrayContaining(expectedKeys));
+export function assertUiConfigResponse(data: Record<string, unknown>, expectedKeys: readonly string[]) {
+  expect(Object.keys(data)).toEqual(expect.arrayContaining([...expectedKeys]));
   expect(data.clientId).toBe('xuiwebapp');
   expect(data).toEqual(
     expect.objectContaining({

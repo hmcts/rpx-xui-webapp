@@ -73,18 +73,10 @@ export function requireExuiUrl(value: string | undefined, environment: ActionEnv
 
 export async function resolveActionWorkflowUrl(
   override: string | undefined,
-  readConfiguration: () => Promise<{ status: number; data: { waWorkflowApi?: string } }>,
   environment: ActionEnvironment = resolveActionEnvironment()
 ): Promise<string> {
   if (override?.trim()) return requireActionServiceUrl(override, 'workflow URL', environment);
-  const configuration = await readConfiguration();
-  if (configuration.status !== 200) {
-    throw new Error(`WA fixture configuration lookup failed (HTTP ${configuration.status}).`);
-  }
-  if (!configuration.data.waWorkflowApi?.trim()) {
-    throw new Error('WA fixture has no workflow URL in environment or authenticated configuration.');
-  }
-  return requireActionServiceUrl(configuration.data.waWorkflowApi, 'workflow URL', environment);
+  throw new Error('WA fixture requires private workflow runtime configuration.');
 }
 
 export function requireOwnedActionTask(task: Task, caseReference: string, taskName: string): string {
@@ -317,11 +309,7 @@ export async function createWorkAllocationActionFixture(assigneeUserIdentifier?:
   const serviceContext = await request.newContext();
   try {
     const workflowUrl = await resolveActionWorkflowUrl(
-      process.env.SERVICES_WA_WORKFLOW_API_URL ?? process.env.WA_WORKFLOW_API_URL,
-      async () => {
-        const response = await context.get('/external/config/ui');
-        return { status: response.status(), data: response.status() === 200 ? await response.json() : {} };
-      },
+      process.env.SERVICES_WA_WORKFLOW_API_URL?.trim() || process.env.WA_WORKFLOW_API_URL,
       environment
     );
     const readiness = await memoiseActionActorReadiness(`${userIdentifier}->${assigneeUserIdentifier ?? 'self'}`, () =>

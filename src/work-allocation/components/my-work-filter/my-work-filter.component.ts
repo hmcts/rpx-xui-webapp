@@ -14,7 +14,7 @@ import {
   FilterSetting,
 } from '@hmcts/rpx-xui-common-lib';
 import { Store } from '@ngrx/store';
-import { EMPTY, Subscription, combineLatest, throwError } from 'rxjs';
+import { EMPTY, Subscription, combineLatest, of, throwError } from 'rxjs';
 import { catchError, filter, finalize, map, switchMap, take } from 'rxjs/operators';
 import * as _ from 'underscore';
 import { ErrorMessage } from '../../../app/models';
@@ -139,7 +139,7 @@ export class MyWorkFilterComponent implements OnInit, OnDestroy {
   private static hasBeenFiltered(
     f: FilterSetting,
     cancelSetting: FilterSetting,
-    assignedTasks: Task[],
+    assignedTasks: Task[] | null,
     currentTasks: Task[],
     pathname
   ): boolean {
@@ -148,7 +148,7 @@ export class MyWorkFilterComponent implements OnInit, OnDestroy {
     const fieldsNoLocations = f.fields.filter((field) => field.name !== 'locations');
     const cancelFieldsNoLocations = cancelSetting.fields.filter((field) => field.name !== 'locations');
     if (pathname.includes('work/my-work/list')) {
-      return assignedTasks.length !== currentTasks.length;
+      return Array.isArray(assignedTasks) && assignedTasks.length !== currentTasks.length;
     }
     return (
       !_.isEqual(fieldsNoLocations, cancelFieldsNoLocations) || !MyWorkFilterComponent.hasBaseLocations(locations, baseLocations)
@@ -228,7 +228,10 @@ export class MyWorkFilterComponent implements OnInit, OnDestroy {
 
           return combineLatest([
             this.taskTypesService.getTypesOfWork(),
-            this.taskService.getUsersAssignedTasks(),
+            this.taskService.getUsersAssignedTasks().pipe(
+              // An ordinary visit can initialize its filter without an assigned-task count for the badge.
+              catchError((error) => (canRestoreEarly && !this.bookingFilterApplied ? of(null) : throwError(() => error)))
+            ),
             this.locationService.getSpecificLocations(this.defaultLocations, this.baseLocationServices).pipe(
               catchError((error) => {
                 locationLookupFailed = true;
@@ -339,7 +342,7 @@ export class MyWorkFilterComponent implements OnInit, OnDestroy {
     }
   }
 
-  private subscribeToFilters(assignedTasks: Task[]): void {
+  private subscribeToFilters(assignedTasks: Task[] | null): void {
     this.selectedLocationsSubscription = combineLatest([
       this.filterService.getStream(MyWorkFilterComponent.FILTER_NAME),
       this.taskService.currentTasks$,

@@ -775,6 +775,25 @@ describe('MyWorkFilterComponent booking handoff', () => {
     expect(readiness.finish).toHaveBeenCalledOnceWith(true);
   });
 
+  it('publishes the initial filter when the assigned-task count is unavailable on an ordinary visit', () => {
+    const readiness = jasmine.createSpyObj<MyWorkFilterReadiness>('readiness', ['finish']);
+    filterService.get.and.returnValue(null);
+    filterService.persist.and.callFake((setting) => filterService.get.and.returnValue(setting));
+
+    initialise(
+      throwError(() => ({ status: 400 })),
+      filterService,
+      'local',
+      of(['IA']),
+      readiness
+    );
+
+    expect(filterService.persist).toHaveBeenCalledBefore(readiness.finish);
+    expect(readiness.finish).toHaveBeenCalledOnceWith(true);
+    expect(component.filterOptionsReady).toBeTrue();
+    expect(router.navigate).not.toHaveBeenCalled();
+  });
+
   it('blocks My Work list searches when no services are enabled', () => {
     const readiness = jasmine.createSpyObj<MyWorkFilterReadiness>('readiness', ['finish']);
     filterService.get.and.returnValue({ id: filterId, fields: [{ name: 'services', value: ['SSCS'] }] });

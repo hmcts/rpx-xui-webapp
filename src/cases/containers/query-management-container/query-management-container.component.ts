@@ -78,6 +78,7 @@ export class QueryManagementContainerComponent implements OnInit, OnDestroy {
   public queryCreateContextEnum = QueryCreateContext;
   public qualifyingQuestion: QualifyingQuestion;
   public qualifyingQuestions$: Observable<QualifyingQuestion[]>;
+  public qualifyingQuestionCaseView$: Observable<CaseView>;
   public qualifyingQuestionsControl: FormControl;
   public eventDataError: boolean = false;
   public eventTrigger$: Observable<CaseEventTrigger>;
@@ -144,6 +145,7 @@ export class QueryManagementContainerComponent implements OnInit, OnDestroy {
     this.jurisdictionId = this.activatedRoute.snapshot?.data?.case?.case_type?.jurisdiction?.id;
     this.caseType = this.activatedRoute.snapshot?.data?.case?.case_type?.id;
     this.queryCreateContext = this.getQueryCreateContext();
+    this.qualifyingQuestionCaseView$ = this.caseNotifier.caseView as unknown as Observable<CaseView>;
     this.qualifyingQuestions$ = this.getQualifyingQuestions();
     this.qualifyingQuestionsControl = new FormControl(null, Validators.required);
     this.showSpinner$ = this.loadingService.isLoading as any;
@@ -420,7 +422,7 @@ export class QueryManagementContainerComponent implements OnInit, OnDestroy {
 
   private getQualifyingQuestions(): Observable<QualifyingQuestion[]> {
     return combineLatest([
-      this.caseNotifier.caseView as unknown as Observable<CaseView>,
+      this.qualifyingQuestionCaseView$,
       this.featureToggleService.getValue<CaseTypeQualifyingQuestions[]>(this.LD_QUALIFYING_QUESTIONS, []),
     ]).pipe(
       map(([caseView, caseTypeQualifyingQuestions]: [CaseView, CaseTypeQualifyingQuestions[]]) => {
@@ -436,23 +438,10 @@ export class QueryManagementContainerComponent implements OnInit, OnDestroy {
         });
 
         // Find the correct qualifying questions
-        const qualifyingQuestions = (normalisedMap[caseTypeKey] ?? []).map((question) => {
-          const url = question.url?.replace(placeholder, caseId);
-          const markdown = question.markdown?.includes(placeholder)
-            ? question.markdown.replaceAll(placeholder, caseId)
-            : question.markdown;
-
-          const markdown_cy = question.markdown_cy?.includes(placeholder)
-            ? question.markdown_cy.replaceAll(placeholder, caseId)
-            : question.markdown_cy;
-
-          return {
-            ...question,
-            url,
-            markdown,
-            markdown_cy,
-          };
-        });
+        const qualifyingQuestions = (normalisedMap[caseTypeKey] ?? []).map((question) => ({
+          ...question,
+          url: question.url?.replace(placeholder, caseId),
+        }));
 
         // Add Extra options to qualifying question
         this.addExtraOptionsToQualifyingQuestion(

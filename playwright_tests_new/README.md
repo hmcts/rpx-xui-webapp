@@ -4,6 +4,7 @@ This directory contains **node-api API tests**, **Playwright support unit tests*
 
 ## Table of Contents
 
+- [Run against Demo](#run-against-demo)
 - [Functional Test Overview](#functional-test-overview)
 - [Quick Command Reference (AAT, DEMO, ITHC and LOCAL)](#quick-command-reference-aat-demo-ithc-and-local)
 - [Secrets and Env Population (Key Vault)](#secrets-and-env-population-key-vault)
@@ -63,6 +64,45 @@ For AAT and demo, the environment launcher supplies the selected settings to Pla
 For a Jenkins CNP or nightly verification run, set `TEST_ENV` to `aat` or `demo` and keep `TEST_URL` aligned with it. Leave `S2S_URL` empty to derive the matching environment target. The pipeline rejects unsupported environments and mixed AAT/demo URL or S2S values before starting Playwright. Demo runs still require approved demo identities, permissions, test data, and the required private network access.
 
 ---
+
+## Run against Demo
+
+Start with the [laptop setup and login check](../README.md#run-playwright-against-demo-from-your-laptop).
+Use the repository root for every command. Choose one suite at a time when tests share users or cases.
+
+| Goal                                               | Command                                                                                     |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Verify the court administrator can sign in         | `yarn test:playwright:env demo --project=smoke --workers=1 --retries=0`                     |
+| Check API contracts and support code               | `yarn test:playwright:env demo --project=node-api --retries=0`                              |
+| Test browser behaviour with selected routes mocked | `yarn test:playwright:env demo -c playwright.integration.config.ts --workers=2 --retries=0` |
+| Exercise live journeys with synthetic data         | `yarn test:playwright:env demo -c playwright.e2e.config.ts --retries=0`                     |
+| Run four fresh PRL hearing submissions             | `yarn test:playwright:env demo -c playwright.hearings-pool.config.ts`                       |
+
+To inspect the selection first, append `--list` to a standard suite command. For a focused browser run:
+
+```bash
+yarn test:playwright:env demo -c playwright.integration.config.ts \
+  playwright_tests_new/integration/test/caseList/caseList.positive.spec.ts --workers=1 --headed
+```
+
+The hearing pool requires four distinct numbered `HEARING_MANAGER_CR84_ON` pairs,
+`PRL_HEARINGS_CASE_SETUP=true` and effective hearing permissions at the case court.
+It sets four workers, four repetitions and zero retries. Live journeys can create test data.
+
+### Reuse profiles and diagnose failures
+
+Populate each profile once per checkout. Run the Demo command in one terminal and
+`yarn test:playwright:env aat --project=smoke` in another with its own populated `.env.aat`.
+For a local application, use `.env.local` and the `local` selector. Each run prints
+its target and a unique directory under `test-results/environment-runs/`.
+
+- **Profile generation fails** — Check F5, the active Azure subscription and secret list/get permissions. A failed refresh preserves the previous file.
+- **Unexpected host or test selection** — Check `PW_TEST_TARGET_URL` and inherited suite include tags. The launcher validates the profile and rejects mixed remote endpoints.
+- **Login fails** — Check the Demo `COURT_ADMIN` binding for smoke. After a successful login, check the failing journey’s own user, active roles, location and case definition.
+- **Inspect a failure** — Open the printed run directory. Look for `junit.xml`, `odhin-report/` and traces under `results/` when produced. Keep profiles, sessions and raw traces private.
+
+Jenkins reads Vault directly. Select `TEST_ENV=demo` and leave `TEST_URL` and `S2S_URL` blank.
+The agent needs its own Demo Vault access. A SecretGet 403 before Playwright starts requires the Jenkins owner to check the worker identity.
 
 ## Quick Command Reference (AAT, DEMO, ITHC and LOCAL)
 
@@ -169,7 +209,7 @@ Document setup errors retain operation and HTTP status without raw upstream
 response bodies. Compare CI JSON attempt durations, Odhín results and the existing
 `stage-events.jsonl`/load-profile evidence before changing worker or retry budgets.
 
-By default, Playwright tests run against **AAT** from your local machine. Override `TEST_URL` to point the same suite at DEMO, ITHC, preview, or LOCAL.
+For Demo, AAT and localhost, select the profile with `yarn test:playwright:env`. The table shows the usual targets.
 
 | Environment | `TEST_URL`                                     |
 | ----------- | ---------------------------------------------- |
@@ -215,7 +255,7 @@ yarn start:ng
 yarn test:playwrightE2E
 
 # DEMO: run all E2E
-TEST_URL=https://manage-case.demo.platform.hmcts.net/ yarn test:playwrightE2E
+yarn test:playwright:env demo -c playwright.e2e.config.ts
 
 # ITHC: run all E2E
 TEST_URL=https://manage-case.ithc.platform.hmcts.net/ yarn test:playwrightE2E
@@ -265,7 +305,7 @@ API_PW_INCLUDE_TAGS=@svc-work-allocation API_PW_EXCLUDED_TAGS_OVERRIDE=@none yar
 TEST_URL=http://localhost:3000 yarn test:api:pw
 
 # DEMO
-TEST_URL=https://manage-case.demo.platform.hmcts.net/ yarn test:api:pw
+yarn test:playwright:env demo --project=node-api
 
 # ITHC
 TEST_URL=https://manage-case.ithc.platform.hmcts.net/ yarn test:api:pw
@@ -288,7 +328,7 @@ TEST_URL=http://localhost:3000 yarn test:playwright:integration
 yarn test:playwright:integration
 
 # DEMO
-TEST_URL=https://manage-case.demo.platform.hmcts.net/ yarn test:playwright:integration
+yarn test:playwright:env demo -c playwright.integration.config.ts
 
 # ITHC
 TEST_URL=https://manage-case.ithc.platform.hmcts.net/ yarn test:playwright:integration

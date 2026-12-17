@@ -1,24 +1,29 @@
 # Manage Cases
 
-To generate an environment-specific Playwright profile from Azure Key Vault,
-use the checked-in template [`playwright_tests_new/.env.example`](./playwright_tests_new/.env.example) with the population script:
+## Run Playwright against Demo from your laptop
+
+Use a checkout containing [PR #5754](https://github.com/hmcts/rpx-xui-webapp/pull/5754).
+The browser runs on your machine and opens the deployed Manage Cases application.
+Run from the repository root with the Node version in `.nvmrc`, Corepack, Google Chrome,
+Azure CLI, F5 VPN and permission to list and read secrets in `rpx-demo`.
 
 ```bash
-yarn env:populate:aat
+corepack enable
+yarn install --immutable
+yarn test:setup:playwright-install-chromium
+az login
+yarn env:populate:playwright:demo
+yarn test:playwright:env demo --project=smoke --workers=1 --retries=0
 ```
 
-Use `demo` instead of `aat` when needed:
+Expect `Done. Generated .env.demo`, then the target
+`https://manage-case.demo.platform.hmcts.net` and one passing login test.
+On subsequent runs, repeat just the last command. Refresh after a credential or
+settings change. The launcher reads the selected profile directly.
 
-```bash
-yarn env:populate:demo
-```
-
-This writes `.env.aat` or `.env.demo` in the repo root using `playwright_tests_new/.env.example`
-plus any Azure Key Vault secrets tagged with `e2e=<ENV_VAR_NAME>`. The selected
-file is gitignored and must not be committed; populating one environment never
-rewrites the other.
-
-Then follow:
+See [Demo suites, parallel runs and troubleshooting](playwright_tests_new/README.md#run-against-demo)
+or the [illustrated execution guide](https://hmcts.atlassian.net/wiki/spaces/EXUI/pages/276989958).
+To run the application itself on localhost, follow the startup steps below.
 
 ## Startup the Node service locally
 

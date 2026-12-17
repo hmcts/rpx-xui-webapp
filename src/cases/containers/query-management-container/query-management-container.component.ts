@@ -78,7 +78,6 @@ export class QueryManagementContainerComponent implements OnInit, OnDestroy {
   public queryCreateContextEnum = QueryCreateContext;
   public qualifyingQuestion: QualifyingQuestion;
   public qualifyingQuestions$: Observable<QualifyingQuestion[]>;
-  public qualifyingQuestionCaseView$: Observable<CaseView>;
   public qualifyingQuestionsControl: FormControl;
   public eventDataError: boolean = false;
   public eventTrigger$: Observable<CaseEventTrigger>;
@@ -145,7 +144,6 @@ export class QueryManagementContainerComponent implements OnInit, OnDestroy {
     this.jurisdictionId = this.activatedRoute.snapshot?.data?.case?.case_type?.jurisdiction?.id;
     this.caseType = this.activatedRoute.snapshot?.data?.case?.case_type?.id;
     this.queryCreateContext = this.getQueryCreateContext();
-    this.qualifyingQuestionCaseView$ = this.caseNotifier.caseView as unknown as Observable<CaseView>;
     this.qualifyingQuestions$ = this.getQualifyingQuestions();
     this.qualifyingQuestionsControl = new FormControl(null, Validators.required);
     this.showSpinner$ = this.loadingService.isLoading as any;
@@ -422,7 +420,7 @@ export class QueryManagementContainerComponent implements OnInit, OnDestroy {
 
   private getQualifyingQuestions(): Observable<QualifyingQuestion[]> {
     return combineLatest([
-      this.qualifyingQuestionCaseView$,
+      this.caseNotifier.caseView as unknown as Observable<CaseView>,
       this.featureToggleService.getValue<CaseTypeQualifyingQuestions[]>(this.LD_QUALIFYING_QUESTIONS, []),
     ]).pipe(
       map(([caseView, caseTypeQualifyingQuestions]: [CaseView, CaseTypeQualifyingQuestions[]]) => {
@@ -441,6 +439,8 @@ export class QueryManagementContainerComponent implements OnInit, OnDestroy {
         const qualifyingQuestions = (normalisedMap[caseTypeKey] ?? []).map((question) => ({
           ...question,
           url: question.url?.replace(placeholder, caseId),
+          markdown: question.markdown?.replaceAll(placeholder, caseId),
+          markdown_cy: question.markdown_cy?.replaceAll(placeholder, caseId),
         }));
 
         // Add Extra options to qualifying question

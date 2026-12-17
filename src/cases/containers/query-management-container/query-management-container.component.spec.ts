@@ -854,8 +854,8 @@ describe('QueryManagementContainerComponent', () => {
         "TestAddressBookCase": [
           {
             "name": "Has my hearing bundle been received?",
-            "markdown": "<a href='/query-management/query/\${[CASE_REFERENCE]}/raiseAQuery'>Raise a query</a>",
-            "markdown_cy": "Gwiriwch y Dogfennau ar gyfer \${applicant.firstName}.",
+            "markdown": "<a href='/query-management/query/\${[CASE_REFERENCE]}/raiseAQuery'>Raise a query for \${[CASE_REFERENCE]}</a>",
+            "markdown_cy": "Gwiriwch y Dogfennau ar gyfer \${[CASE_REFERENCE]}.",
             "url": "/query-management/query/\${[CASE_REFERENCE]}/raiseAQuery"
           },
           { "name": "Read information only", "markdown": "Check Documents.", "url": "" }
@@ -868,10 +868,10 @@ describe('QueryManagementContainerComponent', () => {
         fixture.detectChanges();
       });
 
-      it('preserves guidance templates and still substitutes case reference in the destination URL', (done) => {
+      it('substitutes every case reference in English and Welsh guidance and in the destination URL', (done) => {
         component.qualifyingQuestions$.subscribe((questions) => {
-          expect(questions[0].markdown).toBe(qualifyingQuestions.TestAddressBookCase[0].markdown);
-          expect(questions[0].markdown_cy).toBe(qualifyingQuestions.TestAddressBookCase[0].markdown_cy);
+          expect(questions[0].markdown).toBe("<a href='/query-management/query/123/raiseAQuery'>Raise a query for 123</a>");
+          expect(questions[0].markdown_cy).toBe('Gwiriwch y Dogfennau ar gyfer 123.');
           expect(questions[0].url).toBe('/query-management/query/123/raiseAQuery');
           expect(questions[1].url).toBe('');
           done();

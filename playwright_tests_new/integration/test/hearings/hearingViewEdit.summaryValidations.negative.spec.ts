@@ -69,7 +69,9 @@ test.describe(
       await hearingViewEditSummaryPage.submitUpdatedRequestButton.click();
 
       await expect(page).toHaveURL(/\/hearings\/request\/hearing-edit-summary#?$/);
-      await expect(hearingViewEditSummaryPage.unconfirmedChangesWarning).toBeVisible();
+      await expect(hearingViewEditSummaryPage.unconfirmedChangesWarnings).toHaveCount(2);
+      await expect(hearingViewEditSummaryPage.unconfirmedChangesWarnings.nth(0)).toBeVisible();
+      await expect(hearingViewEditSummaryPage.unconfirmedChangesWarnings.nth(1)).toBeVisible();
       await expect(hearingViewEditSummaryPage.changeReasonHeading).toBeHidden();
     });
 

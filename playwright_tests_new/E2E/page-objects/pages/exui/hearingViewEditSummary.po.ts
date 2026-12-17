@@ -14,7 +14,7 @@ export class HearingViewEditSummaryPage {
     'The request has not been updated as there is no change in hearing requirements',
     { exact: true }
   );
-  readonly unconfirmedChangesWarning = this.page.getByText(
+  readonly unconfirmedChangesWarnings = this.page.getByText(
     /You have not added all the updates\. Click the 'Change' link under any sections labelled 'Action needed'/i
   );
   readonly systemErrorMessage = this.page.getByText(

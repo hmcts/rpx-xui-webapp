@@ -32,9 +32,9 @@
   </div>
   <ul class="hmcts-filter-tags selection-container">
     <li class="location-selection" *ngFor="let judge of judgeList">
-      <a class="hmcts-filter__tag" (click)="removeSelectedJudge(judge); $event.preventDefault()" href="#">
+      <button type="button" class="hmcts-filter__tag" (click)="removeSelectedJudge(judge)">
         {{ displayedJudgeName(judge) }}
-      </a>
+      </button>
     </li>
   </ul>
 </div>

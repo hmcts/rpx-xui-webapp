@@ -22,7 +22,7 @@ test.describe('hearing venue autocomplete ownership', { tag: '@svc-internal' }, 
     await expect(stale).toBeVisible(); // Visibility alone does not imply click actionability.
     const selected = await new HearingsJourneyPage(page).setHearingVenue(createHearingJourneyModel());
     expect(selected).toBe('Basingstoke County Court');
-    await expect(page.getByRole('link', { name: /^Click to remove:/ })).toHaveCount(2);
+    await expect(page.getByRole('button', { name: /^Click to remove:/ })).toHaveCount(2);
   });
 
   test('handles a modern associated panel rebuilt for each search keystroke', async ({ page }) => {
@@ -37,7 +37,7 @@ test.describe('hearing venue autocomplete ownership', { tag: '@svc-internal' }, 
         autocompleteTimeoutMs: MISSING_ASSOCIATION_TIMEOUT_MS,
       })
     ).rejects.toThrow('Hearing venue input did not expose an associated autocomplete panel.');
-    await expect(page.getByRole('link', { name: /^Click to remove:/ })).toHaveCount(1);
+    await expect(page.getByRole('button', { name: /^Click to remove:/ })).toHaveCount(1);
   });
 
   test('scrolls an already focused input into view before opening the results', async ({ page }) => {
@@ -54,7 +54,7 @@ test.describe('hearing venue autocomplete ownership', { tag: '@svc-internal' }, 
         autocompleteTimeoutMs: MISSING_ASSOCIATION_TIMEOUT_MS,
       })
     ).rejects.toThrow('Location search for "Basingstoke" returned "No results found".');
-    await expect(page.getByRole('link', { name: /^Click to remove:/ })).toHaveCount(1);
+    await expect(page.getByRole('button', { name: /^Click to remove:/ })).toHaveCount(1);
   });
 
   test('ignores another panel reporting no results when the associated venue is available', async ({ page }) => {

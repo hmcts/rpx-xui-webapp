@@ -320,17 +320,24 @@ export class CaseFlagsUtils {
     const nonReasonableAdjustmentFlagGroups = [];
     for (const flag in groupedFlags) {
       if (groupedFlags.hasOwnProperty(flag)) {
-        nonReasonableAdjustmentFlagGroups.push({
+        const partyFlags = groupedFlags[flag];
+
+        const caseFlagGroup: CaseFlagGroup = {
           name: flag,
           partyFlags: this.getNonReasonableAdjustmentFlagsWithAmendedLabelStatus(
-            groupedFlags[flag],
+            partyFlags,
             hearingDetails,
             nonReasonableAdjustmentChangesConfirmed
           ),
-          partyAmendmentLabelStatus: nonReasonableAdjustmentChangesConfirmed
+        };
+
+        if (partyFlags[0]?.partyId !== 'Caselevelflags') {
+          caseFlagGroup.partyAmendmentLabelStatus = nonReasonableAdjustmentChangesConfirmed
             ? AmendmentLabelStatus.NONE
-            : this.getPartyAmendmentLabelStatus(groupedFlags[flag], partiesInHMC, partiesInSHV),
-        } as CaseFlagGroup);
+            : this.getPartyAmendmentLabelStatus(partyFlags, partiesInHMC, partiesInSHV);
+        }
+
+        nonReasonableAdjustmentFlagGroups.push(caseFlagGroup);
       }
     }
     return nonReasonableAdjustmentFlagGroups;

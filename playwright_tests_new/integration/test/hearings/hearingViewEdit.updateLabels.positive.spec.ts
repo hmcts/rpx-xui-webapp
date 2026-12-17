@@ -42,6 +42,12 @@ test.describe(
         hearingViewEditSummaryPage.sectionTag('Length, date and priority level of hearing', 'ACTION NEEDED')
       ).toBeVisible();
       await expect(hearingViewEditSummaryPage.rowChangeButton('Enter any additional instructions for the hearing')).toBeVisible();
+      await expect(hearingViewEditSummaryPage.rowValue('Case internal name')).toContainText(
+        '1234567812345678 update case internal name'
+      );
+      await expect(hearingViewEditSummaryPage.rowTag('Case internal name', 'AMENDED')).toBeVisible();
+      await expect(hearingViewEditSummaryPage.rowValue('Private hearing required')).toContainText('Yes');
+      await expect(hearingViewEditSummaryPage.rowTag('Private hearing required', 'AMENDED')).toBeVisible();
     });
   }
 );

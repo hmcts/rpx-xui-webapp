@@ -14,6 +14,9 @@ export class HearingViewEditSummaryPage {
     'The request has not been updated as there is no change in hearing requirements',
     { exact: true }
   );
+  readonly unconfirmedChangesWarnings = this.page.getByText(
+    /You have not added all the updates\. Click the 'Change' link under any sections labelled 'Action needed'/i
+  );
   readonly systemErrorMessage = this.page.getByText(
     'There was a system error and your request could not be processed. Please try again.',
     { exact: true }
@@ -34,6 +37,10 @@ export class HearingViewEditSummaryPage {
 
   rowChangeButton(label: string): Locator {
     return this.summaryRow(label).getByRole('button', { name: /change/i });
+  }
+
+  rowChangeLink(label: string): Locator {
+    return this.summaryRow(label).getByRole('link', { name: /change/i });
   }
 
   rowValue(label: string): Locator {

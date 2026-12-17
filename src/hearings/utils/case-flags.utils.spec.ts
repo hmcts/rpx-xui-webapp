@@ -518,6 +518,33 @@ describe('CaseFlagsUtils', () => {
       expect(HearingsUtils.hasPartyNameChanged).toHaveBeenCalled();
     });
 
+    it('should not set the party amendment label status for case-level flags', () => {
+      const caseLevelFlags: PartyFlagsModel[] = [
+        ...caseFlags,
+        {
+          partyId: 'Caselevelflags',
+          partyName: 'Case level flags',
+          flagParentId: null,
+          flagId: 'CF0006',
+          flagDescription: 'Potential fraud',
+          flagStatus: 'ACTIVE',
+        },
+      ];
+
+      const flagsGroup = CaseFlagsUtils.getNonReasonableAdjustmentFlagsGroupedByPartyName(
+        caseFlagsRefData,
+        caseLevelFlags,
+        partiesInHMC,
+        partiesInSHV,
+        requestDetails,
+        false
+      );
+      const caseLevelGroup = flagsGroup.find((group) => group.name === 'Case level flags');
+
+      expect(caseLevelGroup).toBeDefined();
+      expect(Object.prototype.hasOwnProperty.call(caseLevelGroup, 'partyAmendmentLabelStatus')).toBeFalse();
+    });
+
     it('should return empty non-reasonable adjustment flags when case flags is undefined', () => {
       const partyFlags = CaseFlagsUtils.getNonReasonableAdjustmentFlags(caseFlagsRefData, undefined, partiesInSHV);
       expect(partyFlags.length).toEqual(0);

@@ -2,6 +2,37 @@
 @import '../../../style/hmcts-frontend';
 @import '@hmcts/media-viewer/assets/all';
 
+// EXUI-4373: media-viewer whitens the bookmark icons with `filter`, which also turns the
+// focus outline grey. Paint the icon on ::before instead so the outline keeps its colour.
+mv-bookmarks .bookmark__rename,
+mv-bookmarks .bookmark__delete,
+mv-bookmarks .bookmark__save,
+#toolbarSidebar .bookmark__sort__position,
+#toolbarSidebar .bookmark__sort__custom {
+  &,
+  &:hover {
+    position: relative;
+    filter: none;
+    background-position: -999em; // hide the unfiltered icon; ::before paints it
+    border-color: #2f2f2f; // #d3d3d3 as it looked through the filter
+  }
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: inherit;
+    background-position: center;
+    filter: invert(100%) sepia(2%) saturate(0%) hue-rotate(349deg) brightness(107%) contrast(101%);
+  }
+}
+
+mv-bookmarks button:focus-visible,
+#toolbarSidebar button:focus-visible {
+  outline: 3px solid #ffdd00;
+  outline-offset: 1px;
+}
+
 html {
   overflow: hidden;
 }

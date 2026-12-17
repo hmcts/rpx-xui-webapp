@@ -13548,14 +13548,14 @@ __metadata:
   linkType: hard
 
 "global-agent@npm:^4.1.3":
-  version: 4.1.7
-  resolution: "global-agent@npm:4.1.7"
+  version: 4.1.10
+  resolution: "global-agent@npm:4.1.10"
   dependencies:
     globalthis: "npm:^1.0.2"
     matcher: "npm:^4.0.0"
     semver: "npm:^7.3.5"
     serialize-error: "npm:^8.1.0"
-  checksum: 10/1f29d48d19986aec6e7e104409274147772ec83b7b7a6b9d58e5c602c89c97818d76913c0959ede69b854a277132080e806ca12570d8d9483507de85da416c6a
+  checksum: 10/fadd58f6c468cdbf9e6c45968814231f64b16ac0789af20af533d188ab47e0881fbfe7ce69a685d03b7f764cefb91bda7cd6e4a98978d0dc4eecbd2230e1ec81
   languageName: node
   linkType: hard
 

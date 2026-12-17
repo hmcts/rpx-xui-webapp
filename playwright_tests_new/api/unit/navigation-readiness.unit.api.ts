@@ -98,7 +98,7 @@ test.describe('Navigation readiness deadlines', { tag: '@svc-internal' }, () => 
     };
     try {
       await expect(harness.caseDetails.waitForCaseDetailsReady(10)).rejects.toThrow(/timed out/i);
-      expect(harness.timedCalls).toEqual([]);
+      expect(harness.timedCalls).toEqual([{ name: 'spinner', timeout: 10 }]);
     } finally {
       harness.restore();
     }
@@ -113,7 +113,10 @@ test.describe('Navigation readiness deadlines', { tag: '@svc-internal' }, () => 
     };
     try {
       await harness.caseDetails.waitForCaseDetailsReady(10);
-      expect(harness.timedCalls).toEqual([{ name: 'visible', timeout: 6 }]);
+      expect(harness.timedCalls).toEqual([
+        { name: 'spinner', timeout: 10 },
+        { name: 'visible', timeout: 6 },
+      ]);
     } finally {
       harness.restore();
     }
@@ -162,7 +165,9 @@ test('a post-dispatch click failure with a spinner never repeats Go', { tag: '@s
     isVisible: async () => true,
     waitFor: async () => undefined,
   });
-  await expect(harness.caseDetails.selectCaseAction('Upload Document')).rejects.toThrow('navigation failed after dispatch');
+  await expect(harness.caseDetails.selectCaseAction('Upload Document', { expectedPath: '/upload' })).rejects.toThrow(
+    'navigation failed after dispatch'
+  );
   expect(clicks).toBe(1);
 });
 

@@ -27,7 +27,7 @@ describe('Hearing Request Effects', () => {
     'submitHearingRequest',
     'errorReporter',
   ]);
-  const mockRouter = jasmine.createSpyObj('Router', ['navigate']);
+  const mockRouter = jasmine.createSpyObj('Router', ['navigate', 'navigateByUrl']);
   const mockLocation = jasmine.createSpyObj('Location', ['back']);
   const pageflowMock = jasmine.createSpyObj('AbstractPageFlow', ['getCurrentPage', 'getLastPage', 'getNextPage']);
   const loggerServiceMock = jasmine.createSpyObj('loggerService', ['error']);
@@ -38,6 +38,7 @@ describe('Hearing Request Effects', () => {
   beforeEach(() => {
     hearingsServiceMock.errorReporter.and.returnValue(() => {});
     mockRouter.navigate.and.returnValue(Promise.resolve(true));
+    mockRouter.navigateByUrl.and.returnValue(Promise.resolve(true));
 
     TestBed.configureTestingModule({
       imports: [RouterTestingModule],
@@ -73,6 +74,7 @@ describe('Hearing Request Effects', () => {
 
   afterEach(() => {
     mockRouter.navigate.calls.reset();
+    mockRouter.navigateByUrl.calls.reset();
   });
 
   describe('continueNavigation$', () => {
@@ -126,6 +128,7 @@ describe('Hearing Request Effects', () => {
   describe('submitHearingRequest$', () => {
     it('should submit hearing request', () => {
       const dispatchSpy = spyOn(store, 'dispatch');
+      hearingsServiceMock.hearingRequestForSubmitValid = true;
       hearingsServiceMock.submitHearingRequest.and.returnValue(of(hearingRequestMainModel));
       const action = new hearingRequestActions.SubmitHearingRequest(hearingRequestMainModel);
       actions$ = cold('-a', { a: action });
@@ -133,7 +136,8 @@ describe('Hearing Request Effects', () => {
       expect(effects.submitHearingRequest$).toBeObservable(expected);
       expect(hearingsServiceMock.submitHearingRequest).toHaveBeenCalled();
       expect(mockRouter.navigate).toHaveBeenCalledWith(['hearings', 'request', 'hearing-confirmation']);
-      expect(dispatchSpy).toHaveBeenCalledTimes(0);
+      expect(dispatchSpy).toHaveBeenCalledTimes(3);
+      expect(hearingsServiceMock.hearingRequestForSubmitValid).toBeTrue();
     });
 
     it('should error submitting hearing request', () => {
@@ -146,6 +150,7 @@ describe('Hearing Request Effects', () => {
         path: '',
       };
       const dispatchSpy = spyOn(store, 'dispatch');
+      hearingsServiceMock.hearingRequestForSubmitValid = true;
       hearingsServiceMock.submitHearingRequest.and.returnValue(throwError(error));
       const action = new hearingRequestActions.SubmitHearingRequest(hearingRequestMainModel);
       actions$ = cold('-a', { a: action });
@@ -153,11 +158,39 @@ describe('Hearing Request Effects', () => {
       expect(effects.submitHearingRequest$).toBeObservable(expected);
       expect(hearingsServiceMock.submitHearingRequest).toHaveBeenCalled();
       expect(dispatchSpy).toHaveBeenCalledWith(new hearingRequestActions.SubmitHearingRequestFailure(error));
+      expect(hearingsServiceMock.hearingRequestForSubmitValid).toBeFalse();
+    });
+  });
+
+  describe('loadHearingRequest$', () => {
+    it('should load the hearing request and navigate with edit button state', () => {
+      const dispatchSpy = spyOn(store, 'dispatch');
+      hearingsServiceMock.loadHearingRequest.and.returnValue(of(hearingRequestMainModel));
+      const action = new hearingRequestActions.LoadHearingRequest({
+        hearingID: 'h100010',
+        targetURL: '/hearings/view/hearing-completed-summary/h100010',
+        caseRef: '1111222233334444',
+        showEditButton: true,
+      });
+      actions$ = cold('-a', { a: action });
+      const expected = cold('-b', { b: hearingRequestMainModel });
+
+      expect(effects.loadHearingRequest$).toBeObservable(expected);
+      expect(hearingsServiceMock.loadHearingRequest).toHaveBeenCalledWith('h100010', '1111222233334444');
+      expect(dispatchSpy).toHaveBeenCalledWith(new hearingRequestActions.InitializeHearingRequest(hearingRequestMainModel));
+      expect(mockRouter.navigateByUrl).toHaveBeenCalledWith('/hearings/view/hearing-completed-summary/h100010', {
+        state: {
+          hearingId: 'h100010',
+          caseRef: '1111222233334444',
+          showEditButton: true,
+        },
+      });
     });
   });
 
   describe('ViewEditSubmitHearingRequest$', () => {
     it('should update hearing request', () => {
+      hearingsServiceMock.hearingRequestForSubmitValid = true;
       hearingsServiceMock.updateHearingRequest.and.returnValue(of(hearingRequestMainModel));
       const action = new hearingRequestActions.ViewEditSubmitHearingRequest(hearingRequestMainModel);
       actions$ = cold('-a', { a: action });
@@ -165,6 +198,7 @@ describe('Hearing Request Effects', () => {
       expect(effects.viewEditSubmitHearingRequest$).toBeObservable(expected);
       expect(hearingsServiceMock.updateHearingRequest).toHaveBeenCalled();
       expect(mockRouter.navigate).toHaveBeenCalledWith(['hearings', 'request', 'hearing-confirmation']);
+      expect(hearingsServiceMock.hearingRequestForSubmitValid).toBeTrue();
     });
 
     it('should error update hearing request failed', () => {
@@ -177,6 +211,7 @@ describe('Hearing Request Effects', () => {
         path: '',
       };
       const dispatchSpy = spyOn(store, 'dispatch');
+      hearingsServiceMock.hearingRequestForSubmitValid = true;
       hearingsServiceMock.updateHearingRequest.and.returnValue(throwError(error));
       const action = new hearingRequestActions.ViewEditSubmitHearingRequest(hearingRequestMainModel);
       actions$ = cold('-a', { a: action });
@@ -184,6 +219,7 @@ describe('Hearing Request Effects', () => {
       expect(effects.viewEditSubmitHearingRequest$).toBeObservable(expected);
       expect(hearingsServiceMock.updateHearingRequest).toHaveBeenCalled();
       expect(dispatchSpy).toHaveBeenCalledWith(new hearingRequestActions.UpdateHearingRequestFailure(error));
+      expect(hearingsServiceMock.hearingRequestForSubmitValid).toBeFalse();
     });
   });
 

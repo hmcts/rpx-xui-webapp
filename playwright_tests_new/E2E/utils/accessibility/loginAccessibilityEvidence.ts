@@ -13,17 +13,23 @@ export async function publishLoginAccessibilityEvidence(
 ): Promise<void> {
   const context = { scenarioId: `login-${stage}`, authentication: 'real-interactive', dataMode: 'live', persona: 'COURT_ADMIN' };
   const receipt = { stage, status, rules, context };
+  const axeStage = stage.startsWith('idam-');
+  // These entries have no summary, so each records its own coverage: axe completed only when it produced a result.
+  const engines = axeStage && (status === 'passed' || status === 'issues-found') ? ['axe'] : [];
   await publishAccessibilityEvidence(testInfo, {
     attachmentPrefix: `login-${stage}`,
     entry: {
       context,
-      engine: stage.startsWith('idam-') ? 'axe' : 'summary',
+      engine: axeStage ? 'axe' : 'summary',
       feature: 'Authentication',
       pageState: stage,
       status,
       violationCount: rules.reduce((count, rule) => count + rule.count, 0),
       rules: rules.map(({ rule }) => rule),
       targets: [],
+      engines,
+      // Page-level findings (rule only, no selector or DOM) so the baseline can compare login screens too.
+      ...(axeStage ? { findings: rules.map(({ rule, count }) => ({ rule, targets: [], occurrences: count })) } : {}),
       summary: 'Real interactive login; sanitized evidence, no DOM, URL, screenshot or credentials retained.',
     },
     json: receipt,

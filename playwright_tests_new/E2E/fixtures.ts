@@ -15,6 +15,18 @@ import {
   type IdentityLease,
 } from '../common/identityLease';
 import type { IdentityCompatibilityRequirements } from '../common/identityPoolRegistry';
+import { annotatePhase, derivePhase, FrameworkError, inPhase, PHASE_ANNOTATION_TYPE } from './utils/frameworkError.js';
+import { annotateIdentityLeaseWait, attachServiceFailures } from './utils/evidenceMarkers.js';
+import { flushPendingServiceFailures, listenForBrowserServiceFailures } from '../common/analytics/serviceFailure';
+import { analyticsFixtures } from '../common/analytics/attemptFixture';
+import {
+  type AttemptTelemetry,
+  attemptFor,
+  collectTestTelemetry,
+  installTraceHeaderRoute,
+  listenForBrowserSignals,
+  notePhase,
+} from '../common/analytics/attemptTelemetry';
 
 const require = createRequire(import.meta.url);
 const { buildFailureContext, redactText, redactUrl, redactValue } = require('../common/reporters/failure-context.cjs') as {
@@ -46,6 +58,8 @@ interface ApiError {
   method: string;
   initiatedFrom: string;
   resourceType: string;
+  /** Set for 5xx only: false when the response was fulfilled by a route mock rather than a real server. */
+  servedByNetwork?: boolean;
 }
 
 interface FailedRequest {
@@ -336,6 +350,9 @@ function deriveFailureSource(failureType: FailureType, error: string, topSuspect
   if (failureType === 'IDENTITY_SCHEDULING_TIMEOUT') {
     return 'Test identity lease scheduler';
   }
+  if (/Direct CCD aggregated-jurisdictions preflight failed/i.test(signal)) {
+    return 'XUI aggregated caseworker route';
+  }
   if (/Direct CCD case create failed/i.test(signal)) {
     return 'CCD Data Store direct case-create route: POST /data/caseworkers/:uid/jurisdictions/:jurisdiction/case-types/:caseType/cases?ignore-warning=false';
   }
@@ -429,7 +446,7 @@ function summarizeExecutionSignals(signals: ExecutionSignals): string {
 
 function extractDirectCcdSetupFailureStatus(signal: string): number | null {
   const match =
-    /(?:Failed to fetch direct CCD event token \(HTTP|Direct CCD case (?:create|validate) failed with HTTP) (\d{3})/i.exec(
+    /(?:Direct CCD aggregated-jurisdictions preflight failed with HTTP|Failed to fetch direct CCD event token \(HTTP|Direct CCD case (?:create|validate) failed with HTTP) (\d{3})/i.exec(
       signal
     );
   if (!match?.[1]) {
@@ -1022,7 +1039,9 @@ function createResponseHandler(
 
       // Track all 4xx and 5xx errors
       if (status >= 400 && !isKnownBenignApiError(sanitizedUrl, method, status)) {
-        apiErrors.push({ url: sanitizedUrl, status, method, initiatedFrom, resourceType });
+        // A route-fulfilled response has no server address, which keeps mocked 5xx out of service-failure evidence.
+        const servedByNetwork = status >= 500 ? (await response.serverAddr().catch(() => null)) !== null : undefined;
+        apiErrors.push({ url: sanitizedUrl, status, method, initiatedFrom, resourceType, servedByNetwork });
         if (apiErrors.length > maxTracked) {
           apiErrors.shift();
         }
@@ -1158,6 +1177,8 @@ async function attachFailureDiagnosis(context: FailureDiagnosisContext): Promise
       : '';
   const backendWait = deriveBackendWaitFlag(failureType, serverErrors, clientErrors, slowCalls, failedRequests);
   const phaseMarker = derivePhaseMarker(failureType, error, executionSignals, backendWait, failureLocation, actionableError);
+  const currentPhase = testInfo.annotations.find((annotation) => annotation.type === PHASE_ANNOTATION_TYPE)?.description;
+  annotatePhase(testInfo, derivePhase(failureType, error, currentPhase));
   const likelyRootCause = deriveLikelyRootCause({
     failureType,
     testStatus,
@@ -1321,13 +1342,17 @@ async function attachFailureDiagnosisIfNeeded(
   buildContext: () => Omit<FailureDiagnosisContext, 'testInfo' | 'testStatus'>
 ): Promise<void> {
   if (shouldAttachFailureDiagnosis(testInfo.status)) {
-    await attachFailureDiagnosis({ testInfo, testStatus: testInfo.status, ...buildContext() });
+    const context = buildContext();
+    await attachFailureDiagnosis({ testInfo, testStatus: testInfo.status, ...context });
+    await attachServiceFailures(testInfo, context.apiErrors);
   }
 }
 
 // Gather all fixture types into a common type
 export type CustomFixtures = PageFixtures & UtilsFixtures;
 export interface TestFixtures extends CustomFixtures {
+  /** Per-attempt trace; `traceId` is the W3C trace id sent as `traceparent` to the target environment. */
+  analyticsAttempt: AttemptTelemetry | undefined;
   benignApiErrorRuleRegistry: BenignApiErrorRuleRegistry;
   registerBenignApiErrorRule: BenignApiErrorRuleRegistry['registerBenignApiErrorRule'];
   identityLease: {
@@ -1343,6 +1368,7 @@ interface WorkerFixtures {
 export const test = baseTest.extend<TestFixtures, WorkerFixtures>({
   ...pageFixtures,
   ...utilsFixtures,
+  ...analyticsFixtures,
 
   // Playwright fixture functions must use object destructuring here.
   // eslint-disable-next-line no-empty-pattern
@@ -1357,8 +1383,6 @@ export const test = baseTest.extend<TestFixtures, WorkerFixtures>({
   // eslint-disable-next-line no-empty-pattern
   identityLease: async ({}, use, testInfo) => {
     const releases: Array<() => Promise<void>> = [];
-    let testFailed = false;
-    let teardownFailure: Error | undefined;
     const timing = resolveIdentityLeaseTiming();
     const originalTimeoutMs = testInfo.timeout;
     const fixtureStartedAt = Date.now();
@@ -1366,34 +1390,44 @@ export const test = baseTest.extend<TestFixtures, WorkerFixtures>({
       const elapsedBeforeAcquireMs = Date.now() - fixtureStartedAt;
       const timeouts = resolveIdentityLeaseTestTimeouts(originalTimeoutMs, elapsedBeforeAcquireMs, timing);
       testInfo.setTimeout(timeouts.duringAcquireMs);
-      const lease = await leaseFactory();
+      const acquireStartedAt = Date.now();
+      const lease = await inPhase(testInfo, 'setup', leaseFactory);
       releases.push(lease.release);
-      testInfo.setTimeout(
-        resolveIdentityLeaseTestTimeouts(originalTimeoutMs, Date.now() - fixtureStartedAt, timing).afterAcquireMs
-      );
+      // The wait headroom above is temporary; the lasting extension covers only the time actually spent so far.
+      const afterAcquireMs = resolveIdentityLeaseTestTimeouts(
+        originalTimeoutMs,
+        Date.now() - fixtureStartedAt,
+        timing
+      ).afterAcquireMs;
+      testInfo.setTimeout(afterAcquireMs);
+      attemptFor(testInfo)?.recordIdentityUse({
+        pool: lease.identity?.pool,
+        role: lease.identity?.role,
+        identity: lease.identity?.userIdentifier,
+        waitMs: Date.now() - acquireStartedAt,
+      });
+      annotateIdentityLeaseWait(testInfo, Date.now() - acquireStartedAt, afterAcquireMs, Boolean(process.env.PW_CAPACITY_REPORT));
       return lease;
     };
+    let releaseFailures: PromiseRejectedResult[] = [];
     try {
       await use({
         acquire: (requirements) => acquire(() => acquireIdentityLease(requirements, process.env, fetch, originalTimeoutMs)),
       });
-    } catch (error) {
-      testFailed = true;
-      throw error;
     } finally {
       const releaseResults = await Promise.allSettled(releases.reverse().map((release) => release()));
-      const releaseFailures = releaseResults.filter((result): result is PromiseRejectedResult => result.status === 'rejected');
-      if (releaseFailures.length > 0) {
-        releaseFailures.forEach(({ reason }) => {
-          console.warn('[identity-lease] lease release failed during test teardown', reason);
-        });
-        if (!testFailed) {
-          teardownFailure = new Error(`Failed to release ${releaseFailures.length} identity lease(s) during test teardown`);
-        }
-      }
+      releaseFailures = releaseResults.filter((result): result is PromiseRejectedResult => result.status === 'rejected');
     }
-    if (teardownFailure) {
-      throw teardownFailure;
+    if (releaseFailures.length > 0) {
+      if (testInfo.errors.length === 0) {
+        annotatePhase(testInfo, 'teardown');
+      }
+      const reasons = releaseFailures.map(({ reason }) => (reason instanceof Error ? reason.message : String(reason)));
+      throw new FrameworkError(
+        'LEASE_RELEASE_FAILED',
+        'teardown',
+        `Failed to release ${releaseFailures.length} identity lease(s) during test teardown: ${reasons.join('; ')}`
+      );
     }
   },
 
@@ -1453,10 +1487,17 @@ export const test = baseTest.extend<TestFixtures, WorkerFixtures>({
     page.on('response', createResponseHandler(apiErrors, maxTracked, benignApiErrorRuleRegistry.isKnownBenignApiError));
     page.on('requestfinished', createRequestFinishedHandler(slowCalls, slowThreshold, maxTracked));
     page.on('requestfailed', createRequestFailedHandler(failedRequests, maxTracked, networkTimeoutRef));
+    const browserServiceFailures = listenForBrowserServiceFailures(page);
+    await flushPendingServiceFailures(testInfo);
+    const attempt = attemptFor(testInfo);
+    await installTraceHeaderRoute(page.context(), attempt);
+    listenForBrowserSignals(page, attempt);
 
+    annotatePhase(testInfo, 'test');
     try {
       await use(page);
     } finally {
+      notePhase(testInfo, 'teardown');
       if (liveTimerHandle) {
         clearInterval(liveTimerHandle);
       }
@@ -1498,6 +1539,12 @@ export const test = baseTest.extend<TestFixtures, WorkerFixtures>({
         },
       };
     });
+
+    if (shouldAttachFailureDiagnosis(testInfo.status)) {
+      await browserServiceFailures.flush(testInfo);
+      // Optional (PW_TEST_TELEMETRY): drain the client buffer and fetch the server slice while the page is still open.
+      await collectTestTelemetry(attempt, { page });
+    }
 
     if (liveTimerEnabled) {
       const elapsedMs = Date.now() - testStartEpochMs;

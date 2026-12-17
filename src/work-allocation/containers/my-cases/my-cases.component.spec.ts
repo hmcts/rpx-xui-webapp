@@ -79,7 +79,7 @@ describe('MyCasesComponent', () => {
   });
 
   it('waits for the restored filter before searching, including when a column is sorted', () => {
-    const readiness = new MyWorkFilterReadiness({} as Router);
+    const readiness = new MyWorkFilterReadiness();
     const workAllocationTaskService = jasmine.createSpyObj('WorkAllocationCaseService', ['getMyCases']);
     workAllocationTaskService.getMyCases.and.returnValue(of({ cases: [] }));
     const storage = jasmine.createSpyObj('SessionStorageService', ['getItem', 'setItem']);

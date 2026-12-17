@@ -1,8 +1,16 @@
-<p *ngIf="hasRetiredServiceSelection && !hideFilter" class="govuk-body" role="status">
-  Your saved services are no longer available for Work Allocation.
+<p *ngIf="workListBlockedReason && !hideFilter" class="govuk-body" role="status">
+  {{
+    workListBlockedReason === 'retired-selection'
+      ? 'Your saved services are no longer available for Work Allocation.'
+      : 'No services are available for Work Allocation.'
+  }}
 </p>
-<p *ngIf="!bookingLocationLookupFailed && defaultLocations && defaultLocations.length">Access tasks and cases.</p>
-<p *ngIf="!bookingLocationLookupFailed && defaultLocations && !defaultLocations.length">{{ noDefaultLocationMessage }}</p>
+<p *ngIf="!workListBlockedReason && !bookingLocationLookupFailed && defaultLocations && defaultLocations.length">
+  Access tasks and cases.
+</p>
+<p *ngIf="!workListBlockedReason && !bookingLocationLookupFailed && defaultLocations && !defaultLocations.length">
+  {{ noDefaultLocationMessage }}
+</p>
 <button
   *ngIf="bookingLocationLookupFailed"
   id="booking-location-retry"
@@ -14,7 +22,7 @@
   Try again
 </button>
 <div
-  *ngIf="filterOptionsReady && !bookingLocationLookupFailed && !hasRetiredServiceSelection"
+  *ngIf="filterOptionsReady && !bookingLocationLookupFailed && !workListBlockedReason"
   class="button-heading"
   [ngClass]="{ hideFilter: hideFilter }"
 >
@@ -28,7 +36,7 @@
 </div>
 <div
   class="govuk-!-padding-3 filter govuk-!-margin-bottom-3"
-  *ngIf="toggleFilter && !bookingLocationLookupFailed && !hasRetiredServiceSelection"
+  *ngIf="toggleFilter && !bookingLocationLookupFailed && !workListBlockedReason"
 >
   <h2 class="govuk-visually-hidden">Work filter</h2>
   <xuilib-generic-filter [config]="fieldsConfig" [settings]="fieldsSettings"></xuilib-generic-filter>

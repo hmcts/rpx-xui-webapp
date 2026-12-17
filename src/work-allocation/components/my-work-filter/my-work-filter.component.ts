@@ -86,6 +86,7 @@ export class MyWorkFilterComponent implements OnInit, OnDestroy {
   private routeSubscription: Subscription;
   private subscription: Subscription;
   private selectedLocationsSubscription: Subscription;
+  private filterInitializationFailedOnMyAccess = false;
   public hideFilter: boolean;
 
   /**
@@ -177,6 +178,10 @@ export class MyWorkFilterComponent implements OnInit, OnDestroy {
       if (event instanceof NavigationEnd) {
         this.setAllowTypesOfWorkFilter(this.router.url);
         this.toggleFilter = false;
+        if (this.filterInitializationFailedOnMyAccess && !this.hideFilter) {
+          this.filterInitializationFailedOnMyAccess = false;
+          this.loadFilterOptions();
+        }
       }
     });
   }
@@ -219,6 +224,7 @@ export class MyWorkFilterComponent implements OnInit, OnDestroy {
           const enabledServices = supportedServices.filter(Boolean);
           const eligibleServices = _.intersection(assignedServices, enabledServices).sort();
           if (!enabledServices.length && this.filterReadiness) {
+            this.filterReadiness.blockedReason = 'no-enabled-services';
             finishRestore(false);
             return EMPTY;
           }
@@ -273,7 +279,11 @@ export class MyWorkFilterComponent implements OnInit, OnDestroy {
             return EMPTY;
           }
           if (this.filterReadiness && !initialFilterSettled) {
-            handleFatalErrors(error?.status, this.router, WILDCARD_SERVICE_DOWN);
+            if (this.hideFilter) {
+              this.filterInitializationFailedOnMyAccess = true;
+            } else {
+              handleFatalErrors(error?.status, this.router, WILDCARD_SERVICE_DOWN);
+            }
             return EMPTY;
           }
           return throwError(() => error);
@@ -425,8 +435,8 @@ export class MyWorkFilterComponent implements OnInit, OnDestroy {
     );
   }
 
-  public get hasRetiredServiceSelection(): boolean {
-    return this.filterReadiness?.retiredServiceSelection ?? false;
+  public get workListBlockedReason(): MyWorkFilterReadiness['blockedReason'] {
+    return this.filterReadiness?.blockedReason ?? null;
   }
 
   private restoreSavedServices(eligibleServices: string[], enabledServices: string[]): boolean {
@@ -442,7 +452,7 @@ export class MyWorkFilterComponent implements OnInit, OnDestroy {
     const allowedSavedServices = eligibleServices.length ? eligibleServices : enabledServices;
     const survivingServices = savedCodes.filter((service) => allowedSavedServices.includes(service));
     if (this.filterReadiness && savedCodes.length && !survivingServices.length && !eligibleServices.length) {
-      this.filterReadiness.retiredServiceSelection = true;
+      this.filterReadiness.blockedReason = 'retired-selection';
       return true;
     }
     const allEligibleSelected = eligibleServices.length > 0 && survivingServices.length === eligibleServices.length;

@@ -410,7 +410,7 @@ export class TaskListWrapperComponent implements OnDestroy, OnInit {
 
   // Do the actual load. This is separate as it's called from two methods.
   private doLoad(): void {
-    if (this.filterReadiness && (!this.initialFilterApplied || this.filterReadiness.retiredServiceSelection)) {
+    if (this.filterReadiness && (!this.initialFilterApplied || this.filterReadiness.blockedReason)) {
       return;
     }
 

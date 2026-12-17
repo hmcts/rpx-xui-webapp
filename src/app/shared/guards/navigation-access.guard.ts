@@ -14,6 +14,7 @@ import { filterNavigationItemsByAccess } from '../utils/navigation-access.utils'
 interface NavigationAccessGuardData {
   accessDeniedRedirectUrl: string;
   requiredNavigationHref: string;
+  refreshWASupportedJurisdictions?: boolean;
 }
 
 @Injectable({
@@ -28,7 +29,8 @@ export class NavigationAccessGuard {
   ) {}
 
   public canActivate(route: ActivatedRouteSnapshot): Observable<boolean> {
-    const { accessDeniedRedirectUrl, requiredNavigationHref } = route.data as NavigationAccessGuardData;
+    const { accessDeniedRedirectUrl, requiredNavigationHref, refreshWASupportedJurisdictions } =
+      route.data as NavigationAccessGuardData;
 
     return CurrentUserService.selectUserDetails(this.store, fromAppStore.getUserDetails).pipe(
       filter((userDetails: UserDetails) => !!userDetails?.userInfo),
@@ -36,7 +38,7 @@ export class NavigationAccessGuard {
         const userRoles = userDetails.userInfo.roles ?? [];
         return combineLatest([
           this.headerConfigService.constructHeaderConfig(userRoles),
-          this.waVerificationService.getWAVerification(),
+          this.waVerificationService.getWAVerification(refreshWASupportedJurisdictions),
         ]).pipe(
           map(([headerItems, waVerification]) =>
             filterNavigationItemsByAccess(headerItems, userRoles, AppConstants.MENU_FLAGS, {

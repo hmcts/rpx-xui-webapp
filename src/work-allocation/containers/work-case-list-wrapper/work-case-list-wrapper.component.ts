@@ -163,7 +163,9 @@ export class WorkCaseListWrapperComponent implements OnInit, OnDestroy {
       this.setSelectedFiltersFromFilterSetting(this.filterService.get(MyWorkFilterComponent.FILTER_NAME));
       this.initialFilterApplied = true;
       this.loadCases();
-      this.addFilterChangeSubscriber();
+      if (this.view === ListConstants.View.MyCases) {
+        this.addFilterChangeSubscriber();
+      }
     });
   }
 
@@ -367,7 +369,7 @@ export class WorkCaseListWrapperComponent implements OnInit, OnDestroy {
     if (
       this.view === ListConstants.View.MyCases &&
       this.filterReadiness &&
-      (!this.initialFilterApplied || this.filterReadiness.retiredServiceSelection)
+      (!this.initialFilterApplied || this.filterReadiness.blockedReason)
     ) {
       return;
     }

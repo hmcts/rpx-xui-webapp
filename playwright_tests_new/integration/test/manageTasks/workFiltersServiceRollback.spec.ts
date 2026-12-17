@@ -18,10 +18,18 @@ const routes = [
   { path: '/work/my-work/my-cases', view: 'MyCases', serviceKey: 'services', locationKey: 'locations' },
 ];
 
+const myAccessRoute = { path: '/work/my-work/my-access', view: 'MyAccess', serviceKey: '', locationKey: '' };
+
 const rollbackStates = [
   { name: 'keeps the same-owner IA filter on the first list search', saved: ['IA'], enabled: ['IA'] },
   { name: 'removes SSCS from a mixed saved filter', saved: ['services_all', 'IA', 'SSCS'], enabled: ['IA'] },
   { name: 'uses eligible defaults when every saved service is retired', saved: ['SSCS'], enabled: ['IA'] },
+  {
+    name: 'revalidates stale cached services before the first search',
+    saved: ['SSCS'],
+    enabled: ['IA'],
+    cachedServices: ['IA', 'SSCS'],
+  },
   { name: 'redirects to Case list without searching when no services are enabled', saved: ['SSCS'], enabled: [] },
   { name: 'redirects an AM-only user without a supported assignment', saved: ['SSCS'], enabled: ['IA'], deniedAMRole: true },
   {
@@ -36,6 +44,26 @@ const rollbackStates = [
     enabled: ['IA', 'CIVIL'],
     idamRole: true,
     noSavedServiceSurvives: true,
+  },
+  {
+    name: 'keeps admitted IDAM users in My Work when all services are disabled',
+    saved: ['SSCS'],
+    enabled: [],
+    idamRole: true,
+    noSavedServiceSurvives: true,
+  },
+  {
+    name: 'remains usable when filter initialization returns 503',
+    saved: [],
+    enabled: ['IA'],
+    myAccess: true,
+    workTypesUnavailable: true,
+  },
+  {
+    name: 'searches once when restored services change',
+    saved: ['IA', 'SSCS'],
+    enabled: ['IA'],
+    myAccess: true,
   },
   {
     name: 'searches after a completed booking while the assigned-task lookup is stalled',
@@ -59,7 +87,7 @@ const roles = ['caseworker-ia', 'caseworker-sscs', 'hmcts-legal-operations'];
 
 test.describe('First My Work search after restoring a filter', { tag: ['@integration', '@integration-manage-tasks'] }, () => {
   for (const scenario of rollbackStates) {
-    for (const target of routes) {
+    for (const target of scenario.myAccess ? [myAccessRoute] : routes) {
       test(`${target.view} ${scenario.name}`, async ({ page, taskListPage }) => {
         const targetURL = process.env.EXUI_BASE_URL ?? process.env.TEST_URL;
         const hostname = targetURL ? new URL(targetURL).hostname : '';
@@ -71,7 +99,7 @@ test.describe('First My Work search after restoring a filter', { tag: ['@integra
         const userId = ['localhost', '127.0.0.1'].includes(hostname)
           ? workFiltersUserId
           : await setupWorkFiltersUser(page, { roles: userRoles, roleAssignments });
-        const exercisesReload = target.view === 'MyTasks' && scenario.saved.includes('services_all');
+        const exercisesReload = target.view === 'MyTasks' && scenario.saved.some((service) => service === 'services_all');
         let releaseAssignedTasks: (() => void) | undefined;
         let assignedTaskLookupStarted = false;
         const assignedTasks =
@@ -119,6 +147,11 @@ test.describe('First My Work search after restoring a filter', { tag: ['@integra
         );
         await page.route('**/api/monitoring-tools*', (route) => route.fulfill({ json: [] }));
         await page.route('**/api/locations/getLocationsById*', (route) => route.fulfill({ json: workFiltersDefaultLocations }));
+        if (scenario.workTypesUnavailable) {
+          await page.route('**/workallocation/task/types-of-work', (route) => route.fulfill({ status: 503, json: {} }), {
+            times: 1,
+          });
+        }
         const ownerHash = createHash('sha256').update(`exui-filter-owner:${userId}`).digest('hex');
         const savedSetting = {
           id: 'my-work-filter',
@@ -130,10 +163,15 @@ test.describe('First My Work search after restoring a filter', { tag: ['@integra
           ],
         };
         await page.addInitScript(
-          ({ setting, completedBooking, bookingLocation }) => {
+          ({ setting, completedBooking, bookingLocation, cachedServices }) => {
             const seedKey = 'work-filter-rollback-seeded';
             if (!sessionStorage.getItem(seedKey)) {
-              localStorage.setItem(setting.id, JSON.stringify(setting));
+              if (setting.fields[0].value.length > 0) {
+                localStorage.setItem(setting.id, JSON.stringify(setting));
+              }
+              if (cachedServices) {
+                sessionStorage.setItem('waSupportedJurisdictions_cache', JSON.stringify(cachedServices));
+              }
               sessionStorage.setItem(seedKey, 'true');
               if (completedBooking) {
                 const bookingHandoffId = 'completed-work-filter-booking';
@@ -145,15 +183,36 @@ test.describe('First My Work search after restoring a filter', { tag: ['@integra
           {
             setting: savedSetting,
             completedBooking: scenario.completedBooking,
+            cachedServices: scenario.cachedServices,
             bookingLocation: workFiltersDefaultLocations[0].epimms_id,
           }
         );
 
-        if (scenario.noSavedServiceSurvives) {
+        if (scenario.noSavedServiceSurvives || scenario.myAccess) {
           await page.clock.install();
         }
+        if (scenario.myAccess) {
+          const [response] = await Promise.all([
+            page.waitForResponse((result) => new URL(result.url()).pathname === '/workallocation/task/types-of-work'),
+            page.goto(target.path, { waitUntil: 'commit' }),
+          ]);
+          expect(response.status()).toBe(scenario.workTypesUnavailable ? 503 : 200);
+          await expect.poll(() => myAccessSearches).toBeGreaterThan(0);
+          await page.clock.runFor(250);
+          await expect(page).toHaveURL((url) => url.pathname === target.path);
+          await expect(page.getByRole('heading', { name: 'My work', exact: true })).toBeVisible();
+          expect(myAccessSearches).toBe(1);
+
+          if (scenario.workTypesUnavailable) {
+            await page.getByRole('link', { name: 'My cases', exact: true }).click();
+            await expect.poll(() => requests.map(({ view }) => view)).toEqual(['MyCases']);
+            await expect(page).toHaveURL((url) => url.pathname === '/work/my-work/my-cases');
+          }
+          return;
+        }
+
         await page.goto(target.path, { waitUntil: 'commit' });
-        if (scenario.enabled.length === 0 || scenario.deniedAMRole) {
+        if ((!scenario.idamRole && scenario.enabled.length === 0) || scenario.deniedAMRole) {
           await expect(page).toHaveURL((url) => url.pathname === '/cases');
           await expect(page.getByRole('heading', { name: 'Case list', exact: true })).toBeVisible();
           expect(requests).toHaveLength(0);
@@ -161,12 +220,19 @@ test.describe('First My Work search after restoring a filter', { tag: ['@integra
         }
 
         if (scenario.noSavedServiceSurvives) {
-          const unavailable = page.getByText('Your saved services are no longer available for Work Allocation.', { exact: true });
-          await expect.poll(async () => requests.length > 0 || (await unavailable.isVisible())).toBe(true);
+          const message = scenario.enabled.length
+            ? 'Your saved services are no longer available for Work Allocation.'
+            : 'No services are available for Work Allocation.';
+          const unavailable = page.getByRole('status').filter({ hasText: message });
+          await expect
+            .poll(async () => requests.length > 0 || (await unavailable.isVisible()) || new URL(page.url()).pathname === '/cases')
+            .toBe(true);
           expect(requests).toHaveLength(0);
+          expect(new URL(page.url()).pathname).toBe(target.path);
           await expect(unavailable).toBeVisible();
-          await expect(page).toHaveURL((url) => url.pathname === target.path);
-          await expect.poll(() => assignedTaskLookupStarted).toBe(true);
+          if (scenario.enabled.length > 0) {
+            await expect.poll(() => assignedTaskLookupStarted).toBe(true);
+          }
           // Advance past the initial task-list debounce before checking for an unintended search.
           await page.clock.runFor(250);
           expect(requests).toHaveLength(0);
@@ -208,6 +274,12 @@ test.describe('First My Work search after restoring a filter', { tag: ['@integra
         expect(parameters.find(({ key }) => key === target.locationKey)?.values).toEqual([savedLocation.epimms_id]);
         if (target.view !== 'MyCases') {
           expect(parameters.find(({ key }) => key === 'work_type')?.values).toEqual([savedWorkType]);
+        }
+
+        if (scenario.cachedServices) {
+          expect(await page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? 'null'), savedSetting.id)).toEqual(
+            savedSetting
+          );
         }
 
         if (scenario.idamRole) {

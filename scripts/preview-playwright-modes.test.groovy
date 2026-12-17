@@ -17,6 +17,8 @@ assert previewApiSuite.contains("recordPlaywrightLoadEvent(previewLoadProfileEve
 assert !previewApiSuite.contains("playwrightLoadProfileEventsFile('preview')")
 def previewApiEvents = []
 def previewApiCommands = []
+def previewApiJUnitReports = []
+def junitPublisher = source.substring(source.indexOf('def publishPlaywrightJUnit ='), source.indexOf('def publishPlaywrightLoadProfile ='))
 def previewApiBinding = new Binding([
     params: [API_PW_INCLUDE_TAGS: '', API_PW_EXCLUDED_TAGS_OVERRIDE: '', PLAYWRIGHT_IGNORE_GLOBAL_EXCLUDES: false],
     stage: { name, body -> body() },
@@ -24,24 +26,30 @@ def previewApiBinding = new Binding([
     recordPlaywrightLoadEvent: { file, label, event -> previewApiEvents << [file, label, event] },
     ensureHtmlReportForPublishing: { dir, file, name, outcome -> assert outcome == 'completed' },
     publishHTML: { values -> },
-    publishPlaywrightJUnit: { file, outcome -> assert outcome == 'completed' },
+    fileExists: { file -> file == 'functional-output/tests/playwright-api/odhin-report/playwright-junit.xml' },
+    junit: { options -> previewApiJUnitReports << options },
     echo: { message -> }
 ])
-def previewApiScript = new GroovyShell(loader, previewApiBinding).parse(previewApiSuite)
-previewApiScript.run()
+def previewApiScript = new GroovyShell(loader, previewApiBinding).parse(previewApiSuite + '\n' + junitPublisher + '\nreturn publishPlaywrightJUnit')
+def previewApiPublisher = previewApiScript.run()
 previewApiScript.invokeMethod('createPreviewApiSuite', [
     false,
     false,
     null,
     [yarn: { command -> previewApiCommands << command }],
     ['TEST_ENV=demo'],
-    'preview-events.jsonl'
+    'preview-events.jsonl',
+    previewApiPublisher
 ] as Object[]).call()
 assert previewApiEvents == [
     ['preview-events.jsonl', 'API', 'start'],
     ['preview-events.jsonl', 'API', 'finish']
 ]
 assert previewApiCommands == ['test:api:pw:raw']
+assert previewApiJUnitReports == [[
+    allowEmptyResults: false,
+    testResults: 'functional-output/tests/playwright-api/odhin-report/playwright-junit.xml'
+]]
 def start = source.indexOf('    def accessibilityOnly =')
 assert start >= 0 : 'Preview needs a smoke skip hook before the library invokes the runner'
 def runSuites = source.substring(source.indexOf('def runPreviewPlaywrightSuites('), source.indexOf('withPipeline(type, product, component)'))
@@ -51,6 +59,7 @@ def validate = { accessibilityOnly, includeAccessibility, standardFailure, expec
     def calls = []
     def env = [TEST_URL: 'https://preview.aat.platform.hmcts.net']
     def context = new Binding([
+        configuredPlaywrightEnvironment: 'aat',
         hearingsPoolOnly: hearingPool,
         resolvePreviewApiLanes: { 'api' },
         isPreviewPostcodeInterruption: { error -> false },
@@ -116,7 +125,8 @@ def validate = { accessibilityOnly, includeAccessibility, standardFailure, expec
         new GroovyShell(loader, context).evaluate('''
             def publishPlaywrightAccessibilityJUnit = { }
             def playwrightLoadProfileEventsFile = { phase -> 'events' }
-            def createPreviewApiSuite = { postcodeOnly, runPostcode, selectionFailure, yarnBuilder, overrides, events -> { } }
+            def publishPlaywrightJUnit = { file, outcome -> }
+            def createPreviewApiSuite = { postcodeOnly, runPostcode, selectionFailure, yarnBuilder, overrides, events, junitPublisher -> { } }
         ''' + runSuites + '\n' + callbacks)
     } catch (Exception error) {
         caught = error

@@ -864,7 +864,7 @@ def runPreviewPostcodeLookup(def yarnBuilder, String eventsFile) {
     }
 }
 
-def createPreviewApiSuite(boolean postcodeOnly, boolean runPostcode, Exception apiSelectionFailure, def yarnBuilder, List playwrightTargetOverrides, String previewLoadProfileEvents) {
+def createPreviewApiSuite(boolean postcodeOnly, boolean runPostcode, Exception apiSelectionFailure, def yarnBuilder, List playwrightTargetOverrides, String previewLoadProfileEvents, Closure publishPlaywrightJUnit) {
     return {
         def apiOutcome = postcodeOnly ? 'skipped' : 'interrupted'
         try {
@@ -1178,7 +1178,7 @@ withPipeline(type, product, component) {
                     failFast: false,
                     api: createPreviewApiSuite(
                         postcodeOnly, runPostcode, apiSelectionFailure, yarnBuilder, playwrightTargetOverrides,
-                        previewLoadProfileEvents
+                        previewLoadProfileEvents, publishPlaywrightJUnit
                     ),
                     playwrightIntegration: {
                         stage('Playwright Integration Tests') {

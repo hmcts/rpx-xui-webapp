@@ -55,7 +55,8 @@ def check = { String name, String phase, String target, boolean shared, boolean 
         new GroovyShell(loader, context).evaluate('''
             def publishPlaywrightAccessibilityJUnit = { }
             def playwrightLoadProfileEventsFile = { phase -> 'synthetic-events' }
-            def createPreviewApiSuite = { postcodeOnly, runPostcode, selectionFailure, yarnBuilder, overrides, events -> { } }
+            def publishPlaywrightJUnit = { file, outcome -> }
+            def createPreviewApiSuite = { postcodeOnly, runPostcode, selectionFailure, yarnBuilder, overrides, events, junitPublisher -> { } }
         ''' + runSuites + '\n' + callbacks)
         assert commands.size() == 1
         assert commands[0].command == 'test:accessibility:playwright'

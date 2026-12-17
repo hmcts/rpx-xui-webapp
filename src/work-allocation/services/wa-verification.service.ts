@@ -16,7 +16,8 @@ export class WAVerificationService {
     const waSupportedCategories = this.appConfig.getWASupportedRoleCategories();
     const waSupportedRoleTypes = this.appConfig.getWASupportedRoleTypes();
 
-    return this.safeArray(this.waSupportedJurisdictionsService.getWASupportedJurisdictions(refreshJurisdictions)).pipe(
+    const jurisdictions$ = this.waSupportedJurisdictionsService.getWASupportedJurisdictions(refreshJurisdictions);
+    return (refreshJurisdictions ? jurisdictions$ : this.safeArray(jurisdictions$)).pipe(
       map((waSupportedJurisdictions) => ({
         waSupportedCategories,
         waSupportedRoleTypes,

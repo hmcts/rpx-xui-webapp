@@ -256,7 +256,13 @@ export class MyWorkFilterComponent implements OnInit, OnDestroy {
             })),
             catchError((error) => {
               // The completed handoff has already released its list. Only the filter panel is affected.
-              if (initialFilterSettled && this.bookingFilterApplied && error?.status !== 401 && error?.status !== 403) {
+              if (
+                initialFilterSettled &&
+                this.bookingFilterApplied &&
+                !this.hideFilter &&
+                error?.status !== 401 &&
+                error?.status !== 403
+              ) {
                 return EMPTY;
               }
               return throwError(() => error);
@@ -278,12 +284,12 @@ export class MyWorkFilterComponent implements OnInit, OnDestroy {
             this.errorChanged.emit(this.error);
             return EMPTY;
           }
+          if (this.filterReadiness && this.hideFilter) {
+            this.filterInitializationFailedOnMyAccess = true;
+            return EMPTY;
+          }
           if (this.filterReadiness && !initialFilterSettled) {
-            if (this.hideFilter) {
-              this.filterInitializationFailedOnMyAccess = true;
-            } else {
-              handleFatalErrors(error?.status, this.router, WILDCARD_SERVICE_DOWN);
-            }
+            handleFatalErrors(error?.status, this.router, WILDCARD_SERVICE_DOWN);
             return EMPTY;
           }
           return throwError(() => error);

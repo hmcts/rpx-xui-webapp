@@ -60,6 +60,20 @@ const rollbackStates = [
     workTypesUnavailable: true,
   },
   {
+    name: 'recovers the filter panel when leaving My Access with a saved filter',
+    saved: ['IA'],
+    enabled: ['IA'],
+    myAccess: true,
+    workTypesUnavailable: true,
+  },
+  {
+    name: 'shows Service down when service revalidation fails',
+    saved: ['IA'],
+    enabled: ['IA'],
+    cachedServices: ['IA'],
+    jurisdictionsUnavailable: true,
+  },
+  {
     name: 'searches once when restored services change',
     saved: ['IA', 'SSCS'],
     enabled: ['IA'],
@@ -87,7 +101,8 @@ const roles = ['caseworker-ia', 'caseworker-sscs', 'hmcts-legal-operations'];
 
 test.describe('First My Work search after restoring a filter', { tag: ['@integration', '@integration-manage-tasks'] }, () => {
   for (const scenario of rollbackStates) {
-    for (const target of scenario.myAccess ? [myAccessRoute] : routes) {
+    const targetRoutes = scenario.myAccess ? [myAccessRoute] : routes;
+    for (const target of targetRoutes) {
       test(`${target.view} ${scenario.name}`, async ({ page, taskListPage }) => {
         const targetURL = process.env.EXUI_BASE_URL ?? process.env.TEST_URL;
         const hostname = targetURL ? new URL(targetURL).hostname : '';
@@ -147,6 +162,9 @@ test.describe('First My Work search after restoring a filter', { tag: ['@integra
         );
         await page.route('**/api/monitoring-tools*', (route) => route.fulfill({ json: [] }));
         await page.route('**/api/locations/getLocationsById*', (route) => route.fulfill({ json: workFiltersDefaultLocations }));
+        if (scenario.jurisdictionsUnavailable) {
+          await page.route('**/api/wa-supported-jurisdiction/get*', (route) => route.fulfill({ status: 503, json: {} }));
+        }
         if (scenario.workTypesUnavailable) {
           await page.route('**/workallocation/task/types-of-work', (route) => route.fulfill({ status: 503, json: {} }), {
             times: 1,
@@ -207,11 +225,17 @@ test.describe('First My Work search after restoring a filter', { tag: ['@integra
             await page.getByRole('link', { name: 'My cases', exact: true }).click();
             await expect.poll(() => requests.map(({ view }) => view)).toEqual(['MyCases']);
             await expect(page).toHaveURL((url) => url.pathname === '/work/my-work/my-cases');
+            await expect(page.getByRole('button', { name: 'Show work filter' })).toBeVisible({ timeout: 5000 });
           }
           return;
         }
 
         await page.goto(target.path, { waitUntil: 'commit' });
+        if (scenario.jurisdictionsUnavailable) {
+          await expect(page).toHaveURL(/\/service-down$/, { timeout: 5000 });
+          expect(requests).toHaveLength(0);
+          return;
+        }
         if ((!scenario.idamRole && scenario.enabled.length === 0) || scenario.deniedAMRole) {
           await expect(page).toHaveURL((url) => url.pathname === '/cases');
           await expect(page.getByRole('heading', { name: 'Case list', exact: true })).toBeVisible();

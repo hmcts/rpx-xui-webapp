@@ -3,7 +3,7 @@ import { Page } from '@playwright/test';
 import { logger } from '../../../utils/logger.utils';
 
 export class ExuiHeaderComponent {
-  private static readonly SERVICE_NAME_LINK = 'a.exui-header__service-name, a.hmcts-header__link';
+  private static readonly SERVICE_NAME_LINK = 'a.exui-header__service-name, a.hmcts-header__link[href="/"]';
   private static readonly ACCOUNT_LINK = '.exui-header__account-link, a.hmcts-header__navigation-link';
   private static readonly LANGUAGE_STATE_TIMEOUT_MS = 20_000;
   private static readonly LANGUAGE_STATE_MAX_TIMEOUT_MS = 60_000;

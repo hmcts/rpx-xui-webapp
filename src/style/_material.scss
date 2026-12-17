@@ -19,7 +19,8 @@ $exui-tab-border-width: 1px;
   padding: govuk-spacing(4) govuk-spacing(3);
 
   @media #{govuk-from-breakpoint(tablet)} {
-    padding: govuk-spacing(6) govuk-spacing(4);
+    // EXUI-5717 - Reduce padding to avoid empty p/img causing excessive whitespace
+    padding: govuk-spacing(3) govuk-spacing(3);
   }
 }
 

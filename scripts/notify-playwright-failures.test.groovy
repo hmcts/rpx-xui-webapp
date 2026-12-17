@@ -51,10 +51,11 @@ def binding = new Binding([
 def notifier = new GroovyShell(loader, binding).evaluate(new File('scripts/notify-playwright-failures.groovy'))
 def reports = [
     [suite: 'API', path: 'functional-output/tests/playwright-api/odhin-report/ci-evidence/playwright.json'],
-    [suite: 'Integration', path: 'functional-output/tests/playwright-integration/odhin-report/preview-workers-7/ci-evidence/playwright.json']
+    [suite: 'Integration', path: 'functional-output/tests/playwright-integration/odhin-report/preview-workers-7/ci-evidence/playwright.json'],
+    [suite: 'Postcode', path: 'functional-output/tests/playwright-postcode-preview/odhin-report/ci-evidence/playwright.json']
 ]
 assert notifier.prepare(reports)
-assert calls.last()[1] == "rm -f -- '${reports[0].path}' '${reports[1].path}'"
+assert calls.last()[1] == "rm -f -- '${reports[0].path}' '${reports[1].path}' '${reports[2].path}'"
 notifier.publish('#xui-pipeline', 'PREVIEW', reports)
 def message = calls.find { it[0] == 'slack' }[1]
 assert message.channel == '#xui-pipeline'
@@ -62,7 +63,9 @@ assert message.failOnError == false
 assert message.message.contains('PREVIEW Playwright failure summary')
 assert message.message.contains('E2E: 2 failed')
 assert message.message.contains('<https://build.hmcts.net/job/xui/42/|Jenkins build and test reports>')
-assert calls.findAll { it[0] == 'sh' }.last()[1].returnStdout
+def publication = calls.findAll { it[0] == 'sh' }.last()[1]
+assert publication.returnStdout
+assert publication.script.endsWith("--suite 'Postcode' '${reports[2].path}'")
 assert !calls.any { it[0] == 'recipient' }
 
 binding.env.CHANGE_AUTHOR = 'test-github-author'
@@ -110,6 +113,8 @@ assert calls.empty
 
 // Invalid paths never reach a shell, and failure to clear evidence disables summary publication.
 assert !notifier.prepare([[suite: 'API', path: "bad'; touch injected"]])
+assert !notifier.prepare([[suite: 'Postcode', path: reports[0].path]])
+assert !notifier.prepare([[suite: 'API', path: reports[2].path]])
 assert !calls.any { it[0] == 'sh' }
 shellError = new RuntimeException('sensitive setup error')
 assert !notifier.prepare(reports)
@@ -167,12 +172,35 @@ for (pipeline in ['Jenkinsfile_CNP', 'Jenkinsfile_nightly']) {
             def setup = source.substring(start, end)
             def prepared = false
             def disabled = new Binding([
-                params: [RUN_PLAYWRIGHT_ACCESSIBILITY: true],
+                accessibilityOnly: true,
+                postcodeOnly: false,
+                runPostcode: false,
                 resolveIntegrationRunConfigs: { ignored -> throw new AssertionError('Unused matrix was resolved') },
                 failureSummary: [prepare: { ignored -> prepared = true }]
             ])
             assert new GroovyShell(disabled).evaluate(setup + '\nreturn failureReports') == []
             assert !prepared
+            if (phase == 'preview') {
+                for (lanes in [
+                    [postcodeOnly: false, runPostcode: true, expected: ['API', 'Postcode', 'E2E']],
+                    [postcodeOnly: true, runPostcode: true, expected: ['Postcode', 'E2E']],
+                    [postcodeOnly: false, runPostcode: false, expected: ['API', 'E2E']]
+                ]) {
+                    def enabled = new Binding([
+                        accessibilityOnly: false,
+                        postcodeOnly: lanes.postcodeOnly,
+                        runPostcode: lanes.runPostcode,
+                        resolveIntegrationRunConfigs: { ignored -> [] },
+                        failureSummary: [prepare: { inventory -> prepared = true }]
+                    ])
+                    def inventory = new GroovyShell(enabled).evaluate(setup + '\nreturn failureReports')
+                    assert inventory*.suite == lanes.expected
+                    if (lanes.runPostcode) {
+                        assert inventory.find { it.suite == 'Postcode' }.path == reports[2].path
+                    }
+                    assert prepared
+                }
+            }
             position = end
         }
     }

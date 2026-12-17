@@ -5,6 +5,7 @@ import { BrowserModule } from '@angular/platform-browser';
 import { BrowserAnimationsModule } from '@angular/platform-browser/animations';
 import { RouterModule } from '@angular/router';
 import { PaymentLibModule } from '@hmcts/ccpay-web-component';
+import { CURRENT_USER_DETAILS } from '@hmcts/ccd-case-ui-toolkit';
 import {
   CookieService,
   ExuiCommonLibModule,
@@ -25,11 +26,6 @@ import { Store, StoreModule } from '@ngrx/store';
 import { StoreDevtoolsModule } from '@ngrx/store-devtools';
 import { LoggerModule, NGXLogger, NgxLoggerLevel, NGXLoggerMapperService } from 'ngx-logger';
 import { RpxTranslationModule } from 'rpx-xui-translation';
-import {
-  BookingServiceDownComponent,
-  BookingSystemErrorComponent,
-  RefreshBookingServiceDownComponent,
-} from '../booking/containers';
 import { environment } from '../environments/environment';
 import { EnvironmentConfig, ENVIRONMENT_CONFIG } from '../models/environmentConfig.model';
 import { initApplication } from './app-initilizer';
@@ -49,6 +45,7 @@ import { hearingsJourneyInterceptor } from '../hearings/services/hearings-journe
 import { HearingsPageTrackingService, initializeHearingsPageTracking } from './services/logger/hearings-page-tracking.service';
 import { SharedModule } from './shared/shared.module';
 import { effects } from './store/effects';
+import { getUserDetails } from './store/selectors/app.selectors';
 // ngrx modules - END
 // APP store
 import { CustomSerializer, reducers } from './store/reducers';
@@ -64,7 +61,7 @@ export function launchDarklyClientIdFactory(envConfig: EnvironmentConfig): strin
 }
 
 @NgModule({
-  declarations: [AppComponent, BookingServiceDownComponent, BookingSystemErrorComponent, RefreshBookingServiceDownComponent],
+  declarations: [AppComponent],
   bootstrap: [AppComponent],
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
   imports: [
@@ -75,6 +72,8 @@ export function launchDarklyClientIdFactory(envConfig: EnvironmentConfig): strin
     }),
     BrowserModule,
     BrowserAnimationsModule,
+    // Root payment services need this module's HTTP client and logger providers.
+    PaymentLibModule,
     ProvidersModule.forRoot(),
     RouterModule.forRoot(ROUTES, routingConfiguration),
     StoreModule.forRoot(reducers, {
@@ -89,7 +88,6 @@ export function launchDarklyClientIdFactory(envConfig: EnvironmentConfig): strin
     SharedModule,
     ExuiCommonLibModule,
     NgIdleKeepaliveModule.forRoot(),
-    PaymentLibModule,
     RpxTranslationModule.forRoot({
       baseUrl: '/api/translation',
       debounceTimeMs: 300,
@@ -100,6 +98,7 @@ export function launchDarklyClientIdFactory(envConfig: EnvironmentConfig): strin
     }),
   ],
   providers: [
+    { provide: CURRENT_USER_DETAILS, useFactory: (store: Store) => store.select(getUserDetails), deps: [Store] },
     NGXLogger,
     NGXLoggerMapperService,
     {

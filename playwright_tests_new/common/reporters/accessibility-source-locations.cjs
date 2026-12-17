@@ -6,7 +6,7 @@ const { createHash } = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 const { outcome } = require('./presentation/accessibility.cjs');
 
-const sourceRoot = path.resolve(__dirname, '../../..');
+const checkoutRoot = path.resolve(__dirname, '../../..');
 const accessibilityRoot = 'playwright_tests_new/E2E/utils/accessibility/';
 const headerFile = 'src/app/components/hmcts-global-header/hmcts-global-header.component.html';
 const titleFile = 'src/app/containers/app/app.component.ts';
@@ -30,7 +30,7 @@ const actualsTemplates = {
 };
 
 // Resolve line numbers from the reference checkout, never from a rule name or a saved line number.
-function analyseAccessibilitySources(entries, artifacts) {
+function analyseAccessibilitySources(entries, artifacts, sourceRoot = checkoutRoot) {
   const cache = new Map();
   function locate(file, needle, kind, reason, expectedMatches = 1) {
     if (!cache.has(file)) {

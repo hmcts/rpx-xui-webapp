@@ -233,8 +233,9 @@
                 formGroup.getError('invalidPauseStartTimeRange').pauseStartTime
               "
             >
-              <span class="govuk-visually-hidden">{{ 'Error:' | rpxTranslate }}</span
-              >{{ formGroup.getError('invalidPauseStartTimeRange').pauseStartTime.message | rpxTranslate }}
+              <span class="govuk-visually-hidden">{{ 'Error:' | rpxTranslate }}</span>{{
+                formGroup.getError('invalidPauseStartTimeRange').pauseStartTime.message | rpxTranslate
+              }}
             </span>
             <input
               class="govuk-input govuk-date-input__input govuk-input--width-5"
@@ -283,8 +284,9 @@
                 formGroup.getError('invalidPauseEndTimeRange').pauseEndTime
               "
             >
-              <span class="govuk-visually-hidden">{{ 'Error:' | rpxTranslate }}</span
-              >{{ formGroup.getError('invalidPauseEndTimeRange').pauseEndTime.message | rpxTranslate }}
+              <span class="govuk-visually-hidden">{{ 'Error:' | rpxTranslate }}</span>{{
+                formGroup.getError('invalidPauseEndTimeRange').pauseEndTime.message | rpxTranslate
+              }}
             </span>
 
             <input
@@ -304,9 +306,19 @@
           </div>
         </div>
 
-        <button type="submit" class="govuk-button primary" data-module="govuk-button">
-          {{ 'Save and continue' | rpxTranslate }}
-        </button>
+        <div class="govuk-button-group">
+          <button type="submit" class="govuk-button primary" data-module="govuk-button">
+            {{ 'Save and continue' | rpxTranslate }}
+          </button>
+          <button
+            type="button"
+            class="govuk-button govuk-button--secondary govuk-!-margin-left-3"
+            data-module="govuk-button"
+            (click)="onCancel()"
+          >
+            {{ 'Cancel' | rpxTranslate }}
+          </button>
+        </div>
       </form>
     </div>
   </div>

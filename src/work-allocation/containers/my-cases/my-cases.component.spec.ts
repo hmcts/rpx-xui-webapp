@@ -5,6 +5,7 @@ import { Router } from '@angular/router';
 import { AlertService, LoadingService } from '@hmcts/ccd-case-ui-toolkit';
 import { FeatureToggleService, FilterService } from '@hmcts/rpx-xui-common-lib';
 import { Store } from '@ngrx/store';
+import { of } from 'rxjs';
 import { AppUtils } from '../../../app/app-utils';
 import { UserRole } from '../../../app/models';
 import { SessionStorageService } from '../../../app/services';
@@ -15,6 +16,7 @@ import { ConfigConstants, ListConstants, SortConstants } from '../../../work-all
 import { SortOrder } from '../../../work-allocation/enums';
 import { LocationDataService, WASupportedJurisdictionsService, WorkAllocationCaseService } from '../../services';
 import { JurisdictionsService } from '../../services/juridictions.service';
+import { MyWorkFilterReadiness } from '../../services/my-work-filter-readiness.service';
 import { MyCasesComponent } from './my-cases.component';
 
 describe('MyCasesComponent', () => {
@@ -46,6 +48,7 @@ describe('MyCasesComponent', () => {
     httpClient = {},
     store = {},
     location = {},
+    filterReadiness = null as MyWorkFilterReadiness | null,
 
     checkReleaseVersionService = {},
   }) =>
@@ -65,13 +68,54 @@ describe('MyCasesComponent', () => {
       allocateRoleService as AllocateRoleService,
       httpClient as HttpClient,
       store as Store<fromActions.State>,
-      location as Location
+      location as Location,
+      filterReadiness
     );
 
   it('should create', () => {
     component = initializeComponent({ checkReleaseVersionService: mockCheckReleaseVersionService });
 
     expect(component).toBeTruthy();
+  });
+
+  it('waits for the restored filter before searching, including when a column is sorted', () => {
+    const readiness = new MyWorkFilterReadiness({} as Router);
+    const workAllocationTaskService = jasmine.createSpyObj('WorkAllocationCaseService', ['getMyCases']);
+    workAllocationTaskService.getMyCases.and.returnValue(of({ cases: [] }));
+    const storage = jasmine.createSpyObj('SessionStorageService', ['getItem', 'setItem']);
+    storage.getItem.withArgs('userDetails').and.returnValue(JSON.stringify({ id: 'user-a', roles: [] }));
+    const filters = jasmine.createSpyObj('FilterService', ['get', 'getStream']);
+    filters.get.and.returnValue({ fields: [{ name: 'services', value: ['SSCS'] }] });
+    filters.getStream.and.returnValue(of(null));
+    component = initializeComponent({
+      changeDetectorRef: jasmine.createSpyObj('ChangeDetectorRef', ['detectChanges']),
+      workAllocationTaskService,
+      sessionStorageService: storage,
+      filterService: filters,
+      loadingService: jasmine.createSpyObj('LoadingService', ['register', 'unregister']),
+      jurisdictionsService: { getJurisdictions: () => of([]) },
+      location: { getState: () => ({}) },
+      filterReadiness: readiness,
+    });
+    component.sortedBy = { fieldName: 'startDate', order: SortOrder.ASC };
+    spyOn(component, 'loadSupportedJurisdictions');
+    spyOn(component, 'setupCaseWorkers');
+
+    component.ngOnInit();
+    component.onSortHandler('startDate');
+    expect(workAllocationTaskService.getMyCases).not.toHaveBeenCalled();
+
+    filters.get.and.returnValue({ fields: [{ name: 'services', value: ['IA'] }] });
+    readiness.finish(true);
+
+    expect(workAllocationTaskService.getMyCases).toHaveBeenCalledOnceWith({
+      view: 'MyCases',
+      searchRequest: jasmine.objectContaining({
+        search_parameters: jasmine.arrayContaining([{ key: 'services', operator: 'IN', values: ['IA'] }]),
+        sorting_parameters: [{ sort_by: 'startDate', sort_order: SortOrder.DESC }],
+      }),
+    });
+    component.ngOnDestroy();
   });
 
   describe('getSearchCaseRequestPagination', () => {
@@ -86,7 +130,7 @@ describe('MyCasesComponent', () => {
       };
 
       const userInfo = { roles: [UserRole.Admin], id: 'One' };
-      const locations = { fields: [{ name: 'services', value: 'serviceValue' }] };
+      const locations = { fields: [{ name: 'services', value: ['services_all', 'IA'] }] };
 
       mockSessionStorageService.getItem.withArgs('userDetails').and.returnValue(JSON.stringify(userInfo));
       const filterGetSpy = spyOn(component['filterService'], 'get').and.returnValue(locations as any);
@@ -98,7 +142,7 @@ describe('MyCasesComponent', () => {
         jasmine.objectContaining({
           search_parameters: [
             { key: 'user', operator: 'IN', values: [`${userInfo.id}`] },
-            { key: 'services', operator: 'IN', values: 'serviceValue' },
+            { key: 'services', operator: 'IN', values: ['IA'] },
             { key: 'locations', operator: 'IN', values: [] },
           ],
           sorting_parameters: [

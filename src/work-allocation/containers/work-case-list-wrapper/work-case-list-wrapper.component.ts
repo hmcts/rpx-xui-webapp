@@ -2,7 +2,7 @@ import { safeJsonParse } from '@hmcts/ccd-case-ui-toolkit/json-utils';
 import { CurrentUserService, AlertService, Jurisdiction, LoadingService } from '@hmcts/ccd-case-ui-toolkit';
 import { Location as StateLocation } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
-import { ChangeDetectorRef, Component, OnDestroy, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, OnDestroy, OnInit, Optional } from '@angular/core';
 import { Router } from '@angular/router';
 import { FeatureToggleService, FilterService, FilterSetting } from '@hmcts/rpx-xui-common-lib';
 import { Store } from '@ngrx/store';
@@ -24,6 +24,7 @@ import { SortField } from '../../models/common';
 import { Location, PaginationParameter, SearchCaseRequest, SortParameter } from '../../models/dtos';
 import { LocationDataService, WASupportedJurisdictionsService, WorkAllocationCaseService } from '../../services';
 import { JurisdictionsService } from '../../services/juridictions.service';
+import { MyWorkFilterReadiness } from '../../services/my-work-filter-readiness.service';
 import { handleFatalErrors, servicesMap, setServiceList, WILDCARD_SERVICE_DOWN } from '../../utils';
 
 @Component({
@@ -63,6 +64,8 @@ export class WorkCaseListWrapperComponent implements OnInit, OnDestroy {
 
   // subscriptions
   private selectedLocationsSubscription: Subscription;
+  private filterReadinessSubscription: Subscription;
+  private initialFilterApplied = false;
 
   /**
    * Take in the Router so we can navigate when actions are clicked.
@@ -83,7 +86,8 @@ export class WorkCaseListWrapperComponent implements OnInit, OnDestroy {
     protected readonly rolesService: AllocateRoleService,
     protected readonly httpClient: HttpClient,
     protected store: Store<fromActions.State>,
-    protected stateLocation: StateLocation
+    protected stateLocation: StateLocation,
+    @Optional() protected readonly filterReadiness: MyWorkFilterReadiness | null = null
   ) {}
 
   public get cases(): Case[] {
@@ -154,9 +158,13 @@ export class WorkCaseListWrapperComponent implements OnInit, OnDestroy {
   public ngOnInit(): void {
     this.loadSupportedJurisdictions();
     this.setupCaseWorkers();
-    this.setSelectedFiltersFromFilterSetting(this.filterService.get(MyWorkFilterComponent.FILTER_NAME));
-    this.loadCases();
-    this.addFilterChangeSubscriber();
+    const ready = this.view === ListConstants.View.MyCases ? this.filterReadiness?.ready$ : undefined;
+    this.filterReadinessSubscription = (ready ?? of(true)).subscribe(() => {
+      this.setSelectedFiltersFromFilterSetting(this.filterService.get(MyWorkFilterComponent.FILTER_NAME));
+      this.initialFilterApplied = true;
+      this.loadCases();
+      this.addFilterChangeSubscriber();
+    });
   }
 
   public loadSupportedJurisdictions(): void {
@@ -191,6 +199,7 @@ export class WorkCaseListWrapperComponent implements OnInit, OnDestroy {
   }
 
   public ngOnDestroy(): void {
+    this.filterReadinessSubscription?.unsubscribe();
     if (this.selectedLocationsSubscription) {
       this.selectedLocationsSubscription.unsubscribe();
     }
@@ -355,6 +364,14 @@ export class WorkCaseListWrapperComponent implements OnInit, OnDestroy {
 
   // Do the actual load. This is separate as it's called from two methods.
   protected doLoad(): void {
+    if (
+      this.view === ListConstants.View.MyCases &&
+      this.filterReadiness &&
+      (!this.initialFilterApplied || this.filterReadiness.retiredServiceSelection)
+    ) {
+      return;
+    }
+
     this.showSpinner$ = this.loadingService.isLoading as any;
     const loadingToken = this.loadingService.register();
     const casesSearch$ = this.performSearchPagination();

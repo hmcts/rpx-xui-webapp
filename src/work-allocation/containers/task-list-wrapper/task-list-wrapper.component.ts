@@ -1,7 +1,7 @@
 import { safeJsonParse } from '@hmcts/ccd-case-ui-toolkit/json-utils';
 import { CurrentUserService, AlertService, LoadingService } from '@hmcts/ccd-case-ui-toolkit';
 import { Location as StateLocation } from '@angular/common';
-import { ChangeDetectorRef, Component, OnDestroy, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, OnDestroy, OnInit, Optional } from '@angular/core';
 import { Router } from '@angular/router';
 import { FeatureToggleService, FilterService, FilterSetting, RoleCategory } from '@hmcts/rpx-xui-common-lib';
 import { Store } from '@ngrx/store';
@@ -29,6 +29,7 @@ import {
   WASupportedJurisdictionsService,
   WorkAllocationTaskService,
 } from '../../services';
+import { MyWorkFilterReadiness } from '../../services/my-work-filter-readiness.service';
 import {
   REDIRECTS,
   WILDCARD_SERVICE_DOWN,
@@ -82,7 +83,8 @@ export class TaskListWrapperComponent implements OnDestroy, OnInit {
     protected filterService: FilterService,
     protected rolesService: AllocateRoleService,
     protected store: Store<fromActions.State>,
-    protected stateLocation: StateLocation
+    protected stateLocation: StateLocation,
+    @Optional() protected readonly filterReadiness: MyWorkFilterReadiness | null = null
   ) {}
 
   public get tasks(): Task[] {
@@ -177,16 +179,16 @@ export class TaskListWrapperComponent implements OnDestroy, OnInit {
   }
 
   public loadCaseWorkersAndLocations() {
-    this.myWorkSubscription = this.filterService
-      .getStream(MyWorkFilterComponent.FILTER_NAME)
+    this.myWorkSubscription = (this.filterReadiness?.ready$ ?? of(true))
       .pipe(
+        switchMap(() => this.filterService.getStream(MyWorkFilterComponent.FILTER_NAME)),
         debounceTime(200),
         filter((f: FilterSetting) => f?.hasOwnProperty('fields'))
       )
       .subscribe((f: FilterSetting) => {
         const newLocations = f.fields.find((field) => field.name === 'locations')?.value;
         const typesOfWork = f.fields.find((field) => field.name === 'types-of-work');
-        const services = f.fields.find((field) => field.name === 'services')?.value;
+        const services = f.fields.find((field) => field.name === 'services')?.value ?? [];
         const newWorkTypes = typesOfWork ? typesOfWork.value : [];
         if (this.initialFilterApplied) {
           // do not reset the pagination when the initial filter value has not been consumed
@@ -195,7 +197,7 @@ export class TaskListWrapperComponent implements OnDestroy, OnInit {
         this.initialFilterApplied = true;
         this.selectedLocations = newLocations.map((l) => l.epimms_id);
         this.selectedWorkTypes = newWorkTypes.filter((workType) => workType !== 'types_of_work_all');
-        this.selectedServices = services?.filter((service) => service !== 'services_all');
+        this.selectedServices = services.filter((service) => service !== 'services_all');
         this.doLoad();
       });
   }
@@ -408,6 +410,10 @@ export class TaskListWrapperComponent implements OnDestroy, OnInit {
 
   // Do the actual load. This is separate as it's called from two methods.
   private doLoad(): void {
+    if (this.filterReadiness && (!this.initialFilterApplied || this.filterReadiness.retiredServiceSelection)) {
+      return;
+    }
+
     const userInfo = CurrentUserService.readUserInfo(this.sessionStorageService);
     if (userInfo) {
       this.currentUser = userInfo.uid ? userInfo.uid : userInfo.id;

@@ -1,8 +1,8 @@
 import { safeJsonParse } from '@hmcts/ccd-case-ui-toolkit/json-utils';
 import { CurrentUserService, SessionStorageService } from '@hmcts/ccd-case-ui-toolkit';
 import { Location as AngularLocation } from '@angular/common';
-import { Component, EventEmitter, Input, OnDestroy, OnInit, Output, ViewEncapsulation } from '@angular/core';
-import { ActivatedRoute, ActivatedRouteSnapshot, NavigationEnd, Router } from '@angular/router';
+import { Component, EventEmitter, Input, OnDestroy, OnInit, Optional, Output, ViewEncapsulation } from '@angular/core';
+import { ActivatedRoute, NavigationEnd, Router } from '@angular/router';
 import {
   BookingCheckType,
   FeatureToggleService,
@@ -15,15 +15,16 @@ import {
 } from '@hmcts/rpx-xui-common-lib';
 import { Store } from '@ngrx/store';
 import { EMPTY, Subscription, combineLatest, throwError } from 'rxjs';
-import { catchError, filter, finalize, map, take } from 'rxjs/operators';
+import { catchError, filter, finalize, map, switchMap, take } from 'rxjs/operators';
 import * as _ from 'underscore';
 import { ErrorMessage } from '../../../app/models';
 import * as fromAppStore from '../../../app/store';
 import { Location, LocationByEpimmsModel } from '../../models/dtos';
 import Task from '../../models/tasks/task.model';
 import { LocationDataService, WASupportedJurisdictionsService, WorkAllocationTaskService } from '../../services';
+import { MyWorkFilterReadiness } from '../../services/my-work-filter-readiness.service';
 import { TaskTypesService } from '../../services/task-types.service';
-import { handleFatalErrors, locationWithinRegion, servicesMap } from '../../utils';
+import { handleFatalErrors, locationWithinRegion, servicesMap, WILDCARD_SERVICE_DOWN } from '../../utils';
 
 export const LOCATION_ERROR: ErrorMessage = {
   title: 'There is a problem',
@@ -101,7 +102,8 @@ export class MyWorkFilterComponent implements OnInit, OnDestroy {
     private readonly taskTypesService: TaskTypesService,
     private readonly sessionStorageService: SessionStorageService,
     private readonly appStore: Store<fromAppStore.State>,
-    private readonly featureToggleService: FeatureToggleService
+    private readonly featureToggleService: FeatureToggleService,
+    @Optional() private readonly filterReadiness: MyWorkFilterReadiness | null = null
   ) {
     // The filter can be created after NavigationEnd, when there is no current navigation.
     const navigationState = this.router.getCurrentNavigation()?.extras?.state ?? history.state;
@@ -117,24 +119,21 @@ export class MyWorkFilterComponent implements OnInit, OnDestroy {
         history.replaceState({ ...history.state, ...navigationState, bookingHandoffId: handoffId }, '');
       }
     }
-    this.router.events
-      .pipe(
-        filter((event) => event instanceof NavigationEnd),
-        map(() => this.route.snapshot),
-        map((activatedRoute: ActivatedRouteSnapshot) => {
-          while (activatedRoute.firstChild) {
-            activatedRoute = activatedRoute.firstChild;
-          }
-          return activatedRoute;
-        })
-      )
-      .subscribe((activatedRouteSnapshot: ActivatedRouteSnapshot) => {
-        this.hideFilter = activatedRouteSnapshot.url[0].path?.includes('my-access');
-        if (this.hideFilter) {
-          this.toggleFilter = false;
-          this.onToggleFilter(this.toggleFilter);
-        }
-      });
+    const isMyAccessRoute = (): boolean => {
+      let snapshot = this.route.snapshot;
+      while (snapshot.firstChild) {
+        snapshot = snapshot.firstChild;
+      }
+      return snapshot.url?.[0]?.path === 'my-access';
+    };
+    this.hideFilter = isMyAccessRoute();
+    this.router.events.pipe(filter((event) => event instanceof NavigationEnd)).subscribe(() => {
+      this.hideFilter = isMyAccessRoute();
+      if (this.hideFilter) {
+        this.toggleFilter = false;
+        this.onToggleFilter(this.toggleFilter);
+      }
+    });
   }
 
   private static hasBeenFiltered(
@@ -201,85 +200,121 @@ export class MyWorkFilterComponent implements OnInit, OnDestroy {
     } else if (this.bookingLocations.length && this.bookingFilterApplied) {
       this.defaultLocations = null;
     }
-    // TODO: CAM_BOOKING - are both subscriptions still needed, check this
-    // EXUI-3967 - ticket needs to be made to combine subscriptions if possible
+    const canRestoreEarly = !recoveringBooking && !history.state?.location?.id;
+    let initialFilterSettled = false;
+    const finishRestore = (available: boolean): void => {
+      initialFilterSettled = true;
+      this.filterReadiness?.finish(available);
+    };
     this.subscription = combineLatest([
-      this.taskTypesService.getTypesOfWork(),
       this.service.getWASupportedJurisdictions(),
-      this.taskService.getUsersAssignedTasks(),
-      this.locationService.getSpecificLocations(this.defaultLocations, this.baseLocationServices).pipe(
-        catchError((error) => {
-          locationLookupFailed = true;
-          return throwError(() => error);
-        })
-      ),
-      this.featureToggleService.getValue('ServiceNames', servicesMap),
+      CurrentUserService.selectUserDetails(this.appStore, fromAppStore.getUserDetails),
     ])
       .pipe(
         take(1),
+        switchMap(([supportedServices, userDetails]) => {
+          const assignedServices = (userDetails.roleAssignmentInfo ?? [])
+            .filter((assignment) => assignment.roleType === 'ORGANISATION')
+            .map((assignment) => assignment.jurisdiction);
+          const enabledServices = supportedServices.filter(Boolean);
+          const eligibleServices = _.intersection(assignedServices, enabledServices).sort();
+          if (!enabledServices.length && this.filterReadiness) {
+            finishRestore(false);
+            return EMPTY;
+          }
+          if (canRestoreEarly && this.restoreSavedServices(eligibleServices, enabledServices)) {
+            finishRestore(true);
+          }
+
+          return combineLatest([
+            this.taskTypesService.getTypesOfWork(),
+            this.taskService.getUsersAssignedTasks(),
+            this.locationService.getSpecificLocations(this.defaultLocations, this.baseLocationServices).pipe(
+              catchError((error) => {
+                locationLookupFailed = true;
+                return throwError(() => error);
+              })
+            ),
+            this.featureToggleService.getValue('ServiceNames', servicesMap),
+          ]).pipe(
+            map(([typesOfWork, assignedTasks, locations, serviceNamesMap]) => ({
+              typesOfWork,
+              assignedTasks,
+              locations,
+              serviceNamesMap,
+              eligibleServices,
+              enabledServices,
+            })),
+            catchError((error) => {
+              // The completed handoff has already released its list. Only the filter panel is affected.
+              if (initialFilterSettled && this.bookingFilterApplied && error?.status !== 401 && error?.status !== 403) {
+                return EMPTY;
+              }
+              return throwError(() => error);
+            })
+          );
+        }),
+        take(1),
         catchError((error) => {
-          if (
-            recoveringBooking &&
-            (error?.status === 401 ||
-              error?.status === 403 ||
-              (!locationLookupFailed && (error?.status === 500 || error?.status === 503)))
-          ) {
+          const accessDenied = error?.status === 401 || error?.status === 403;
+          const bookingLookupFailed =
+            recoveringBooking && !locationLookupFailed && (error?.status === 500 || error?.status === 503);
+          if (((recoveringBooking || this.bookingFilterApplied) && accessDenied) || bookingLookupFailed) {
             handleFatalErrors(error.status, this.router);
             return EMPTY;
           }
-          if (!recoveringBooking || !locationLookupFailed) {
-            return throwError(() => error);
-          }
-          this.bookingLocationLookupFailed = true;
-          this.error = { ...BOOKING_LOCATION_ERROR };
-          this.errorChanged.emit(this.error);
-          return EMPTY;
-        }),
-        finalize(() => (this.bookingLocationRetryPending = false))
-      )
-      .subscribe(
-        ([typesOfWork, services, assignedTasks, locations, serviceNamesMap]: [
-          any[],
-          string[],
-          Task[],
-          LocationByEpimmsModel[],
-          any,
-        ]) => {
-          const savedFilter = this.filterService.get(MyWorkFilterComponent.FILTER_NAME);
-          const applyingBooking = this.bookingLocations.length > 0 && (!this.bookingFilterApplied || !savedFilter);
-          const resolvedIds = new Set(locations.map((location) => location.epimms_id));
-          if (applyingBooking && this.bookingLocations.some((id) => !resolvedIds.has(id))) {
+          if (recoveringBooking && locationLookupFailed) {
             this.bookingLocationLookupFailed = true;
             this.error = { ...BOOKING_LOCATION_ERROR };
             this.errorChanged.emit(this.error);
-            return;
+            return EMPTY;
           }
-          const savedDuringLookup = this.bookingFilterApplied && applyingBookingAtStart && !applyingBooking;
-          if (savedDuringLookup) {
-            this.defaultLocations = null;
+          if (this.filterReadiness && !initialFilterSettled) {
+            handleFatalErrors(error?.status, this.router, WILDCARD_SERVICE_DOWN);
+            return EMPTY;
           }
-          this.setUpServicesFilter(services, serviceNamesMap);
-          this.setUpLocationFilter(savedDuringLookup ? [] : locations);
-          this.setUpTypesOfWorkFilter(typesOfWork);
-          if (
-            savedFilter &&
-            this.bookingFilterApplied &&
-            !applyingBooking &&
-            (savedDuringLookup || this.bookingLocationLookupFailed)
-          ) {
-            this.filterService.persist(savedFilter, 'memory');
-          } else {
-            this.persistFirstSetting();
-          }
-          this.subscribeToFilters(assignedTasks);
-          this.filterOptionsReady = true;
-          if (this.bookingLocationLookupFailed) {
-            this.bookingLocationLookupFailed = false;
-            this.error = null;
-            this.errorChanged.emit(null);
-          }
+          return throwError(() => error);
+        }),
+        finalize(() => (this.bookingLocationRetryPending = false))
+      )
+      .subscribe(({ typesOfWork, assignedTasks, locations, serviceNamesMap, eligibleServices, enabledServices }) => {
+        const savedFilter = this.filterService.get(MyWorkFilterComponent.FILTER_NAME);
+        const applyingBooking = this.bookingLocations.length > 0 && (!this.bookingFilterApplied || !savedFilter);
+        const resolvedIds = new Set(locations.map((location) => location.epimms_id));
+        if (applyingBooking && this.bookingLocations.some((id) => !resolvedIds.has(id))) {
+          this.bookingLocationLookupFailed = true;
+          this.error = { ...BOOKING_LOCATION_ERROR };
+          this.errorChanged.emit(this.error);
+          return;
         }
-      );
+        const savedDuringLookup = this.bookingFilterApplied && applyingBookingAtStart && !applyingBooking;
+        if (savedDuringLookup) {
+          this.defaultLocations = null;
+        }
+        this.setUpServicesFilter(eligibleServices, serviceNamesMap);
+        this.setUpLocationFilter(savedDuringLookup ? [] : locations);
+        this.setUpTypesOfWorkFilter(typesOfWork);
+        if (
+          savedFilter &&
+          this.bookingFilterApplied &&
+          !applyingBooking &&
+          (savedDuringLookup || this.bookingLocationLookupFailed)
+        ) {
+          this.filterService.persist(savedFilter, 'memory');
+        } else {
+          this.persistFirstSetting();
+        }
+        if (!initialFilterSettled) {
+          finishRestore(this.restoreSavedServices(eligibleServices, enabledServices));
+        }
+        this.subscribeToFilters(assignedTasks);
+        this.filterOptionsReady = true;
+        if (this.bookingLocationLookupFailed) {
+          this.bookingLocationLookupFailed = false;
+          this.error = null;
+          this.errorChanged.emit(null);
+        }
+      });
   }
 
   public ngOnDestroy(): void {
@@ -387,6 +422,49 @@ export class MyWorkFilterComponent implements OnInit, OnDestroy {
     );
   }
 
+  public get hasRetiredServiceSelection(): boolean {
+    return this.filterReadiness?.retiredServiceSelection ?? false;
+  }
+
+  private restoreSavedServices(eligibleServices: string[], enabledServices: string[]): boolean {
+    const savedFilter = this.filterService.get(MyWorkFilterComponent.FILTER_NAME);
+    if (!savedFilter?.fields || !enabledServices.length) {
+      return false;
+    }
+
+    const savedServices = savedFilter.fields.find((field) => field.name === 'services');
+    const savedValues = [savedServices?.value ?? []].flat();
+    const savedCodes = savedValues.filter((service) => service !== 'services_all');
+    // IDAM roles can open My Work without an eligible assignment. Existing choices can survive, but defaults still come from assignments.
+    const allowedSavedServices = eligibleServices.length ? eligibleServices : enabledServices;
+    const survivingServices = savedCodes.filter((service) => allowedSavedServices.includes(service));
+    if (this.filterReadiness && savedCodes.length && !survivingServices.length && !eligibleServices.length) {
+      this.filterReadiness.retiredServiceSelection = true;
+      return true;
+    }
+    const allEligibleSelected = eligibleServices.length > 0 && survivingServices.length === eligibleServices.length;
+    const staleSelectAll = savedValues.includes('services_all') && !allEligibleSelected;
+    if (
+      Array.isArray(savedServices?.value) &&
+      (savedCodes.length || !eligibleServices.length) &&
+      survivingServices.length === savedCodes.length &&
+      !staleSelectAll
+    ) {
+      return true;
+    }
+
+    const effectiveServices = survivingServices.length ? survivingServices : eligibleServices;
+    const value =
+      eligibleServices.length && effectiveServices.length === eligibleServices.length
+        ? ['services_all', ...effectiveServices]
+        : effectiveServices;
+    const fields = savedServices
+      ? savedFilter.fields.map((field) => (field === savedServices ? { ...field, value } : field))
+      : [...savedFilter.fields, { name: 'services', value }];
+    this.filterService.persist({ ...savedFilter, fields }, 'memory');
+    return true;
+  }
+
   private persistFirstSetting(): void {
     const savedFilterSetting = this.filterService.get(MyWorkFilterComponent.FILTER_NAME);
     // if there are bookings we have been led to this by or if there is no saved filter
@@ -482,67 +560,53 @@ export class MyWorkFilterComponent implements OnInit, OnDestroy {
     this.fieldsConfig.fields.push(field);
   }
 
-  private setUpServicesFilter(services: any[], serviceNamesMap: { [key: string]: string }): void {
-    // Available services need to be added to work-allocation-utils.ts -> servicesMap
-    this.appStoreSub = CurrentUserService.selectUserDetails(this.appStore, fromAppStore.getUserDetails).subscribe(
-      (userDetails) => {
-        if (!services.length) {
-          return;
-        }
-        if (!userDetails.roleAssignmentInfo?.some((p) => p.jurisdiction !== undefined)) {
-          return;
-        }
-        const filteredServices = _.intersection.apply(_, [
-          userDetails.roleAssignmentInfo
-            .filter((p) => p.roleType && p.roleType === 'ORGANISATION')
-            .map((item) => item.jurisdiction)
-            .filter((value, index, self) => self.indexOf(value) === index && value !== undefined),
-          services,
-        ]);
-        const field: FilterFieldConfig = {
+  private setUpServicesFilter(eligibleServices: string[], serviceNamesMap: { [key: string]: string }): void {
+    if (!eligibleServices.length) {
+      return;
+    }
+
+    const field: FilterFieldConfig = {
+      name: 'services',
+      options: [
+        {
+          key: 'services_all',
+          label: 'Select all',
+          selectAll: true,
+        },
+        ...eligibleServices.map((service) => {
+          return {
+            key: service,
+            label: serviceNamesMap[service] || service,
+          };
+        }),
+      ],
+      minSelected: 1,
+      maxSelected: null,
+      lineBreakBefore: false,
+      displayMinSelectedError: true,
+      minSelectedError: 'Select a service',
+      title: 'Services',
+      type: 'checkbox-large',
+    };
+
+    const fieldSetting = this.fieldsSettings.fields.find((f) => f.name === 'services');
+    if (fieldSetting) {
+      fieldSetting.value = ['services_all', ...eligibleServices];
+    } else {
+      this.fieldsSettings.fields = [
+        ...this.fieldsSettings.fields,
+        {
           name: 'services',
-          options: [
-            {
-              key: 'services_all',
-              label: 'Select all',
-              selectAll: true,
-            },
-            ...filteredServices.sort().map((service) => {
-              return {
-                key: service,
-                label: serviceNamesMap[service] || service,
-              };
-            }),
-          ],
-          minSelected: 1,
-          maxSelected: null,
-          lineBreakBefore: false,
-          displayMinSelectedError: true,
-          minSelectedError: 'Select a service',
-          title: 'Services',
-          type: 'checkbox-large',
-        };
+          value: ['services_all', ...eligibleServices],
+        },
+      ];
+    }
 
-        const fieldSetting = this.fieldsSettings.fields.find((f) => f.name === 'services');
-        if (fieldSetting) {
-          fieldSetting.value = ['services_all', ...filteredServices];
-        } else {
-          this.fieldsSettings.fields = [
-            ...this.fieldsSettings.fields,
-            {
-              name: 'services',
-              value: ['services_all', ...filteredServices],
-            },
-          ];
-        }
-
-        this.fieldsConfig.cancelSetting = JSON.parse(JSON.stringify(this.fieldsSettings));
-        const fieldConfig = this.fieldsConfig.fields.find((f) => f.name === 'services');
-        if (!fieldConfig) {
-          this.fieldsConfig.fields.push(field);
-        }
-      }
-    );
+    this.fieldsConfig.cancelSetting = JSON.parse(JSON.stringify(this.fieldsSettings));
+    const fieldConfig = this.fieldsConfig.fields.find((f) => f.name === 'services');
+    if (!fieldConfig) {
+      this.fieldsConfig.fields.push(field);
+    }
   }
 
   /**

@@ -581,6 +581,7 @@ The wrapper commands `test:api:pw`, `test:playwrightE2E`, `test:crossbrowser`, a
 ## Functional Test Structure and Ways of Working
 
 - Keep API functional specs in `playwright_tests_new/api/` and name them `*.api.ts`.
+- A skipped test makes a successful `node-api` run fail. Required setup should surface an actionable error.
 - Keep fake-driven support tests in `playwright_tests_new/api/unit/` and name them `*.unit.api.ts`.
 - Keep integration specs in `playwright_tests_new/integration/test/<feature>/` with `.positive.spec.ts` and `.negative.spec.ts` naming where the feature has both success and error-path coverage.
 - Keep integration mock builders and route helpers under `integration/mocks/` and `integration/helpers/`.
@@ -731,6 +732,17 @@ The historical data-loss coverage map for `EXUI-848`, `EXUI-811`, `EXUI-433`, `E
 ## API Tests
 
 API tests are located in `playwright_tests_new/api/` and run on the Playwright `node-api` project. The root `yarn test:api` script is a compatibility command that also runs this project.
+
+The standard API suite includes the owned Work Allocation task lifecycle on AAT and EXUI Preview. Other API targets exclude only this spec during test selection. The lifecycle uses the private AAT workflow service. Connect to the F5 VPN, populate the checkout's AAT `.env`, then run:
+
+```bash
+yarn env:populate:playwright:aat
+TEST_URL=https://manage-case.aat.platform.hmcts.net \
+  node --env-file=.env node_modules/@playwright/test/cli.js test \
+  --project=node-api playwright_tests_new/api/action-work-allocation.api.ts --workers=1
+```
+
+The fixture accepts an approved AAT workflow endpoint via `SERVICES_WA_WORKFLOW_API_URL` or its legacy alias `WA_WORKFLOW_API_URL`. It uses the private AAT service when both settings are empty.
 
 ### Prerequisites
 

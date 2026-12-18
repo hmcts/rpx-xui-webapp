@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { request } from '@playwright/test';
 import { ApiClient } from '@hmcts/playwright-common';
 import { ensureSessionCookies } from '../../common/sessionCapture';
+import { config as sessionConfig } from '../../E2E/utils/config.utils';
 import { FrameworkError } from '../../E2E/utils/frameworkError';
 import { resolveRuntimeUserCredentialsForIdentifier } from '../../E2E/utils/runtimeUserCredentials';
 import {
@@ -10,8 +11,12 @@ import {
   resolvePrlHearingsCaseSetupConfig,
 } from '../../E2E/utils/test-setup/prlHearingsCaseSetup';
 import type { Task } from './types';
+import workAllocationTarget from '../../../playwright-work-allocation-target.cjs';
+
+const { resolveWorkAllocationTargetUrl } = workAllocationTarget;
 
 const TASK_TYPE = 'newCaseTransferredToCourt';
+const AAT_WORKFLOW_URL = 'http://wa-workflow-api-aat.service.core-compute-aat.internal';
 const REQUIRED_ACTION_PERMISSIONS = ['read', 'own', 'claim', 'unclaim', 'completeown', 'unclaimassign', 'unassignclaim'];
 const CASE_PROVISION_RETRY_STATUSES = [500, 502, 504];
 const CASE_PROVISION_RETRIES = 8;
@@ -72,10 +77,12 @@ export function requireExuiUrl(value: string | undefined, environment: ActionEnv
 }
 
 export async function resolveActionWorkflowUrl(
-  override: string | undefined,
+  env: NodeJS.ProcessEnv = process.env,
   environment: ActionEnvironment = resolveActionEnvironment()
 ): Promise<string> {
-  if (override?.trim()) return requireActionServiceUrl(override, 'workflow URL', environment);
+  const override = env.SERVICES_WA_WORKFLOW_API_URL?.trim() || env.WA_WORKFLOW_API_URL?.trim();
+  const url = override || (environment === 'aat' ? AAT_WORKFLOW_URL : undefined);
+  if (url) return requireActionServiceUrl(url, 'workflow URL', environment);
   throw new Error('WA fixture requires private workflow runtime configuration.');
 }
 
@@ -174,7 +181,7 @@ export async function cleanupOwnedActionTask(
   };
 
   let task = await readOwnedTask();
-  if (['completed', 'cancelled'].includes(String(task.task_state))) return;
+  if (['completed', 'cancelled', 'terminated'].includes(String(task.task_state))) return;
 
   if (task.task_state === 'unassigned') {
     const claimed = await client.post(`workallocation/task/${owned.taskId}/claim`, { data: {}, throwOnError: false });
@@ -291,11 +298,12 @@ export function memoiseActionActorReadiness(
 export async function createWorkAllocationActionFixture(assigneeUserIdentifier?: string) {
   const environment = resolveActionEnvironment();
   const configuration = resolvePrlHearingsCaseSetupConfig();
-  const baseUrl = requireExuiUrl(configuration.manageCaseUrl, environment);
+  const baseUrl = requireExuiUrl(resolveWorkAllocationTargetUrl(process.env, sessionConfig.urls.exuiDefaultUrl), environment);
   const s2sUrl = new URL(configuration.s2sUrl ?? '');
   requireActionServiceUrl(s2sUrl.toString(), 'S2S URL', environment);
   requireActionServiceUrl(configuration.ccdDataStoreUrl, 'CCD URL', environment);
   requireActionServiceUrl(configuration.prlCosApiUrl, 'PRL URL', environment);
+  const workflowUrl = await resolveActionWorkflowUrl(process.env, environment);
   const userIdentifier = 'WA_TASK_ADMIN';
   const credentials = resolveRuntimeUserCredentialsForIdentifier(userIdentifier);
   if (!credentials) throw actorConfigError(`WA fixture selected identity ${userIdentifier} has no configured credentials.`);
@@ -308,10 +316,6 @@ export async function createWorkAllocationActionFixture(assigneeUserIdentifier?:
   const context = await request.newContext({ baseURL: baseUrl, storageState: session.storageFile, extraHTTPHeaders: headers });
   const serviceContext = await request.newContext();
   try {
-    const workflowUrl = await resolveActionWorkflowUrl(
-      process.env.SERVICES_WA_WORKFLOW_API_URL?.trim() || process.env.WA_WORKFLOW_API_URL,
-      environment
-    );
     const readiness = await memoiseActionActorReadiness(`${userIdentifier}->${assigneeUserIdentifier ?? 'self'}`, () =>
       resolveActionActorReadiness({
         actorIdentifier: userIdentifier,

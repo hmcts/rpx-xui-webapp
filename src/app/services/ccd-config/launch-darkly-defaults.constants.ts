@@ -176,6 +176,13 @@ export class LaunchDarklyDefaultsConstants {
       ],
       "releaseVersion": "4",
       "serviceName": "DIVORCE"
+    },
+    {
+      "caseTypes": [
+        "GrantOfRepresentation"
+      ],
+      "releaseVersion": "4",
+       "serviceName": "PROBATE"
     }
     ]
   }`;

@@ -1,5 +1,5 @@
 import { CurrentUserService } from '@hmcts/ccd-case-ui-toolkit';
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, ChangeDetectionStrategy } from '@angular/core';
 import { Router } from '@angular/router';
 
 import { SessionStorageService } from '../../../app/services/session-storage/session-storage.service';
@@ -16,6 +16,7 @@ import { BookingNavigation, BookingNavigationEvent, BookingProcess, BookingState
   standalone: false,
   selector: 'exui-booking-wrapper',
   templateUrl: './booking-wrapper.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./booking-wrapper.component.scss'],
 })
 export class BookingWrapperComponent implements OnInit {

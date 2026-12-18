@@ -1,5 +1,5 @@
 import { Location } from '@angular/common';
-import { Component, inject, NgZone, OnDestroy, OnInit, Optional, Renderer2 } from '@angular/core';
+import { Component, inject, NgZone, OnDestroy, OnInit, Optional, Renderer2, ChangeDetectionStrategy } from '@angular/core';
 import { AbstractControl, FormArray, FormBuilder, FormGroup, ValidationErrors, Validators } from '@angular/forms';
 import { ActivatedRoute, ParamMap, Router } from '@angular/router';
 import { LoadingService } from '@hmcts/ccd-case-ui-toolkit';
@@ -26,6 +26,7 @@ import { HearingCancellationService } from '../../../services/hearing-cancellati
   standalone: false,
   selector: 'exui-hearing-actuals-view-edit-parties',
   styleUrls: ['./hearing-actuals-view-edit-parties.component.scss'],
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './hearing-actuals-view-edit-parties.component.html',
 })
 export class HearingActualsViewEditPartiesComponent implements OnInit, OnDestroy {

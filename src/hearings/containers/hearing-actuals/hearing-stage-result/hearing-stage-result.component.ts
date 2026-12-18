@@ -1,5 +1,5 @@
 import { Location } from '@angular/common';
-import { Component, inject, OnDestroy, OnInit, Optional } from '@angular/core';
+import { Component, inject, OnDestroy, OnInit, Optional, ChangeDetectionStrategy } from '@angular/core';
 import { FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Store } from '@ngrx/store';
@@ -19,6 +19,7 @@ import { HearingCancellationService } from '../../../services/hearing-cancellati
   standalone: false,
   selector: 'exui-hearing-stage-result',
   templateUrl: './hearing-stage-result.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./hearing-stage-result.component.scss'],
 })
 export class HearingStageResultComponent implements OnInit, OnDestroy {

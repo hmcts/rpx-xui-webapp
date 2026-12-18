@@ -1,4 +1,4 @@
-import { Component, inject, OnDestroy, OnInit } from '@angular/core';
+import { Component, inject, OnDestroy, OnInit, ChangeDetectionStrategy } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { select, Store } from '@ngrx/store';
 import { Subscription } from 'rxjs';
@@ -13,6 +13,7 @@ import { HearingCancellationService } from '../../services/hearing-cancellation.
   standalone: false,
   selector: 'exui-hearing-actuals',
   templateUrl: './hearing-actuals.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./hearing-actuals.component.scss'],
 })
 export class HearingActualsComponent implements OnInit, OnDestroy {

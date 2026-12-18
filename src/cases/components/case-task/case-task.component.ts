@@ -1,5 +1,5 @@
 import { CurrentUserService, AlertService } from '@hmcts/ccd-case-ui-toolkit';
-import { Component, EventEmitter, Input, OnInit, Output } from '@angular/core';
+import { Component, EventEmitter, Input, OnInit, Output, ChangeDetectionStrategy } from '@angular/core';
 import { Router } from '@angular/router';
 import { RoleCategory } from '@hmcts/rpx-xui-common-lib';
 
@@ -17,6 +17,7 @@ import { appendTaskIdAsQueryStringToTaskDescription } from './case-task.util';
   standalone: false,
   selector: 'exui-case-task',
   templateUrl: './case-task.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./case-task.component.scss'],
 })
 export class CaseTaskComponent implements OnInit {

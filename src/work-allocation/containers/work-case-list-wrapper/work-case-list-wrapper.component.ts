@@ -2,7 +2,7 @@ import { safeJsonParse } from '@hmcts/ccd-case-ui-toolkit/json-utils';
 import { CurrentUserService, AlertService, Jurisdiction, LoadingService } from '@hmcts/ccd-case-ui-toolkit';
 import { Location as StateLocation } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
-import { ChangeDetectorRef, Component, OnDestroy, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, OnDestroy, OnInit, ChangeDetectionStrategy } from '@angular/core';
 import { Router } from '@angular/router';
 import { FeatureToggleService, FilterService, FilterSetting } from '@hmcts/rpx-xui-common-lib';
 import { Store } from '@ngrx/store';
@@ -28,6 +28,7 @@ import { handleFatalErrors, servicesMap, setServiceList, WILDCARD_SERVICE_DOWN }
 
 @Component({
   standalone: false,
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: 'work-case-list-wrapper.component.html',
 })
 export class WorkCaseListWrapperComponent implements OnInit, OnDestroy {

@@ -4,13 +4,14 @@ import * as path from 'node:path';
 import { UserUtils } from './user.utils.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const sessionPath = path.resolve(__dirname, '../../.sessions/');
+const sessionPath = process.env.PW_SESSION_DIR?.trim() || path.resolve(__dirname, '../../.sessions/');
 const workspaceEnvPath = path.resolve(__dirname, '../../../.env');
 
-// Load the workspace root .env regardless of the process working directory.
-dotenv.config({ path: workspaceEnvPath });
-// Preserve compatibility for ad-hoc runs that provide a local .env in the current directory.
-dotenv.config();
+if (!process.env.PW_ENV_FILE) {
+  // Preserve the workspace and current-directory defaults for legacy runs.
+  dotenv.config({ path: workspaceEnvPath });
+  dotenv.config();
+}
 
 // This should be removed when we move to API based user creation
 const userUtils = new UserUtils();
@@ -20,7 +21,7 @@ function resolveUserConfig(userIdentifier: string): UserCredentials {
   return {
     username: credentials.email,
     password: credentials.password,
-    sessionFile: sessionPath + `${credentials.email}.json`,
+    sessionFile: path.join(sessionPath, `${credentials.email}.json`),
     cookieName: 'xui-webapp',
   };
 }

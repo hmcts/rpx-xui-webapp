@@ -1,8 +1,10 @@
 import { expect, test } from '../../fixtures';
 import { AdditionalFacility, TypeOfJudges } from '../../utils/hearing-model';
 import { continueHearingsFlow } from '../../../integration/helpers/hearingJourneySetup.helper.ts';
-import type { HearingManagerUserIdentifier } from '../../../integration/helpers/hearingManagerUserPool.helper';
-import { resolveHearingManagerUserIdentifier } from '../../../integration/helpers/hearingManagerUserPool.helper';
+import {
+  type HearingManagerUserIdentifier,
+  resolveHearingJourneyIdentity,
+} from '../../../integration/helpers/hearingManagerUserPool.helper';
 import { openEligibleHearingsCaseForUser } from '../../utils/test-setup/hearingsCaseResolver';
 import {
   createHearingJourneyModel,
@@ -15,9 +17,7 @@ test.describe('PRL User Hearings Journey E2E', { tag: ['@e2e', '@e2e-hearings'] 
   let hearingManagerUserIdentifier: HearingManagerUserIdentifier;
 
   test.beforeEach(({}, testInfo) => {
-    hearingManagerUserIdentifier = resolveHearingManagerUserIdentifier(HEARINGS_USER_IDENTIFIER, {
-      parallelIndex: testInfo.parallelIndex,
-    });
+    hearingManagerUserIdentifier = resolveHearingJourneyIdentity(HEARINGS_USER_IDENTIFIER, testInfo);
   });
 
   test('Submit a new Hearing - Happy Path journey ', async ({

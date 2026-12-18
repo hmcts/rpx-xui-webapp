@@ -13,7 +13,7 @@ const refreshTest = test.extend<{ refresh: ReturnType<typeof createSessionRefres
     void _browserName;
     const refresh = createSessionRefreshHarness();
     try {
-      await withEnv({ TEST_URL: undefined }, () => use(refresh));
+      await withEnv({ TEST_URL: undefined, PW_SESSION_DIR: undefined }, () => use(refresh));
     } finally {
       refresh.restore();
     }

@@ -31,18 +31,16 @@ test.describe(
         caseDetailsPage,
         testInfo,
       });
-      const caseResponse = await page.request.get(`data/internal/cases/${setup.caseNumber}`, {
+      // The UI case view projects only the fields configured on tabs. Read the persisted case for the setup check.
+      const caseResponse = await page.request.get(`data/cases/${setup.caseNumber}`, {
         headers: {
           experimental: 'true',
-          Accept: 'application/vnd.uk.gov.hmcts.ccd-data-store-api.ui-case-view.v2+json;charset=UTF-8',
+          Accept: 'application/vnd.uk.gov.hmcts.ccd-data-store-api.case.v2+json;charset=UTF-8',
         },
       });
       expect(caseResponse.status(), 'The selected solicitor must be able to read the seeded case').toBe(200);
-      const caseView = (await caseResponse.json()) as { tabs: Array<{ fields: Array<{ id: string; value: unknown }> }> };
-      expect(
-        Object.fromEntries(caseView.tabs.flatMap((tab) => tab.fields).map(({ id, value }) => [id, value])),
-        'The translation prerequisite must persist its seeded data'
-      ).toMatchObject(translationCaseData);
+      const persistedCase = await caseResponse.json();
+      expect(persistedCase.data, 'The translation prerequisite must persist its seeded data').toMatchObject(translationCaseData);
       await page.route('**api/translation/cy*', async (route) => {
         await route.fulfill({
           json: {
@@ -72,6 +70,7 @@ test.describe(
 
       await test.step('Navigate to case details and verify no translation errors occurred', async () => {
         await page.goto(caseDetailsUrl);
+        await expect(page.getByRole('tab', { name: 'History', exact: true })).toBeVisible();
         const translationResponsePromise = page.waitForResponse((response) => response.url().includes('/api/translation/cy'));
         await createCasePage.exuiHeader.switchLanguage('Cymraeg', { waitForTranslatedContent: false });
         const translationResponse = await translationResponsePromise;

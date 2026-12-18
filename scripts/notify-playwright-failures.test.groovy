@@ -173,6 +173,7 @@ for (pipeline in ['Jenkinsfile_CNP', 'Jenkinsfile_nightly']) {
             def prepared = false
             def disabled = new Binding([
                 accessibilityOnly: true,
+                hearingsPoolOnly: false,
                 postcodeOnly: false,
                 runPostcode: false,
                 resolveIntegrationRunConfigs: { ignored -> throw new AssertionError('Unused matrix was resolved') },
@@ -188,6 +189,7 @@ for (pipeline in ['Jenkinsfile_CNP', 'Jenkinsfile_nightly']) {
                 ]) {
                     def enabled = new Binding([
                         accessibilityOnly: false,
+                        hearingsPoolOnly: false,
                         postcodeOnly: lanes.postcodeOnly,
                         runPostcode: lanes.runPostcode,
                         resolveIntegrationRunConfigs: { ignored -> [] },

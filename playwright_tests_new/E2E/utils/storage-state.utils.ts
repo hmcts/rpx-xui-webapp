@@ -3,7 +3,12 @@ import path from 'node:path';
 
 import { UserUtils } from './user.utils.js';
 
-const baseStorageDir = path.join(process.cwd(), 'test-results', 'storage-states', 'ui');
+const defaultStorageDir = path.join(process.cwd(), 'test-results', 'storage-states', 'ui');
+
+export const resolveUiStorageDirectory = (env: NodeJS.ProcessEnv = process.env): string => {
+  const sessionDir = env.PW_SESSION_DIR?.trim();
+  return sessionDir ? path.join(sessionDir, 'ui-storage') : defaultStorageDir;
+};
 
 export type UiStorageStateMetadata = {
   userIdentifier: string;
@@ -35,7 +40,7 @@ const resolveUserEmail = (userIdentifier: string, options: ResolveUiStoragePathO
 
 export const resolveUiStoragePathForUser = (userIdentifier: string, options: ResolveUiStoragePathOptions = {}): string => {
   const email = resolveUserEmail(userIdentifier, options);
-  return path.join(baseStorageDir, `${toStorageName(`${userIdentifier}-${email}`)}.json`);
+  return path.join(resolveUiStorageDirectory(), `${toStorageName(`${userIdentifier}-${email}`)}.json`);
 };
 
 export const resolveUiStorageMetadataPath = (storagePath: string): string => storagePath.replace(/\.json$/, '.meta.json');

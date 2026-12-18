@@ -1,3 +1,4 @@
+import { A11yModule } from '@angular/cdk/a11y';
 import { provideHttpClient, withInterceptors, withInterceptorsFromDi, withXsrfConfiguration } from '@angular/common/http';
 import { APP_INITIALIZER, CUSTOM_ELEMENTS_SCHEMA, ErrorHandler, NgModule } from '@angular/core';
 import { BrowserModule } from '@angular/platform-browser';
@@ -68,6 +69,7 @@ export function launchDarklyClientIdFactory(envConfig: EnvironmentConfig): strin
       disableConsoleLogging: false,
     }),
     BrowserModule,
+    A11yModule,
     BrowserAnimationsModule,
     // Root payment services need this module's HTTP client and logger providers.
     PaymentLibModule,

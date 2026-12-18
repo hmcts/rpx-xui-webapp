@@ -1,6 +1,24 @@
-import { fakeAsync, tick } from '@angular/core/testing';
-import { RoutesRecognized } from '@angular/router';
+import { A11yModule } from '@angular/cdk/a11y';
+import { CommonModule } from '@angular/common';
+import { provideHttpClient } from '@angular/common/http';
+import { fakeAsync, TestBed, tick } from '@angular/core/testing';
+import { Title } from '@angular/platform-browser';
+import { provideRouter, Router, RouterOutlet, RoutesRecognized } from '@angular/router';
+import {
+  CookieService,
+  ExuiCommonLibModule,
+  FeatureToggleService,
+  GoogleTagManagerService,
+  TimeoutNotificationsService,
+} from '@hmcts/rpx-xui-common-lib';
+import { Store } from '@ngrx/store';
+import { RpxTranslationModule } from 'rpx-xui-translation';
 import { of, throwError } from 'rxjs';
+import { SessionStorageService } from '../../services';
+import { AuthService } from '../../services/auth/auth.service';
+import { InitialisationSyncService } from '../../services/ccd-config/initialisation-sync-service';
+import { LoggerService } from '../../services/logger/logger.service';
+import { EnvironmentService } from '../../shared/services/environment.service';
 import { AppComponent } from './app.component';
 
 describe('AppComponent', () => {
@@ -100,6 +118,100 @@ describe('AppComponent', () => {
 
   it('Truthy', () => {
     expect(appComponent).toBeTruthy();
+  });
+
+  describe('session dialog focus', () => {
+    let previousElement: HTMLButtonElement;
+
+    beforeEach(async () => {
+      spyOn(AppComponent.prototype, 'ngOnInit');
+      timeoutNotificationService.reset = jasmine.createSpy('reset');
+      await TestBed.configureTestingModule({
+        declarations: [AppComponent],
+        imports: [
+          CommonModule,
+          A11yModule,
+          RouterOutlet,
+          ExuiCommonLibModule,
+          RpxTranslationModule.forRoot({
+            baseUrl: '/api/translation',
+            debounceTimeMs: 300,
+            validity: { days: 1 },
+            testMode: true,
+          }),
+        ],
+        providers: [
+          provideHttpClient(),
+          provideRouter([]),
+          { provide: Store, useValue: store },
+          { provide: GoogleTagManagerService, useValue: googleTagManagerService },
+          { provide: TimeoutNotificationsService, useValue: timeoutNotificationService },
+          { provide: Router, useValue: router },
+          { provide: Title, useValue: title },
+          { provide: FeatureToggleService, useValue: featureToggleService },
+          { provide: LoggerService, useValue: loggerService },
+          { provide: AuthService, useValue: authService },
+          { provide: CookieService, useValue: cookieService },
+          { provide: EnvironmentService, useValue: environmentService },
+          { provide: SessionStorageService, useValue: sessionStorageService },
+          { provide: InitialisationSyncService, useValue: initialisationSyncService },
+        ],
+      }).compileComponents();
+      previousElement = document.createElement('button');
+      document.body.appendChild(previousElement);
+      previousElement.focus();
+    });
+
+    afterEach(() => {
+      TestBed.resetTestingModule();
+      previousElement.remove();
+    });
+
+    it('captures focus once per opening and restores it when Stay signed in closes the dialog', async () => {
+      const fixture = TestBed.createComponent(AppComponent);
+      fixture.detectChanges();
+
+      for (let opening = 0; opening < 2; opening++) {
+        fixture.componentInstance.updateTimeoutModal('2 minutes', true);
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        const staySignedIn = fixture.nativeElement.querySelector('.stay-signed-in-button') as HTMLButtonElement;
+        const signOut = fixture.nativeElement.querySelector('.govuk-button--secondary') as HTMLButtonElement;
+        expect(document.activeElement).toBe(staySignedIn);
+
+        signOut.focus();
+        fixture.componentInstance.updateTimeoutModal('1 minute', true);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(document.activeElement).toBe(signOut);
+
+        staySignedIn.click();
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(fixture.nativeElement.querySelector('xuilib-session-dialog')).toBeNull();
+        expect(document.activeElement).toBe(previousElement);
+      }
+      expect(timeoutNotificationService.reset).toHaveBeenCalledTimes(2);
+    });
+
+    it('wraps focus at both dialog boundaries', async () => {
+      const fixture = TestBed.createComponent(AppComponent);
+      fixture.componentInstance.updateTimeoutModal('2 minutes', true);
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const host = fixture.nativeElement.querySelector('xuilib-session-dialog') as HTMLElement;
+      const anchors = (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('.cdk-focus-trap-anchor');
+      const dialog = host.querySelector('dialog');
+      const signOut = host.querySelector('.govuk-button--secondary');
+
+      // Native Tab navigation reaches these CDK sentinels at each boundary.
+      anchors[1].focus();
+      expect(document.activeElement).toBe(dialog);
+      anchors[0].focus();
+      expect(document.activeElement).toBe(signOut);
+    });
   });
 
   it('Calls title service', () => {

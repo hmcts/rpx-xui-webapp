@@ -1,7 +1,6 @@
 import { test, expect } from './fixtures';
-import { expectStatus } from './utils/apiTestUtils';
 import { createWorkAllocationActionFixture } from './utils/workAllocationActionFixture';
-import { fetchOwnedTask, runSeededAction } from './utils/workAllocationUtils';
+import { assertCancellationDenied, fetchOwnedTask, runSeededAction } from './utils/workAllocationUtils';
 
 const OWNED_TASK_ACTION_TEST_TIMEOUT_MS = 10 * 60_000;
 
@@ -22,7 +21,7 @@ test.describe('Work allocation owned task actions', { tag: ['@svc-work-allocatio
           headers: fixture.headers,
           throwOnError: false,
         });
-        expectStatus(cancelResponse.status, [403]);
+        assertCancellationDenied(cancelResponse);
         const task = await fetchOwnedTask(fixture.client, fixture);
         expect(task.task_state).toBe('unassigned');
         expect([undefined, null, '']).toContain(task.assignee);

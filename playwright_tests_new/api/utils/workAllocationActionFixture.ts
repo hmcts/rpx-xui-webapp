@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { request } from '@playwright/test';
 import { ApiClient } from '@hmcts/playwright-common';
 import { ensureSessionCookies } from '../../common/sessionCapture';
+import { config as sessionConfig } from '../../E2E/utils/config.utils';
 import { FrameworkError } from '../../E2E/utils/frameworkError';
 import { resolveRuntimeUserCredentialsForIdentifier } from '../../E2E/utils/runtimeUserCredentials';
 import {
@@ -10,6 +11,9 @@ import {
   resolvePrlHearingsCaseSetupConfig,
 } from '../../E2E/utils/test-setup/prlHearingsCaseSetup';
 import type { Task } from './types';
+import workAllocationTarget from './workAllocationTarget.cjs';
+
+const { requireAatUrl, requireExuiUrl, resolveWorkAllocationTargetUrl } = workAllocationTarget;
 
 const TASK_TYPE = 'newCaseTransferredToCourt';
 const AAT_WORKFLOW_URL = 'http://wa-workflow-api-aat.service.core-compute-aat.internal';
@@ -30,28 +34,6 @@ function actorConfigError(detail: string): FrameworkError {
 
 export function isWorkAllocationActorConfigError(error: unknown): boolean {
   return error instanceof FrameworkError && error.code === WA_FIXTURE_ACTOR_CONFIG_ERROR_CODE;
-}
-
-export function requireAatUrl(value: string | undefined, label: string): string {
-  const url = new URL(value ?? '');
-  const publicAat = url.protocol === 'https:' && url.hostname.endsWith('.aat.platform.hmcts.net');
-  const internalAat = url.protocol === 'http:' && /^[a-z0-9-]+-aat\.service\.core-compute-aat\.internal$/.test(url.hostname);
-  if ((!publicAat && !internalAat) || url.username || url.password) {
-    throw new Error(`Owned WA fixture requires an approved AAT ${label}.`);
-  }
-  return url.origin;
-}
-
-export function requireExuiUrl(value: string | undefined): string {
-  const url = new URL(value ?? '');
-  if (
-    url.protocol === 'https:' &&
-    /^xui-webapp-pr-\d+\.preview\.platform\.hmcts\.net$/.test(url.hostname) &&
-    !url.username &&
-    !url.password
-  )
-    return url.origin;
-  return requireAatUrl(value, 'EXUI URL');
 }
 
 export function resolveActionWorkflowUrl(env: NodeJS.ProcessEnv = process.env): string {
@@ -273,7 +255,7 @@ export function memoiseActionActorReadiness(
 
 export async function createWorkAllocationActionFixture(assigneeUserIdentifier?: string) {
   const configuration = resolvePrlHearingsCaseSetupConfig();
-  const baseUrl = requireExuiUrl(configuration.manageCaseUrl);
+  const baseUrl = requireExuiUrl(resolveWorkAllocationTargetUrl(process.env, sessionConfig.urls.exuiDefaultUrl));
   const s2sUrl = new URL(configuration.s2sUrl ?? '');
   requireAatUrl(s2sUrl.toString(), 'S2S URL');
   requireAatUrl(configuration.ccdDataStoreUrl, 'CCD URL');

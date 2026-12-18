@@ -1,8 +1,9 @@
 import { expect } from '@playwright/test';
-import type { ApiClient, ApiRequestOptions } from '@hmcts/playwright-common';
+import type { ApiClient, ApiRequestOptions, ApiResponsePayload } from '@hmcts/playwright-common';
 
 import { expectStatus, withRetry, withXsrf } from './apiTestUtils';
 import { expectTaskList } from './assertions';
+import { resolveHeader } from './nodeAppUtils';
 import type { Task, TaskListResponse, UserDetailsResponse } from './types';
 import { buildTaskSearchRequest, type SeededTaskResult } from './work-allocation';
 import type { ApiUserRole } from './auth';
@@ -203,6 +204,16 @@ type OwnedTask = {
   taskId: string;
   caseReference: string;
 };
+
+export function assertCancellationDenied(response: Pick<ApiResponsePayload, 'status' | 'headers' | 'data'>): void {
+  expectStatus(response.status, [403]);
+  expect(resolveHeader(response.headers, 'content-type'), 'cancellation error media type').toMatch(
+    /^application\/json(?:\s*;|$)/i
+  );
+  expect(response.data, 'structured cancellation error').toEqual(
+    expect.objectContaining({ message: expect.stringMatching(/\S/) })
+  );
+}
 
 export async function fetchOwnedTask(apiClient: WorkAllocationApiClient, owned: OwnedTask): Promise<Task> {
   if (!apiClient.get) {

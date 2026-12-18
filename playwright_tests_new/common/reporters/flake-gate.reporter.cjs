@@ -31,15 +31,17 @@ class FlakeGateReporter {
   }
 
   onTestEnd(test, result) {
+    const key = this.testKey(test);
     if (result.status === 'skipped') {
       if (this.projectName(test) === 'node-api') {
-        this.skippedApiTests.set(this.testKey(test), test.title);
+        this.skippedApiTests.set(key, test.title);
       }
       return;
     }
 
+    // A later attempt can run a serial test that Playwright skipped after a sibling failed.
+    this.skippedApiTests.delete(key);
     this.totalAttempts += 1;
-    const key = this.testKey(test);
     const current = this.finalOutcomesByTest.get(key);
     if (!current || result.retry >= current.retry) {
       const outcome = typeof test.outcome === 'function' ? test.outcome() : '';

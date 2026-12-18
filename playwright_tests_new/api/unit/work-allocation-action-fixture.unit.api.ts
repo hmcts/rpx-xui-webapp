@@ -2,8 +2,6 @@ import { expect, test } from '@playwright/test';
 import {
   cleanupOwnedActionTask,
   provisionOwnedActionTask,
-  requireAatUrl,
-  requireExuiUrl,
   requireAuthenticatedUser,
   requireAssignmentTarget,
   listSharedActionCourts,
@@ -11,6 +9,9 @@ import {
   resolveActionWorkflowUrl,
 } from '../utils/workAllocationActionFixture';
 import type { Task } from '../utils/types';
+import workAllocationTarget from '../utils/workAllocationTarget.cjs';
+
+const { requireAatUrl, requireExuiUrl } = workAllocationTarget;
 
 const caseReference = '1234567890123456';
 function ownedTask(name: string): Task {

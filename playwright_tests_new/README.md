@@ -694,7 +694,7 @@ The historical data-loss coverage map for `EXUI-848`, `EXUI-811`, `EXUI-433`, `E
 
 API tests are located in `playwright_tests_new/api/` and run on the Playwright `node-api` project. The root `yarn test:api` script is a compatibility command that also runs this project.
 
-The owned Work Allocation task lifecycle test uses the private AAT workflow service. Connect to the F5 VPN, populate the checkout's AAT `.env`, then run:
+The standard API suite includes the owned Work Allocation task lifecycle on AAT and EXUI Preview. Other API targets exclude only this spec during test selection. The lifecycle uses the private AAT workflow service. Connect to the F5 VPN, populate the checkout's AAT `.env`, then run:
 
 ```bash
 yarn env:populate:playwright:aat

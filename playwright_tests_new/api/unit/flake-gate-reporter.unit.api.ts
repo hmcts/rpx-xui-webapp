@@ -33,22 +33,32 @@ test.describe('flake gate reporter', { tag: '@svc-internal' }, () => {
   });
 
   test('fails even in report-only flake mode when a selected API test is skipped', () => {
-    const outcome = runGate({}, 0, 1, 'node-api');
+    const outcome = runGate({}, 0, 1, { project: 'node-api' });
 
     expect(outcome.output).toContain('[api-skip-gate] Skipped: required scenario');
     expect(outcome.exitCode).toBe(1);
     expect(outcome.result).toEqual({ status: 'failed' });
   });
 
+  test('clears the skip when a serial API test runs and passes on retry', () => {
+    const outcome = runGate({}, 0, 1, { project: 'node-api', retryPasses: true });
+
+    expect(outcome.output).not.toContain('[api-skip-gate]');
+    expect(outcome.output).toContain('[flake-gate] attempts=2');
+    expect(outcome.output).toContain('[flake-gate] passed-on-retry=1');
+    expect(outcome.exitCode).toBeUndefined();
+    expect(outcome.result).toBeUndefined();
+  });
+
   test('preserves an interrupted API run even when a test did not start', () => {
-    const outcome = runGate({}, 0, 1, 'node-api', 'interrupted');
+    const outcome = runGate({}, 0, 1, { project: 'node-api' }, 'interrupted');
 
     expect(outcome.exitCode).toBeUndefined();
     expect(outcome.result).toBeUndefined();
   });
 
   test('leaves skip handling for other projects to their own policies', () => {
-    const outcome = runGate({}, 0, 1, 'chromium');
+    const outcome = runGate({}, 0, 1, { project: 'chromium' });
 
     expect(outcome.output).not.toContain('[api-skip-gate]');
     expect(outcome.result).toBeUndefined();

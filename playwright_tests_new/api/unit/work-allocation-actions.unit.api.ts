@@ -1,11 +1,25 @@
 import { expect, test } from '@playwright/test';
-import { assertStateTransition, runSeededAction } from '../utils/workAllocationUtils';
+import { assertCancellationDenied, assertStateTransition, runSeededAction } from '../utils/workAllocationUtils';
 
 const owned = { taskId: 'task', caseReference: 'case' };
 const unassigned = { id: owned.taskId, case_id: owned.caseReference, task_state: 'unassigned', assignee: '' };
 const assigned = { ...unassigned, task_state: 'assigned', assignee: 'actor' };
 
 test.describe('WA action contracts', { tag: '@svc-internal' }, () => {
+  test('cancellation must return the application error instead of an HTML 403', () => {
+    const rejection = {
+      status: 403,
+      headers: { 'Content-Type': 'application/json; charset=utf-8' },
+      data: { message: 'Forbidden' },
+    };
+    expect(() => assertCancellationDenied(rejection)).not.toThrow();
+    expect(() =>
+      assertCancellationDenied({ ...rejection, headers: { 'content-type': 'text/html' }, data: '<html>Forbidden</html>' })
+    ).toThrow('cancellation error media type');
+    expect(() => assertCancellationDenied({ ...rejection, data: {} })).toThrow('structured cancellation error');
+    expect(() => assertCancellationDenied({ ...rejection, status: 401 })).toThrow();
+  });
+
   test('rejects absent, alias-only, incorrect and unchanged task state', () => {
     for (const after of [
       undefined,

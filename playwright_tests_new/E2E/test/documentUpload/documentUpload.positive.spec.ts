@@ -55,7 +55,7 @@ const DOCUMENT_UPLOAD_TEST_TIMEOUT_MS = Number.parseInt(process.env.PW_DOCUMENT_
 
 test.describe.configure({ timeout: DOCUMENT_UPLOAD_TEST_TIMEOUT_MS });
 
-test.describe('Document upload V2', { tag: ['@e2e', '@e2e-document-upload'] }, () => {
+test.describe('Document upload V2', () => {
   test.afterEach(async () => {
     const testInfo = test.info();
     if (!testInfo.annotations.some(({ type, description }) => type === 'accessibility-criterion' && description === 'ATCE-8'))
@@ -85,8 +85,8 @@ test.describe('Document upload V2', { tag: ['@e2e', '@e2e-document-upload'] }, (
           scenario.uploadMode === 'keyboard-chooser'
             ? ['@accessibility', '@a11y']
             : scenario.uploadMode === 'file-input'
-              ? '@nightly'
-              : [],
+              ? ['@e2e', '@e2e-document-upload', '@nightly']
+              : ['@e2e', '@e2e-document-upload'],
       },
       async ({ page, createCasePage, caseDetailsPage, identityLease }, testInfo) => {
         assertDocumentUploadRuntimeAliasConfigured(RuntimeUserAlias.DIVORCE_SOLICITOR);

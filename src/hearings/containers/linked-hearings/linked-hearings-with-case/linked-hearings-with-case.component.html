@@ -6,26 +6,31 @@
   <xuilib-hmcts-error-summary [errorMessages]="errors" [header]="'There is a problem' | rpxTranslate">
   </xuilib-hmcts-error-summary>
 }
-<exui-linked-hearings-case-title [caseId]="caseId" [caseName]="caseName"></exui-linked-hearings-case-title>
-@if (!linkedCases?.length) {
+@if (!showSpinner) {
+  <exui-linked-hearings-case-title [caseId]="caseId" [caseName]="caseName"></exui-linked-hearings-case-title>
+}
+@if (!showSpinner && showIncorrectLinkReasonMessage) {
+  <h1 class="govuk-heading-l">{{ 'No linked cases have the reason needed to link hearings' | rpxTranslate }}</h1>
+}
+@if (!showSpinner && !showIncorrectLinkReasonMessage && !linkedCases?.length) {
   <h1 class="govuk-heading-l">{{ linkedHearingEnum.NoLinkedCases | rpxTranslate }}</h1>
 }
-@if (linkedCases?.length) {
+@if (!showSpinner && !showIncorrectLinkReasonMessage && linkedCases?.length) {
   <h1 class="govuk-heading-l">
     {{ isHearingsAvailable ? linkedHearingEnum.HearingSelection : (linkedHearingEnum.NoHearingSelection | rpxTranslate) }}
   </h1>
 }
-@if (linkedCases?.length && isHearingsAvailable) {
+@if (!showSpinner && linkedCases?.length && isHearingsAvailable && !showIncorrectLinkReasonMessage) {
   <p class="govuk-hint">
     {{ message | rpxTranslate }}
   </p>
 }
-@if (!isHearingsAvailable) {
+@if (!showSpinner && !isHearingsAvailable && !showIncorrectLinkReasonMessage) {
   <p class="govuk-hint">
     {{ linkedHearingEnum.NoHearingsAvailable | rpxTranslate }}
   </p>
 }
-@if (linkedCases && linkedCases.length) {
+@if (!showSpinner && linkedCases && linkedCases.length && !showIncorrectLinkReasonMessage) {
   <div class="govuk-!-margin-top-5">
     <h3 class="govuk-heading-m">{{ 'Linked cases' | rpxTranslate }}</h3>
     <form class="form" [formGroup]="linkHearingForm" id="linked-form">
@@ -179,7 +184,7 @@
                   }
                 </ng-container>
                 @if (case.caseHearings.length === 0) {
-                  <tr class="govuk-table__row" class="govuk-table__row">
+                  <tr class="govuk-table__row">
                     <td scope="row" class="govuk-table__cell align-middle">{{ 'No hearings requested' | rpxTranslate }}</td>
                   </tr>
                 }
@@ -191,7 +196,7 @@
     </form>
   </div>
 }
-@if (linkedCasesWithNoAccessToLoggedInUser && linkedCasesWithNoAccessToLoggedInUser.length) {
+@if (!showSpinner && linkedCasesWithNoAccessToLoggedInUser && linkedCasesWithNoAccessToLoggedInUser.length) {
   <div class="govuk-!-margin-top-9">
     <h3 class="govuk-heading-m">{{ 'Other cases' | rpxTranslate }}</h3>
     {{ 'You do not have access to the following cases.' | rpxTranslate }}
@@ -230,7 +235,7 @@
   </div>
 }
 
-@if (linkedCases?.length && isHearingsAvailable) {
+@if (!showSpinner && linkedCases?.length && isHearingsAvailable && !showIncorrectLinkReasonMessage) {
   <div>
     <button class="govuk-button" data-module="govuk-button" (click)="onSubmit()">{{ 'Continue' | rpxTranslate }}</button>
     <a href="#" class="link-cancel" (click)="onCancel(); $event.preventDefault()">{{ 'Cancel' | rpxTranslate }}</a>

@@ -31,4 +31,26 @@ test.describe('flake gate reporter', { tag: '@svc-internal' }, () => {
     expect(outcome.exitCode).toBeUndefined();
     expect(outcome.result).toBeUndefined();
   });
+
+  test('fails even in report-only flake mode when a selected API test is skipped', () => {
+    const outcome = runGate({}, 0, 1, 'node-api');
+
+    expect(outcome.output).toContain('[api-skip-gate] Skipped: required scenario');
+    expect(outcome.exitCode).toBe(1);
+    expect(outcome.result).toEqual({ status: 'failed' });
+  });
+
+  test('preserves an interrupted API run even when a test did not start', () => {
+    const outcome = runGate({}, 0, 1, 'node-api', 'interrupted');
+
+    expect(outcome.exitCode).toBeUndefined();
+    expect(outcome.result).toBeUndefined();
+  });
+
+  test('leaves skip handling for other projects to their own policies', () => {
+    const outcome = runGate({}, 0, 1, 'chromium');
+
+    expect(outcome.output).not.toContain('[api-skip-gate]');
+    expect(outcome.result).toBeUndefined();
+  });
 });

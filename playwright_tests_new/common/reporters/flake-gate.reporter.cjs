@@ -2,6 +2,7 @@ class FlakeGateReporter {
   constructor() {
     this.totalAttempts = 0;
     this.finalOutcomesByTest = new Map();
+    this.skippedApiTests = new Map();
     this.maxFlakyTests = Number.isFinite(Number(process.env.PW_MAX_FLAKY_TESTS)) ? Number(process.env.PW_MAX_FLAKY_TESTS) : 20;
     this.maxFlakyRate = Number.isFinite(Number(process.env.PW_MAX_FLAKY_RATE)) ? Number(process.env.PW_MAX_FLAKY_RATE) : 0.2;
     this.mode = process.env.PW_FLAKE_GATE === 'enforce' ? 'enforce' : 'report-only';
@@ -31,6 +32,9 @@ class FlakeGateReporter {
 
   onTestEnd(test, result) {
     if (result.status === 'skipped') {
+      if (this.projectName(test) === 'node-api') {
+        this.skippedApiTests.set(this.testKey(test), test.title);
+      }
       return;
     }
 
@@ -47,7 +51,7 @@ class FlakeGateReporter {
     }
   }
 
-  onEnd() {
+  onEnd(result) {
     const finalOutcomes = Array.from(this.finalOutcomesByTest.values());
     const uniqueFinalTests = finalOutcomes.length;
     const flakyCount = finalOutcomes.filter(
@@ -62,6 +66,7 @@ class FlakeGateReporter {
 
     const exceedsThresholds = flakyCount > this.maxFlakyTests || flakyRate > this.maxFlakyRate;
     const enforced = this.mode === 'enforce' && exceedsThresholds;
+    const skippedApiTestsFailedRun = result?.status === 'passed' && this.skippedApiTests.size > 0;
 
     const summary = [
       `[flake-gate] finished=${uniqueFinalTests}`,
@@ -73,11 +78,13 @@ class FlakeGateReporter {
       `[flake-gate] thresholds: maxFlakyTests=${this.maxFlakyTests}, maxFlakyRate=${(this.maxFlakyRate * 100).toFixed(2)}%`,
       `[flake-gate] mode=${this.mode}`,
       ...(enforced ? ['[flake-gate] FAILED: flaky tests exceed thresholds'] : []),
+      ...Array.from(this.skippedApiTests.values(), (title) => `[api-skip-gate] Skipped: ${title}`),
+      ...(skippedApiTestsFailedRun ? ['[api-skip-gate] FAILED: selected API tests must run'] : []),
     ].join('\n');
 
     process.stdout.write(`${summary}\n`);
 
-    if (enforced) {
+    if (enforced || skippedApiTestsFailedRun) {
       process.exitCode = 1;
       return { status: 'failed' };
     }

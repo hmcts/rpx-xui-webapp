@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 type FlakeGateResult = { status: string } | undefined;
 type FlakeGateReporterInstance = {
   onTestEnd: (testCase: unknown, result: unknown) => void;
-  onEnd: () => FlakeGateResult;
+  onEnd: (result: { status: string }) => FlakeGateResult;
 };
 
 const require = createRequire(import.meta.url);
@@ -16,7 +16,9 @@ type RunOutcome = { output: string; exitCode: typeof process.exitCode; result: F
 export const runGate = (
   env: Partial<Record<(typeof GATE_ENV_KEYS)[number], string>>,
   flakyTests: number,
-  totalTests: number
+  totalTests: number,
+  skippedProject?: string,
+  runStatus = 'passed'
 ): RunOutcome => {
   const savedEnv = Object.fromEntries(GATE_ENV_KEYS.map((key) => [key, process.env[key]]));
   const savedExitCode = process.exitCode;
@@ -38,7 +40,13 @@ export const runGate = (
         { status: 'passed', retry: flaky ? 1 : 0 }
       );
     }
-    const result = reporter.onEnd();
+    if (skippedProject) {
+      reporter.onTestEnd(
+        { id: 'skipped-test', title: 'required scenario', parent: { project: () => ({ name: skippedProject }) } },
+        { status: 'skipped', retry: 0 }
+      );
+    }
+    const result = reporter.onEnd({ status: runStatus });
     return { output, exitCode: process.exitCode, result };
   } finally {
     process.stdout.write = savedWrite;

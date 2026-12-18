@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { assertStateTransition, runSeededAction } from '../utils/workAllocationUtils';
 
-const unassigned = { task_state: 'unassigned', assignee: '' };
-const assigned = { task_state: 'assigned', assignee: 'actor' };
+const owned = { taskId: 'task', caseReference: 'case' };
+const unassigned = { id: owned.taskId, case_id: owned.caseReference, task_state: 'unassigned', assignee: '' };
+const assigned = { ...unassigned, task_state: 'assigned', assignee: 'actor' };
 
 test.describe('WA action contracts', { tag: '@svc-internal' }, () => {
   test('rejects absent, alias-only, incorrect and unchanged task state', () => {
@@ -49,9 +50,11 @@ test.describe('WA action contracts', { tag: '@svc-internal' }, () => {
       },
     } as unknown as Parameters<typeof runSeededAction>[2]['apiClient'];
     for (const id of ['', '00000000-0000-0000-0000-000000000000']) {
-      await expect(runSeededAction('claim', () => id, { apiClient, expectedAssignee: 'actor' })).rejects.toThrow();
+      await expect(
+        runSeededAction('claim', { ...owned, taskId: id }, { apiClient, expectedAssignee: 'actor' })
+      ).rejects.toThrow();
     }
-    await expect(runSeededAction('claim', () => 'task', { apiClient, expectedAssignee: 'actor' })).rejects.toThrow();
+    await expect(runSeededAction('claim', owned, { apiClient, expectedAssignee: 'actor' })).rejects.toThrow();
     expect(posts).toBe(0);
   });
 
@@ -69,7 +72,7 @@ test.describe('WA action contracts', { tag: '@svc-internal' }, () => {
           return { status: 204 };
         },
       } as unknown as Parameters<typeof runSeededAction>[2]['apiClient'];
-      const result = runSeededAction('claim', () => 'task', {
+      const result = runSeededAction('claim', owned, {
         apiClient,
         expectedAssignee: 'actor',
         withXsrfFn: async (_role, fn) => fn({}),
@@ -77,6 +80,29 @@ test.describe('WA action contracts', { tag: '@svc-internal' }, () => {
       if (after === assigned) await expect(result).resolves.toBe(true);
       else await expect(result).rejects.toThrow();
       expect(paths).toEqual(['workallocation/task/task', 'workallocation/task/task/claim', 'workallocation/task/task']);
+    }
+  });
+
+  test('rejects another task or case on either readback', async () => {
+    for (const identity of [{ id: 'other-task' }, { case_id: 'other-case' }]) {
+      for (const mismatchOnRead of [1, 2]) {
+        let reads = 0;
+        let posts = 0;
+        const apiClient = {
+          get: async () => {
+            const task = ++reads === 1 ? unassigned : assigned;
+            return { status: 200, data: { task: reads === mismatchOnRead ? { ...task, ...identity } : task } };
+          },
+          post: async () => {
+            posts++;
+            return { status: 204 };
+          },
+        } as unknown as Parameters<typeof runSeededAction>[2]['apiClient'];
+        await expect(
+          runSeededAction('claim', owned, { apiClient, expectedAssignee: 'actor', withXsrfFn: async (_role, fn) => fn({}) })
+        ).rejects.toThrow(/readback (task ID|case reference)/);
+        expect(posts).toBe(mismatchOnRead - 1);
+      }
     }
   });
   test('rejects failed mutation and failed readback without retry', async () => {
@@ -94,7 +120,7 @@ test.describe('WA action contracts', { tag: '@svc-internal' }, () => {
         },
       } as unknown as Parameters<typeof runSeededAction>[2]['apiClient'];
       await expect(
-        runSeededAction('claim', () => 'task', {
+        runSeededAction('claim', owned, {
           apiClient,
           expectedAssignee: 'actor',
           withXsrfFn: async (_role, fn) => fn({}),
@@ -114,7 +140,7 @@ test.describe('WA action contracts', { tag: '@svc-internal' }, () => {
       },
     } as unknown as Parameters<typeof runSeededAction>[2]['apiClient'];
     await expect(
-      runSeededAction('assign', () => 'task', {
+      runSeededAction('assign', owned, {
         apiClient,
         expectedAssignee: 'actor',
         withXsrfFn: async (_role, fn) => fn({}),
@@ -126,7 +152,7 @@ test.describe('WA action contracts', { tag: '@svc-internal' }, () => {
       let reads = 0;
       let posts = 0;
       const apiClient = {
-        get: async () => ({ status: 200, data: { task: reads++ === 0 ? { task_state: 'assigned', assignee } : unassigned } }),
+        get: async () => ({ status: 200, data: { task: reads++ === 0 ? { ...assigned, assignee } : unassigned } }),
         post: async (path: string, options: { data: unknown }) => {
           posts++;
           expect(path).toBe('workallocation/task/task/assign');
@@ -134,7 +160,7 @@ test.describe('WA action contracts', { tag: '@svc-internal' }, () => {
           return { status: 204 };
         },
       } as unknown as Parameters<typeof runSeededAction>[2]['apiClient'];
-      const result = runSeededAction('unassign', () => 'task', {
+      const result = runSeededAction('unassign', owned, {
         apiClient,
         expectedAssignee: 'operator',
         withXsrfFn: async (_role, fn) => fn({}),

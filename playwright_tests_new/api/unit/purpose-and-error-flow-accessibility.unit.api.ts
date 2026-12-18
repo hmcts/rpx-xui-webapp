@@ -127,6 +127,26 @@ test.describe('purpose and operation rules', { tag: '@svc-internal' }, () => {
     expect((await collectPurposeAndOperationFindings(page)).map((finding) => finding.rule)).toContain('document-title-h1');
   });
 
+  test('document-title-h1 skips headings with a case reference but not other numbers', async ({ page }) => {
+    const titleFindings = async (heading: string) => {
+      await page.setContent(
+        `<html lang="en"><head><title>Case Details - HMCTS Manage cases</title></head><body><main><h1>${heading}</h1></main></body></html>`
+      );
+      return (await collectPurposeAndOperationFindings(page)).filter((finding) => finding.rule === 'document-title-h1');
+    };
+
+    for (const heading of [
+      '1234-5678-1234-5678',
+      '#1234 5678 1234 5678:',
+      'Request sent<br>Case reference:<br>1234567812345678',
+    ]) {
+      expect(await titleFindings(heading), heading).toEqual([]);
+    }
+    for (const heading of ['Hearings 2025-2026', 'Order 12345678', 'Reference 12345678123456789']) {
+      expect(await titleFindings(heading), heading).toHaveLength(1);
+    }
+  });
+
   test('alerts are counted for review and only errors fail the WAVE-like engine', () => {
     expect(summarizeWaveLikeOutcome([{ rule: 'link-generic-text', level: 'alert' }])).toMatchObject({
       status: 'needs-review',

@@ -268,7 +268,9 @@ export async function collectPurposeAndOperationFindings(page: Page): Promise<Pu
     const normaliseTitle = (value: string) => value.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase();
     const headingText = normaliseTitle(text(h1s[0] ?? null));
     const titleWithoutError = normaliseTitle(document.title).replace(/^error:\s*/, '');
-    if (h1s.length === 1 && headingText && titleWithoutError && !/^untitled$/i.test(titleWithoutError)) {
+    // Titles are kept in browser history, so the app deliberately leaves out headings that contain a case reference.
+    const hasCaseReference = /(?<!\d)\d{4}(?:[\s-]?\d{4}){3}(?!\d)/.test(headingText);
+    if (h1s.length === 1 && headingText && !hasCaseReference && titleWithoutError && !/^untitled$/i.test(titleWithoutError)) {
       const suffix = titleWithoutError.slice(headingText.length);
       if (!titleWithoutError.startsWith(headingText) || (suffix && /^[\p{L}\p{N}]/u.test(suffix))) {
         add(

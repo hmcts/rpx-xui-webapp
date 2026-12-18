@@ -23,6 +23,9 @@ import {
   CaseEventData,
   CaseViewTrigger,
   QmCaseQueriesCollection,
+  SessionStorageService,
+  isInternalUser,
+  isJudiciaryUser,
 } from '@hmcts/ccd-case-ui-toolkit';
 import { FeatureToggleService, GoogleTagManagerService, LoadingService } from '@hmcts/rpx-xui-common-lib';
 import { map, switchMap, take } from 'rxjs/operators';
@@ -79,6 +82,7 @@ export class QueryManagementContainerComponent implements OnInit, OnDestroy {
   public qualifyingQuestion: QualifyingQuestion;
   public qualifyingQuestions$: Observable<QualifyingQuestion[]>;
   public qualifyingQuestionsControl: FormControl;
+  public showQualifyingQuestionsHeading = true;
   public eventDataError: boolean = false;
   public eventTrigger$: Observable<CaseEventTrigger>;
   public callbackConfirmationMessageText: { [key: string]: string } = {};
@@ -135,6 +139,7 @@ export class QueryManagementContainerComponent implements OnInit, OnDestroy {
     private readonly errorNotifierService: ErrorNotifierService,
     private readonly alertService: AlertService,
     private readonly loadingService: LoadingService,
+    private readonly sessionStorageService: SessionStorageService,
     private googleTagManagerService: GoogleTagManagerService
   ) {}
 
@@ -144,6 +149,8 @@ export class QueryManagementContainerComponent implements OnInit, OnDestroy {
     this.jurisdictionId = this.activatedRoute.snapshot?.data?.case?.case_type?.jurisdiction?.id;
     this.caseType = this.activatedRoute.snapshot?.data?.case?.case_type?.id;
     this.queryCreateContext = this.getQueryCreateContext();
+    this.showQualifyingQuestionsHeading =
+      !isInternalUser(this.sessionStorageService) && !isJudiciaryUser(this.sessionStorageService);
     this.qualifyingQuestions$ = this.getQualifyingQuestions();
     this.qualifyingQuestionsControl = new FormControl(null, Validators.required);
     this.showSpinner$ = this.loadingService.isLoading as any;
@@ -466,7 +473,12 @@ export class QueryManagementContainerComponent implements OnInit, OnDestroy {
           `/query-management/query/${caseId}/${QueryManagementContainerComponent.RAISE_A_QUERY_QUESTION_OPTION}`
         );
 
-        return qualifyingQuestions;
+        if (this.showQualifyingQuestionsHeading) {
+          return qualifyingQuestions;
+        }
+
+        const staffQueryOptions = new Set([this.FOLLOW_UP_ON_EXISTING_QUERY, this.RAISE_A_QUERY_NAME]);
+        return qualifyingQuestions.filter((question) => staffQueryOptions.has(question.name));
       })
     );
   }

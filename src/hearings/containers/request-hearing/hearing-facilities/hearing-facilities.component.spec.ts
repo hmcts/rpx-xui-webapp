@@ -219,6 +219,14 @@ describe('HearingFacilitiesComponent', () => {
     expect(component.hearingFactilitiesForm).toBeTruthy();
   });
 
+  it('should render the additional security radios as one named group', () => {
+    const radios = Array.from<HTMLInputElement>(
+      fixture.nativeElement.querySelectorAll('#additionalSecurityYes, #additionalSecurityNo')
+    );
+    expect(radios.length).toBe(2);
+    radios.forEach((radio) => expect(radio.getAttribute('name')).toBe('addition-security-required'));
+  });
+
   it('should call getHearingFacilitiesFormArray method', () => {
     expect(component.getHearingFacilitiesFormArray).toBeTruthy();
   });

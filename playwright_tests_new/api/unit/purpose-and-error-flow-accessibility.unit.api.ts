@@ -248,14 +248,30 @@ test.describe('error flow checks', { tag: '@svc-internal' }, () => {
     expect((await runChecks(page)).filter((outcome) => !outcome.passed)).toEqual([]);
   });
 
-  test('fails each broken behaviour on its own', async ({ page }) => {
-    const broken = [
-      { behaviour: { focusSummary: false, focusField: true, describe: true, cleared: true }, failing: 0 },
-      { behaviour: { focusSummary: true, focusField: false, describe: true, cleared: true }, failing: 1 },
-      { behaviour: { focusSummary: true, focusField: true, describe: false, cleared: true }, failing: 1 },
-      { behaviour: { focusSummary: true, focusField: true, describe: true, cleared: false }, failing: 2 },
-    ];
-    for (const { behaviour, failing } of broken) {
+  const broken = [
+    {
+      name: 'focus the error summary after invalid submission',
+      behaviour: { focusSummary: false, focusField: true, describe: true, cleared: true },
+      failing: 0,
+    },
+    {
+      name: 'move focus to the invalid field from the summary link',
+      behaviour: { focusSummary: true, focusField: false, describe: true, cleared: true },
+      failing: 1,
+    },
+    {
+      name: 'associate the invalid field with its visible error',
+      behaviour: { focusSummary: true, focusField: true, describe: false, cleared: true },
+      failing: 1,
+    },
+    {
+      name: 'clear errors after correcting and resubmitting',
+      behaviour: { focusSummary: true, focusField: true, describe: true, cleared: false },
+      failing: 2,
+    },
+  ];
+  for (const { name, behaviour, failing } of broken) {
+    test(`detects a form that does not ${name}`, async ({ page }) => {
       await page.setContent(errorForm(behaviour));
       // The failing assertions wait for a change that never comes, so they get a short timeout.
       const outcomes = await runChecks(page, NEGATIVE_ASSERTION_TIMEOUT_MS);
@@ -263,8 +279,8 @@ test.describe('error flow checks', { tag: '@svc-internal' }, () => {
         outcomes.map((outcome) => outcome.passed),
         `${JSON.stringify(behaviour)}\n${JSON.stringify(outcomes, null, 2)}`
       ).toEqual([0, 1, 2].map((index) => index !== failing));
-    }
-  });
+    });
+  }
 });
 
 test.describe('shared page titles', { tag: '@svc-internal' }, () => {

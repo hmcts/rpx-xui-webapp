@@ -77,6 +77,9 @@ test.describe('analytics service-failure helper', () => {
   });
 
   test('queues records raised outside a test and flushes them to the next one', async () => {
+    const testInfo = test.info();
+    // Preserve any worker/global-setup failures already queued for this test; the assertion below covers only its record.
+    await flushPendingServiceFailures(testInfo);
     const original = process.stderr.write.bind(process.stderr);
     process.stderr.write = (() => true) as never;
     try {

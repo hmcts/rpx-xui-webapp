@@ -26,9 +26,15 @@ test.describe('Search case action helper unit tests', { tag: '@svc-internal' }, 
     });
   }
 
+  test('returns the missing lookup status after the dedicated no-results view appears', async () => {
+    const search = buildSearch({ destination: '/search/noresults', noResults: true, caseLookupStatus: 404 });
+    await expect(search.subject.searchWith16DigitCaseId(CASE_REFERENCE)).resolves.toBe(404);
+    expect(search.clicks()).toBe(1);
+  });
+
   test('waits for the empty case-list result after a missing case lookup', async () => {
     const search = buildSearch({ destination: '/cases', caseLookupStatus: 404, noCases: true });
-    await search.subject.searchWith16DigitCaseId(CASE_REFERENCE);
+    await expect(search.subject.searchWith16DigitCaseId(CASE_REFERENCE)).resolves.toBe(404);
     expect(search.clicks()).toBe(1);
   });
 
@@ -55,6 +61,7 @@ test.describe('Search case action helper unit tests', { tag: '@svc-internal' }, 
   for (const [name, state] of [
     ['no search outcome', { destination: '/cases' }],
     ['an unchanged case-list no-cases message', { destination: '/cases', noCases: true }],
+    ['only a POST to the case lookup path', { destination: '/search/noresults', noResults: true, caseLookupMethod: 'POST' }],
     ['a service-down route', { destination: '/service-down' }],
     ['a login route', { destination: '/login' }],
     ['a forbidden response without the restricted-access shell', { destination: '/cases', caseLookupStatus: 403 }],

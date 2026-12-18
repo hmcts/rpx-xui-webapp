@@ -124,6 +124,7 @@ const resolveApiTagFilters = (env: EnvMap = process.env) =>
     excludedTagsEnvVar: 'API_PW_EXCLUDED_TAGS_OVERRIDE',
     configPathEnvVar: 'API_PW_TAG_FILTER_CONFIG',
     defaultConfigPath: defaultApiTagFilterConfigPath,
+    requiredExcludedTags: env.PREVIEW_SEPARATE_LIVE_POSTCODE === 'true' ? ['@svc-postcode-lookup'] : [],
     globalExcludedTagsEnvVar: 'PLAYWRIGHT_GLOBAL_EXCLUDED_TAGS',
     ignoreGlobalExcludesEnvVar: 'PLAYWRIGHT_IGNORE_GLOBAL_EXCLUDES',
     globalExcludedTagsPattern: /^(@svc-.+|@wa-action)$/,
@@ -158,6 +159,14 @@ const buildConfig = (env: EnvMap = process.env) => {
   const reporter: [string, Record<string, unknown> | undefined][] = [
     [resolveDefaultReporter(env), undefined],
     ['./playwright_tests_new/common/reporters/flake-gate.reporter.cjs', undefined],
+    [
+      './playwright_tests_new/common/reporters/test-ledger.reporter.cjs',
+      { outputFolder: odhinOutputFolder, repository: 'rpx-xui-webapp' },
+    ],
+    [
+      './playwright_tests_new/common/reporters/events.reporter.cjs',
+      { outputFolder: odhinOutputFolder, repository: 'rpx-xui-webapp', suite: 'api' },
+    ],
     ...(env.PW_ENABLE_PERFETTO !== 'false'
       ? [['perfetto', { outputFile: resolvePerfettoOutputFile(env) }] as [string, Record<string, unknown>]]
       : []),

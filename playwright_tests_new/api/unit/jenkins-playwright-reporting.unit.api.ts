@@ -5,6 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { resolveTagFilters } from '../../../playwright-config-utils';
+
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const source = fs.readFileSync(path.join(repositoryRoot, 'Jenkinsfile_CNP'), 'utf8');
 const nightlySource = fs.readFileSync(path.join(repositoryRoot, 'Jenkinsfile_nightly'), 'utf8');
@@ -85,6 +87,38 @@ function expectInterruptedOutcomesToBypassFailure(jenkinsfile: string, expectedF
 }
 
 test.describe('Jenkins Playwright report publication', { tag: '@svc-internal' }, () => {
+  test('keeps the separate Preview postcode check out of the API gate alongside file, global and manual exclusions', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'preview-postcode-tags-'));
+    const configPath = path.join(root, 'api-tags.json');
+    const postcode = '@svc-postcode-lookup';
+    createFile(
+      configPath,
+      JSON.stringify({
+        availableTags: ['@svc-auth', '@svc-ccd', '@svc-cors', postcode],
+        excludedTags: ['@svc-auth'],
+      })
+    );
+
+    const resolveGateFilters = (manualOverride?: string) =>
+      resolveTagFilters({
+        env: { API_EXCLUDED_TAGS: manualOverride, GLOBAL_EXCLUDED_TAGS: '@svc-ccd' },
+        includeTagsEnvVar: 'API_INCLUDE_TAGS',
+        excludedTagsEnvVar: 'API_EXCLUDED_TAGS',
+        configPathEnvVar: 'API_TAG_CONFIG',
+        defaultConfigPath: configPath,
+        globalExcludedTagsEnvVar: 'GLOBAL_EXCLUDED_TAGS',
+        requiredExcludedTags: [postcode],
+      });
+
+    try {
+      expect(resolveGateFilters().excludedTags).toEqual(['@svc-auth', '@svc-ccd', postcode]);
+      expect(resolveGateFilters('@svc-cors').excludedTags).toEqual(['@svc-cors', '@svc-ccd', postcode]);
+      expect(resolveGateFilters('@none').excludedTags).toEqual(['@svc-ccd', postcode]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   test('keeps inline Jenkinsfile_CNP code under the CPS script method size limit', () => {
     // Jenkins compiles the script body (top-level statements and closures) into one method capped at 64 KB of
     // bytecode. Builds at 65,632 measured bytes failed with "Method too large"; 65,536 passed. Script methods
@@ -102,7 +136,9 @@ test.describe('Jenkins Playwright report publication', { tag: '@svc-internal' },
   });
 
   test('archives a build summary that declares the expected suite reports for CI failure intelligence', () => {
-    expect(source).toContain('\\"schema\\": \\"xui-ci-build-summary/v1\\"');
+    expect(source).toContain("sh 'node scripts/write-build-summary.cjs'");
+    expect(nightlySource).toContain("sh 'node scripts/write-build-summary.cjs'");
+    expect(nightlySource).toContain("archiveArtifacts(allowEmptyArchive: false, artifacts: 'build-summary.json')");
     expect(source).toContain("archiveArtifacts(allowEmptyArchive: false, artifacts: 'build-summary.json')");
     expect(source).toContain(
       "writeBuildSummary('preview', [[suite: 'Smoke', path: 'functional-output/tests/playwright-smoke/odhin-report/ci-evidence/playwright.json']] + failureReports)"
@@ -257,12 +293,16 @@ test.describe('Jenkins Playwright report publication', { tag: '@svc-internal' },
   });
 
   test('keeps a short session-capture failure cooldown for E2E instead of disabling it', () => {
-    const e2eStages = [...source.matchAll(/stage\('Playwright E2E'\) \{/g)].map((match) =>
-      source.slice(match.index, source.indexOf("stage('Playwright Accessibility Tests')", match.index))
-    );
+    const previewStart = source.indexOf("stage('Playwright E2E') {");
+    const aatStart = source.indexOf("afterAlways('smoketest:aat')", previewStart);
+    const aatE2EStart = source.indexOf("stage('Playwright E2E') {", aatStart);
+    const previewE2E = source.slice(previewStart, source.indexOf('\n                ]', previewStart));
+    const aatE2E = source.slice(aatE2EStart, source.indexOf('\n                ]', aatE2EStart));
 
-    expect(e2eStages).toHaveLength(2);
-    for (const stage of e2eStages) {
+    expect(previewStart).toBeGreaterThanOrEqual(0);
+    expect(aatStart).toBeGreaterThan(previewStart);
+    expect(aatE2EStart).toBeGreaterThan(aatStart);
+    for (const stage of [previewE2E, aatE2E]) {
       expect(stage).not.toContain('"PW_SESSION_CAPTURE_FAILURE_TTL_MS=0"');
       expect(stage.match(/"PW_SESSION_CAPTURE_FAILURE_TTL_MS=60000"/g)).toHaveLength(1);
     }
@@ -284,15 +324,20 @@ test.describe('Jenkins Playwright report publication', { tag: '@svc-internal' },
       'return (workersOverride?.trim() as boolean) || (configured && configured != defaultIntegrationProfileRun)'
     );
     expect(source).toContain('integrationProfileRunConfig(spec, testType, capWorkers)');
-    // The integration branch runs inside the parallel-suite block that sets PW_PARALLEL_SUITES.
-    for (const [suites, integrationStage] of [
-      ['previewFunctionalSuites', "runPlaywrightIntegrationProfileMatrix('preview', 'PREVIEW')"],
-      ['aatFunctionalSuites', "runPlaywrightIntegrationProfileMatrix('aat', 'AAT')"],
-    ]) {
-      const stageIndex = source.indexOf(integrationStage);
-      expect(stageIndex).toBeGreaterThan(source.indexOf(`def ${suites} = [`));
-      expect(stageIndex).toBeLessThan(source.indexOf(`withEnv(["PW_PARALLEL_SUITES=\${${suites}.size() - 1}"])`));
-    }
+    // The helper applies the parallel-suite worker cap around the standard suite map.
+    const helperStart = source.indexOf('def runPreviewPlaywrightSuites(');
+    const helper = source.slice(helperStart, source.indexOf('\n}\n\nwithPipeline', helperStart));
+    expect(helper).toContain('withEnv(["PW_PARALLEL_SUITES=${previewFunctionalSuites.size() - 1}"])');
+    expect(helper).toContain('parallel(previewFunctionalSuites)');
+    const previewIntegration = source.indexOf("runPlaywrightIntegrationProfileMatrix('preview', 'PREVIEW')");
+    expect(previewIntegration).toBeGreaterThan(source.indexOf('def previewFunctionalSuites = ['));
+    expect(source).toContain(
+      'runPreviewPlaywrightSuites(\n                    accessibilityOnly, includeAccessibility, previewFunctionalSuites, yarnBuilder,'
+    );
+
+    const aatIntegration = source.indexOf("runPlaywrightIntegrationProfileMatrix('aat', 'AAT')");
+    expect(aatIntegration).toBeGreaterThan(source.indexOf('def aatFunctionalSuites = ['));
+    expect(aatIntegration).toBeLessThan(source.indexOf('withEnv(["PW_PARALLEL_SUITES=${aatFunctionalSuites.size() - 1}"])'));
   });
 
   test('reproduces the old root-only diagnostic scan missing lane-local output', () => {

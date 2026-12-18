@@ -1,5 +1,7 @@
 import { lookup } from 'node:dns/promises';
 import type { FullConfig } from '@playwright/test';
+import { recordEnvProbe } from './analytics/attemptTelemetry';
+import { recordServiceFailure } from './analytics/serviceFailure';
 
 // Opt-in run-level check that the target environment exists before any test
 // starts. Without it a missing preview deployment fails every test separately
@@ -81,9 +83,21 @@ export async function assertTargetEnvironmentAvailable(
   const host = target.hostname;
   const prefix = `Target environment unavailable: ${host}`;
 
+  const probeStartedAt = Date.now();
+  const stats = { status: 0, latencyMs: 0 };
+  const report = (attempts: number): void =>
+    recordEnvProbe({
+      name: 'preview',
+      status: stats.status,
+      latencyMs: stats.latencyMs,
+      attempts,
+      readyAfterS: Math.round((Date.now() - probeStartedAt) / 1000),
+    });
+
   try {
     await withTimeout(deps.lookupHost(host), timeoutMs);
   } catch (error) {
+    report(0);
     const reason = isTimeout(error) ? `DNS lookup timed out after ${timeoutMs}ms` : errorCode(error);
     throw new TargetEnvironmentUnavailableError(`${prefix} did not resolve (${reason})`);
   }
@@ -91,9 +105,13 @@ export async function assertTargetEnvironmentAvailable(
   const probeUrl = new URL(TARGET_PREFLIGHT_PROBE_PATH, target.origin).toString();
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   for (let attempt = 1; ; attempt += 1) {
-    const failure = await probeOnce(deps, probeUrl, prefix, timeoutMs);
-    if (!failure) return;
+    const failure = await probeOnce(deps, probeUrl, prefix, timeoutMs, stats);
+    if (!failure) {
+      report(attempt);
+      return;
+    }
     if (!failure.retryable || attempt >= TARGET_PREFLIGHT_HTTP_ATTEMPTS) {
+      report(attempt);
       throw new TargetEnvironmentUnavailableError(
         failure.retryable ? `${failure.message} (after ${attempt} attempts)` : failure.message
       );
@@ -106,16 +124,26 @@ async function probeOnce(
   deps: TargetPreflightDeps,
   probeUrl: string,
   prefix: string,
-  timeoutMs: number
+  timeoutMs: number,
+  stats: { status: number; latencyMs: number } = { status: 0, latencyMs: 0 }
 ): Promise<{ message: string; retryable: boolean } | null> {
   let status: number;
+  const startedAt = Date.now();
   try {
     ({ status } = await withTimeout(deps.httpGet(probeUrl, timeoutMs), timeoutMs));
+    stats.status = status;
+    stats.latencyMs = Date.now() - startedAt;
   } catch (error) {
+    stats.status = 0;
+    stats.latencyMs = Date.now() - startedAt;
+    recordServiceFailure({ url: probeUrl, method: 'GET', status: 0, durationMs: Date.now() - startedAt });
     if (isTimeout(error)) {
       return { message: `${prefix} did not respond on ${TARGET_PREFLIGHT_PROBE_PATH} within ${timeoutMs}ms`, retryable: true };
     }
     return { message: `${prefix} request to ${TARGET_PREFLIGHT_PROBE_PATH} failed (${errorCode(error)})`, retryable: true };
+  }
+  if (status >= 400) {
+    recordServiceFailure({ url: probeUrl, method: 'GET', status, durationMs: Date.now() - startedAt });
   }
   // A 404 proves only that this route is unavailable; it does not establish why.
   if (status === 404) {

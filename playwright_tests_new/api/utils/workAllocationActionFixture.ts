@@ -11,7 +11,7 @@ import {
   resolvePrlHearingsCaseSetupConfig,
 } from '../../E2E/utils/test-setup/prlHearingsCaseSetup';
 import type { Task } from './types';
-import workAllocationTarget from './workAllocationTarget.cjs';
+import workAllocationTarget from '../../../playwright-work-allocation-target.cjs';
 
 const { requireAatUrl, requireExuiUrl, resolveWorkAllocationTargetUrl } = workAllocationTarget;
 

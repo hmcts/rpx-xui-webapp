@@ -12,7 +12,7 @@ import {
   resolveTagFilters,
   resolveWorkerCount,
 } from './playwright-config-utils';
-import workAllocationTarget from './playwright_tests_new/api/utils/workAllocationTarget.cjs';
+import workAllocationTarget from './playwright-work-allocation-target.cjs';
 
 const { resolveWorkAllocationExuiOrigin, resolveWorkAllocationTargetUrl } = workAllocationTarget;
 type EnvMap = NodeJS.ProcessEnv;

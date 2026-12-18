@@ -9,7 +9,7 @@ import {
   resolveActionWorkflowUrl,
 } from '../utils/workAllocationActionFixture';
 import type { Task } from '../utils/types';
-import workAllocationTarget from '../utils/workAllocationTarget.cjs';
+import workAllocationTarget from '../../../playwright-work-allocation-target.cjs';
 
 const { requireAatUrl, requireExuiUrl } = workAllocationTarget;
 

@@ -54,6 +54,21 @@ describe('CaseDetailsHomeComponent', () => {
       expect(component).toBeTruthy();
     });
 
+    it('adds question context to Yes/No radios rendered by child routes', async () => {
+      fixture.nativeElement.insertAdjacentHTML(
+        'beforeend',
+        '<fieldset><legend>Do you agree?</legend><input id="route-yes" type="radio" value="Yes"><label for="route-yes">Yes</label><input id="route-no" type="radio" value="No"><label for="route-no">No</label></fieldset>'
+      );
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(fixture.nativeElement.querySelector('label[for="route-yes"] .govuk-visually-hidden')?.textContent).toBe(
+        ': Do you agree?'
+      );
+      expect(fixture.nativeElement.querySelector('label[for="route-no"] .govuk-visually-hidden')?.textContent).toBe(
+        ': Do you agree?'
+      );
+    });
+
     it('ngOnInit', () => {
       component.ngOnInit();
     });

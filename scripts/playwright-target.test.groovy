@@ -40,6 +40,50 @@ def rejects = { Closure body ->
 }
 
 sources.each { pipeline, source ->
+    check("${pipeline}: TEST_ENV is a choice with AAT first") {
+        def binding = new Binding([choice: { options -> options + [kind: 'choice'] }, string: { options -> options },
+            text: { options -> options }, booleanParam: { options -> options }, parameters: { values -> values }])
+        def declaration = source.substring(source.indexOf('parameters(['), source.indexOf('\n])'))
+        def options = new GroovyShell(binding).evaluate(declaration).findAll { it.name == 'TEST_ENV' }
+        assert options*.kind == ['choice']
+        assert options*.choices == [['aat', 'demo']]
+    }
+    for (String selected in [null, 'aat', 'demo', 'production']) {
+        check("${pipeline}: ${selected ?: 'default'} validates before binding the selected vault") {
+            def loaded = []
+            def env = [BRANCH_NAME: 'PR-123', PRL_HEARINGS_S2S_URL: 'https://inherited.invalid']
+            def shell = new GroovyShell(new Binding([
+                params: [TEST_ENV: selected], env: env, echo: { message -> },
+                loadVaultSecrets: { values -> loaded << values },
+                error: { message -> throw new IllegalArgumentException(message.toString()) }
+            ]))
+            def setup = source.substring(source.indexOf('def configuredPlaywrightEnvironment ='),
+                source.indexOf(pipeline == 'CNP' ? 'def secrets = [' : 'def yarnBuilder ='))
+            def vault = source.substring(source.indexOf('def secrets = ['), source.indexOf('\n}', source.indexOf('static LinkedHashMap<String, Object> secret(')) + 2)
+            def wiring = source.substring(source.indexOf('enableSlackNotifications(channel)') + 'enableSlackNotifications(channel)'.length(),
+                source.indexOf('env.PW_CIVIL_CASE_FLAGS_COURT_STAFF_ALIAS'))
+            def run = { shell.evaluate([setup, vault, wiring].join('\n')) }
+            if (selected == 'production') {
+                rejects(run)
+                assert loaded.empty
+            } else {
+                run()
+                def target = selected ?: 'aat'
+                assert env.TEST_ENV == target
+                assert loaded.size() == 1
+                assert loaded[0].keySet()*.toString() == ["rpx-${target}".toString()]
+                def variables = loaded[0].values().first()*.envVariable
+                assert variables.containsAll(['IDAM_SECRET', 'S2S_SECRET', 'TEST_PASSWORD'])
+                assert !variables.contains('PRL_HEARINGS_S2S_URL')
+                assert env.S2S_URL == "http://rpe-service-auth-provider-${target}.service.core-compute-${target}.internal/testing-support/lease"
+                assert env.PRL_HEARINGS_S2S_URL == env.S2S_URL
+                if (pipeline == 'nightly') {
+                    assert env.TEST_TYPE == target.toUpperCase()
+                    assert env.CITIZEN_FRONTEND_BASE_URL == "https://privatelaw.${target}.platform.hmcts.net/"
+                }
+            }
+        }
+    }
     check("${pipeline}: constructor-free S2S contract") {
         assert !(source =~ /\bnew\s+(?:java\.net\.)?URI\s*\(/).find(): 'URI construction must not require a controller signature approval'
     }

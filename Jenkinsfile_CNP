@@ -10,10 +10,10 @@ properties([
         [$class: 'GitHubPushTrigger']
     ]),
     parameters([
-        string(
+        choice(
             name: 'TEST_ENV',
-            defaultValue: 'aat',
-            description: 'Playwright target environment: aat or demo. The URL and S2S target are derived from this value unless explicitly overridden.'
+            choices: ['aat', 'demo'],
+            description: 'Select the Playwright environment and matching Key Vault. Leave URL overrides blank for the default targets.'
         ),
         string(
             name: 'TEST_URL',
@@ -461,7 +461,7 @@ def runPlaywrightIntegrationProfileMatrix = { String testType, String reportName
                     "PLAYWRIGHT_OUTPUT_DIR=${outputDir}",
                     "PLAYWRIGHT_JUNIT_OUTPUT=${junitFile}",
                     "PW_LOAD_PROFILE_EVENTS_FILE=${playwrightLoadProfileEventsFile(testType)}",
-                    "TEST_TYPE=${testType}",
+                    "TEST_TYPE=${env.TEST_ENV == 'demo' ? 'DEMO' : testType}",
                     "ORG_USER_ASSIGNMENT_MODE=external",
                     "ORG_USER_ASSIGNMENT_MODE_ORDER=external,internal",
                     // The integration config resolves workers from FUNCTIONAL_TESTS_WORKERS, capped by PW_PARALLEL_SUITES.
@@ -600,6 +600,7 @@ def configurePlaywrightEnvironment(String targetEnvironment, boolean useSharedTa
 
     env.TEST_ENV = targetEnvironment
     env.S2S_URL = targetS2sUrl
+    env.PRL_HEARINGS_S2S_URL = targetS2sUrl
     echo "Configured Playwright target: ${targetEnvironment} (${targetUrl})"
     return useSharedTarget ? [
         "TEST_ENV=${targetEnvironment}", "TEST_TYPE=${targetEnvironment.toUpperCase()}",
@@ -1008,12 +1009,12 @@ withPipeline(type, product, component) {
         error('RUN_PRL_HEARINGS_POOL is supported on PR jobs only; use the profile launcher locally.')
     }
     enableSlackNotifications(channel)
-    loadVaultSecrets(secrets)
     // Ordinary PR checks exercise their preview; Demo and explicit pool checks use the shared target.
     playwrightTargetOverrides = configurePlaywrightEnvironment(
         configuredPlaywrightEnvironment,
         hearingsPoolOnly || configuredPlaywrightEnvironment == 'demo' || !(env.BRANCH_NAME ?: '').startsWith('PR-')
     )
+    loadVaultSecrets(secrets)
     env.PW_CIVIL_CASE_FLAGS_COURT_STAFF_ALIAS = 'CIVIL_COURT_STAFF'
     env.MICROSERVICE = env.MICROSERVICE ?: 'xui_webapp'
     env.S2S_MICROSERVICE_NAME = env.S2S_MICROSERVICE_NAME ?: env.MICROSERVICE

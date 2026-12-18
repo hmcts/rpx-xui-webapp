@@ -61,7 +61,7 @@ The System Load report labels the command's `--workers` override or `FUNCTIONAL_
 
 For AAT and demo, the environment launcher supplies the selected settings to Playwright and its helpers. Local mode accepts only loopback targets and reuses the selected local settings file without changing AAT or demo files. Existing CI commands retain their original environment handling.
 
-For a Jenkins CNP or nightly verification run, set `TEST_ENV` to `aat` or `demo` and keep `TEST_URL` aligned with it. Leave `S2S_URL` empty to derive the matching environment target. The pipeline rejects unsupported environments and mixed AAT/demo URL or S2S values before starting Playwright. Demo runs still require approved demo identities, permissions, test data, and the required private network access.
+For a Jenkins CNP or nightly verification run, choose `aat` (default, `rpx-aat`) or `demo` (`rpx-demo`) from the `TEST_ENV` dropdown and keep `TEST_URL` aligned with it. Leave `S2S_URL` empty to derive the matching lease endpoint, including for PRL hearings. Ordinary AAT PR checks retain their Preview URL. Demo checks use the shared Demo site. The pipeline rejects unsupported environments and mixed AAT/demo URL or S2S values before starting Playwright. Demo runs still require approved demo identities, permissions, test data, and the required private network access.
 
 ---
 

@@ -12,11 +12,12 @@ export class WAVerificationService {
     private readonly appConfig: AppConfig
   ) {}
 
-  public getWAVerification(): Observable<WAVerificationModel> {
+  public getWAVerification(refreshJurisdictions = false): Observable<WAVerificationModel> {
     const waSupportedCategories = this.appConfig.getWASupportedRoleCategories();
     const waSupportedRoleTypes = this.appConfig.getWASupportedRoleTypes();
 
-    return this.safeArray(this.waSupportedJurisdictionsService.getWASupportedJurisdictions()).pipe(
+    const jurisdictions$ = this.waSupportedJurisdictionsService.getWASupportedJurisdictions(refreshJurisdictions);
+    return (refreshJurisdictions ? jurisdictions$ : this.safeArray(jurisdictions$)).pipe(
       map((waSupportedJurisdictions) => ({
         waSupportedCategories,
         waSupportedRoleTypes,

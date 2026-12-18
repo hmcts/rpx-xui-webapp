@@ -191,7 +191,8 @@ test.describe('Node app helper coverage', { tag: '@svc-node-app' }, () => {
     const group: Record<string, unknown> = { ...expected.roleAssignmentInfo[0], caseAccessGroupId: 'test-group' };
     delete group.caseId;
     const caseRole = { ...expected.roleAssignmentInfo[0], roleType: 'CASE', caseId: 'test-case' };
-    assertUserDetailsKeys({ ...expected, roleAssignmentInfo: [group, caseRole] }, expected);
+    const ordinary = { roleType: 'ORGANISATION', jurisdiction: 'IA', baseLocation: '123456', isCaseAllocator: true };
+    assertUserDetailsKeys({ ...expected, roleAssignmentInfo: [group, ordinary, caseRole] }, expected);
     for (const invalid of [
       { ...group, roleType: 'CASE' },
       { ...caseRole, caseId: '' },

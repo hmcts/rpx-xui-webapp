@@ -14,7 +14,7 @@ def results = []
 def check = { String name, String phase, String target, boolean shared, boolean only ->
     try {
         String inherited = phase == 'preview' ? 'https://preview.aat.platform.hmcts.net' : 'https://manage-case.aat.platform.hmcts.net'
-        def env = [PW_SKIP_PREVIEW_SMOKE: 'false', TEST_ENV: 'aat', TEST_TYPE: phase.toUpperCase(), TEST_URL: inherited,
+        def env = [PW_PREVIEW_SMOKE_DEMO: 'false', PW_SKIP_PREVIEW_SMOKE: 'false', TEST_ENV: 'aat', TEST_TYPE: phase.toUpperCase(), TEST_URL: inherited,
             EXUI_BASE_URL: inherited, MANAGE_CASES_BASE_URL: inherited + '/cases']
         def params = [TEST_ENV: target, RUN_PLAYWRIGHT_ACCESSIBILITY_ONLY: only,
             INCLUDE_PLAYWRIGHT_ACCESSIBILITY: !only]
@@ -24,10 +24,10 @@ def check = { String name, String phase, String target, boolean shared, boolean 
         def before = new LinkedHashMap(env)
         def commands = []
         def context = new Binding([
-            env: env, params: params, hearingsPoolOnly: false, playwrightTargetOverrides: overrides,
+            env: env, params: params, configuredPlaywrightEnvironment: target, hearingsPoolOnly: false, playwrightTargetOverrides: overrides,
             resolvePreviewApiLanes: { 'api' },
             isPreviewPostcodeInterruption: { error -> false },
-            before: { event, body -> },
+            before: { event, body -> if (event == "smoketest:${phase}") body() },
             afterAlways: { event, body -> if (event == "smoketest:${phase}") body() },
             stage: { label, body -> body() },
             parallel: { suites ->

@@ -814,9 +814,10 @@ def runPreviewPostcodeLookup(def yarnBuilder, String eventsFile) {
                 "PLAYWRIGHT_JSON_OUTPUT=${reportDir}/ci-evidence/playwright.json"
             ]) {
                 steps.sh '''
-                    case "$TEST_URL" in
-                        https://*.preview.platform.hmcts.net|https://*.preview.platform.hmcts.net/) ;;
-                        *) echo 'Expected a deployed Preview webapp TEST_URL' >&2; exit 1 ;;
+                    case "$TEST_ENV:$TEST_URL" in
+                        aat:https://*.preview.platform.hmcts.net|aat:https://*.preview.platform.hmcts.net/) ;;
+                        demo:https://manage-case.demo.platform.hmcts.net) ;;
+                        *) echo 'Expected the selected Preview or Demo webapp TEST_URL' >&2; exit 1 ;;
                     esac
                 '''
                 yarnBuilder.yarn('playwright test --project node-api --workers=1 playwright_tests_new/api/postcode-lookup.api.ts')
@@ -923,7 +924,9 @@ def createPreviewApiSuite(boolean postcodeOnly, boolean runPostcode, Exception a
             }
         } finally {
             if (runPostcode && apiOutcome != 'interrupted') {
-                runPreviewPostcodeLookup(yarnBuilder, previewLoadProfileEvents)
+                withEnv(playwrightTargetOverrides) {
+                    runPreviewPostcodeLookup(yarnBuilder, previewLoadProfileEvents)
+                }
             }
         }
     }
@@ -1119,10 +1122,12 @@ withPipeline(type, product, component) {
     def includeAccessibility = params.INCLUDE_PLAYWRIGHT_ACCESSIBILITY == true
 
     before('smoketest:preview') {
+        env.PW_PREVIEW_SMOKE_DEMO = (configuredPlaywrightEnvironment == 'demo').toString()
         env.PW_SKIP_PREVIEW_SMOKE = (accessibilityOnly || hearingsPoolOnly).toString()
     }
 
     afterAlways('smoketest:preview') {
+        env.PW_PREVIEW_SMOKE_DEMO = 'false'
         env.PW_SKIP_PREVIEW_SMOKE = 'false'
         if (!accessibilityOnly && !hearingsPoolOnly) {
             recordPlaywrightLoadEvent(ciLoadProfileEventsFile, 'PREVIEW smoke report publish', 'start')

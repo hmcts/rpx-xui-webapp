@@ -436,23 +436,12 @@ export class QueryManagementContainerComponent implements OnInit, OnDestroy {
         });
 
         // Find the correct qualifying questions
-        const qualifyingQuestions = (normalisedMap[caseTypeKey] ?? []).map((question) => {
-          const url = question.url?.replace(placeholder, caseId);
-          const markdown = question.markdown?.includes(placeholder)
-            ? question.markdown.replaceAll(placeholder, caseId)
-            : question.markdown;
-
-          const markdown_cy = question.markdown_cy?.includes(placeholder)
-            ? question.markdown_cy.replaceAll(placeholder, caseId)
-            : question.markdown_cy;
-
-          return {
-            ...question,
-            url,
-            markdown,
-            markdown_cy,
-          };
-        });
+        const qualifyingQuestions = (normalisedMap[caseTypeKey] ?? []).map((question) => ({
+          ...question,
+          url: question.url?.replace(placeholder, caseId),
+          markdown: question.markdown?.replaceAll(placeholder, caseId),
+          markdown_cy: question.markdown_cy?.replaceAll(placeholder, caseId),
+        }));
 
         // Add Extra options to qualifying question
         this.addExtraOptionsToQualifyingQuestion(

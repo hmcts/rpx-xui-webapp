@@ -850,17 +850,17 @@ describe('QueryManagementContainerComponent', () => {
     });
 
     describe('Qualifying question placeholders', () => {
-      const markdown = (placeholder) =>
-        `<a href="query-management/query/${placeholder}">an anchor</a>
-         <a href="query-management/query/${placeholder}">another anchor</a>
-         <a href="query-management/query/${placeholder}">yet another anchor</a>`;
-
-      const qualifyingQuestions = {
-        TestAddressBookCase: [
-          { name: 'Question 1', markdown: markdown('${[CASE_REFERENCE]}'), url: '' },
-          { name: 'Question 2', markdown: markdown('${[CASE_REFERENCE]}'), url: '' },
-        ],
-      };
+      const qualifyingQuestions = JSON.parse(`{
+        "TestAddressBookCase": [
+          {
+            "name": "Has my hearing bundle been received?",
+            "markdown": "<a href='/query-management/query/\${[CASE_REFERENCE]}/raiseAQuery'>Raise a query for \${[CASE_REFERENCE]}</a>",
+            "markdown_cy": "Gwiriwch y Dogfennau ar gyfer \${[CASE_REFERENCE]}.",
+            "url": "/query-management/query/\${[CASE_REFERENCE]}/raiseAQuery"
+          },
+          { "name": "Read information only", "markdown": "Check Documents.", "url": "" }
+        ]
+      }`);
 
       beforeEach(() => {
         mockFeatureToggleService.getValue.and.returnValue(of(qualifyingQuestions));
@@ -868,10 +868,13 @@ describe('QueryManagementContainerComponent', () => {
         fixture.detectChanges();
       });
 
-      it('should replace all instances of ${[CASE_REFERENCE]} with the case id', () => {
-        component.qualifyingQuestions$.subscribe((qualifyingQuestions) => {
-          expect(qualifyingQuestions[0].markdown).toBe(markdown('123'));
-          expect(qualifyingQuestions[1].markdown).toBe(markdown('123'));
+      it('substitutes every case reference in English and Welsh guidance and in the destination URL', (done) => {
+        component.qualifyingQuestions$.subscribe((questions) => {
+          expect(questions[0].markdown).toBe("<a href='/query-management/query/123/raiseAQuery'>Raise a query for 123</a>");
+          expect(questions[0].markdown_cy).toBe('Gwiriwch y Dogfennau ar gyfer 123.');
+          expect(questions[0].url).toBe('/query-management/query/123/raiseAQuery');
+          expect(questions[1].url).toBe('');
+          done();
         });
       });
     });

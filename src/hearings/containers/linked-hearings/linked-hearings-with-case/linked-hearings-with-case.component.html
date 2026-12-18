@@ -210,17 +210,20 @@
 
 @if (!showSpinner && (showIncorrectLinkReasonMessage || !linkedCases?.length || !isHearingsAvailable)) {
   <div class="no-linked-cases">
-    <p*ngIf="showIncorrectLinkReasonMessage">
-    {{
-      "There are linked cases, but none have the 'Linked for a hearing' reason. Check the reasons for these cases in the 'Linked cases' tab."
-        | rpxTranslate
-    }}
-  </p>
-  <p *ngIf="!showIncorrectLinkReasonMessage">
-      {{ 'You can only link to hearings from other linked cases.' | rpxTranslate }} <br />{{
-        "Case links can be created from the 'Linked cases' tab, any cases linked for a hearing must have the 'Linked for a hearing' reason."
-      }}
-    </p>
+    @if (showIncorrectLinkReasonMessage) {
+      <p>
+        {{
+          "There are linked cases, but none have the 'Linked for a hearing' reason. Check the reasons for these cases in the 'Linked cases' tab."
+            | rpxTranslate
+        }}
+      </p>
+    } @else {
+      <p>
+        {{ 'You can only link to hearings from other linked cases.' | rpxTranslate }} <br />{{
+          "Case links can be created from the 'Linked cases' tab, any cases linked for a hearing must have the 'Linked for a hearing' reason."
+        }}
+      </p>
+    }
     <div class="govuk-button-group">
       <a href="#" class="govuk-link" (click)="onBack(); $event.preventDefault()">{{ 'Return to hearings' | rpxTranslate }}</a>
     </div>

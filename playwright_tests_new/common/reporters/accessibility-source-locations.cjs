@@ -9,7 +9,8 @@ const { outcome } = require('./presentation/accessibility.cjs');
 const checkoutRoot = path.resolve(__dirname, '../../..');
 const accessibilityRoot = 'playwright_tests_new/E2E/utils/accessibility/';
 const headerFile = 'src/app/components/hmcts-global-header/hmcts-global-header.component.html';
-const titleFile = 'src/app/containers/app/app.component.ts';
+const appComponentFile = 'src/app/containers/app/app.component.ts';
+const titleFile = 'src/app/services/error-title/error-title.service.ts';
 const actualsRoot = 'src/hearings/containers/hearing-actuals/';
 const actualsTemplates = {
   'hearing actuals details': [
@@ -112,9 +113,9 @@ function analyseAccessibilitySources(entries, artifacts, sourceRoot = checkoutRo
         locations.push(
           ...locate(
             titleFile,
-            'this.titleService.setTitle(`${d.title} - HM Courts & Tribunals Service - GOV.UK`);',
+            'this.titleService.setTitle(title);',
             'product-owner',
-            'This is the shared browser-title writer. It reads route data; this identifies ownership, not proof that one global edit fixes every heading mismatch.'
+            'This is the shared browser-title writer. It combines the page h1 with the route title; this identifies ownership, not proof that one global edit fixes every heading mismatch.'
           )
         );
         if (entry.feature === 'access requests' && entry.pageState.startsWith('review access')) {
@@ -242,8 +243,8 @@ function analyseAccessibilitySources(entries, artifacts, sourceRoot = checkoutRo
           /(?:overflowing elements: |, )header \[0, 1020\]/.test(message);
         const globalStyles =
           matchingHeader &&
-          locate(titleFile, "styleUrls: ['./app.component.scss'],", 'product-owner', '').length === 1 &&
-          locate(titleFile, 'encapsulation: ViewEncapsulation.None,', 'product-owner', '').length === 1;
+          locate(appComponentFile, "styleUrls: ['./app.component.scss'],", 'product-owner', '').length === 1 &&
+          locate(appComponentFile, 'encapsulation: ViewEncapsulation.None,', 'product-owner', '').length === 1;
         if (globalStyles) {
           const headerMinimum = locate(
             stylesheet,

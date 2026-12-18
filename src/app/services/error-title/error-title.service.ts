@@ -1,86 +1,91 @@
-import { DOCUMENT } from '@angular/common';
-import { Inject, Injectable, NgZone, OnDestroy } from '@angular/core';
+import { Injectable, NgZone, OnDestroy } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 
-export const ERROR_TITLE_PREFIX = 'Error: ';
-const ERROR_SUMMARY_SELECTOR = '.govuk-error-summary';
+const SERVICE_SUFFIX = ' - HM Courts & Tribunals Service - GOV.UK';
+// Titles are kept in browser history, so headings showing case or personal data must not be used.
+// Add data-private-heading to any h1 that shows such data.
+const PRIVATE_HEADINGS = '[data-private-heading], ccd-case-header, ccd-label-field, ccd-markdown';
+const CASE_REFERENCE = /\d{4}[\s-]?\d{4}/;
 
 /**
- * GOV.UK pattern: while a page shows an error summary, its document title starts with "Error: ".
- *
- * Error summaries are rendered by many webapp, toolkit and common-lib components, so instead of
- * each one managing the title, this service watches the DOM and adds or removes the prefix
- * whenever a visible error summary appears or disappears. Components that already add the prefix
- * themselves are unaffected because the prefix is only ever applied once.
+ * Keeps the document title in the GOV.UK format: "Error: <h1> - <route title> - <service>".
+ * It watches the page because headings and error summaries are rendered by many components and libraries.
  */
 @Injectable({ providedIn: 'root' })
 export class ErrorTitleService implements OnDestroy {
-  private observer: MutationObserver | null = null;
-  private scheduled = false;
+  private observer: MutationObserver;
+  private syncPending = false;
+  private routeTitle = '';
 
   constructor(
     private readonly titleService: Title,
-    private readonly zone: NgZone,
-    @Inject(DOCUMENT) private readonly document: Document
+    private readonly zone: NgZone
   ) {}
 
   public start(): void {
-    const view = this.document.defaultView;
-    if (this.observer || !this.document.body || !view || typeof view.MutationObserver === 'undefined') {
-      return;
-    }
-    // Run outside Angular so DOM mutations don't trigger extra change detection cycles.
+    // The observer must be created outside Angular, so that page changes don't trigger extra change detection.
     this.zone.runOutsideAngular(() => {
-      this.observer = new view.MutationObserver(() => this.scheduleSync());
-      this.observer.observe(this.document.body, {
-        childList: true,
-        subtree: true,
-        attributes: true,
-        attributeFilter: ['class', 'hidden', 'style'],
-      });
-      // The <title> text is replaced on every route change, so re-apply the prefix when it changes.
-      const titleElement = this.document.querySelector('title');
-      if (titleElement) {
-        this.observer.observe(titleElement, { childList: true, characterData: true, subtree: true });
-      }
+      const changes = { childList: true, characterData: true, subtree: true };
+      this.observer = new MutationObserver(() => this.syncOnNextFrame());
+      this.observer.observe(document.body, { ...changes, attributeFilter: ['class', 'hidden', 'style'] });
+      this.observer.observe(document.querySelector('title'), changes);
     });
-    this.sync();
   }
 
   public ngOnDestroy(): void {
     this.observer?.disconnect();
-    this.observer = null;
+  }
+
+  public setRouteTitle(title: string): void {
+    this.routeTitle = tidy(`${title}${SERVICE_SUFFIX}`);
+    this.titleService.setTitle(this.routeTitle);
   }
 
   public sync(): void {
-    this.scheduled = false;
-    const hasError = this.hasVisibleErrorSummary();
-    const title = this.titleService.getTitle();
-    const hasPrefix = title.startsWith(ERROR_TITLE_PREFIX);
-    if (hasError && !hasPrefix) {
-      this.titleService.setTitle(`${ERROR_TITLE_PREFIX}${title}`);
-    } else if (!hasError && hasPrefix) {
-      this.titleService.setTitle(title.slice(ERROR_TITLE_PREFIX.length));
+    const currentTitle = this.titleService.getTitle();
+    let title = currentTitle.replace(/^Error: /, '');
+    // Other titles, such as the media viewer's document name, are left alone.
+    if (this.routeTitle && title.endsWith(SERVICE_SUFFIX)) {
+      title = this.headingPrefix() + this.routeTitle;
+    }
+    if (visibleElements('.govuk-error-summary').length) {
+      title = `Error: ${title}`;
+    }
+    if (title !== currentTitle) {
+      this.titleService.setTitle(title);
     }
   }
 
-  private scheduleSync(): void {
-    if (this.scheduled) {
+  private headingPrefix(): string {
+    const [h1, ...otherH1s] = visibleElements('h1');
+    // With several h1s there is no single heading that identifies the page.
+    if (!h1 || otherH1s.length || h1.closest(PRIVATE_HEADINGS)) {
+      return '';
+    }
+    const heading = tidy(h1.textContent);
+    const alreadyInTitle = this.routeTitle.toLowerCase().startsWith(`${heading.toLowerCase()} `);
+    return !heading || alreadyInTitle || CASE_REFERENCE.test(heading) ? '' : `${heading} - `;
+  }
+
+  private syncOnNextFrame(): void {
+    if (this.syncPending) {
       return;
     }
-    this.scheduled = true;
-    const view = this.document.defaultView;
-    if (view?.requestAnimationFrame) {
-      view.requestAnimationFrame(() => this.sync());
-    } else {
-      setTimeout(() => this.sync());
-    }
+    this.syncPending = true;
+    requestAnimationFrame(() => {
+      this.syncPending = false;
+      this.sync();
+    });
   }
+}
 
-  private hasVisibleErrorSummary(): boolean {
-    const summaries = this.document.querySelectorAll<HTMLElement>(ERROR_SUMMARY_SELECTOR);
-    return Array.from(summaries).some((summary) => summary.getClientRects().length > 0);
-  }
+function visibleElements(selector: string): Element[] {
+  return Array.from(document.querySelectorAll(selector)).filter((element) => element.getClientRects().length > 0);
+}
+
+/** Matches how browsers tidy document.title, so that the title can be compared with it. */
+function tidy(text: string): string {
+  return text.replace(/\s+/g, ' ').trim();
 }
 
 export function initializeErrorTitle(errorTitleService: ErrorTitleService): () => void {

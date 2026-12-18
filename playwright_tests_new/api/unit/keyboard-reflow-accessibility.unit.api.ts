@@ -63,6 +63,21 @@ test.describe('keyboard accessibility engine', { tag: '@svc-internal' }, () => {
     expect(evidence.findings).toEqual([expect.objectContaining({ rule: 'focus-not-visible', selector: '#invisible-focus' })]);
   });
 
+  test('accepts a tab that shows focus on its inner label and reports one that does not', async ({ page: browserPage }) => {
+    await browserPage.setContent(
+      page(
+        '<div role="tablist"><div role="tab" id="visible-tab" tabindex="0"><span>Tasks</span></div><div role="tab" id="invisible-tab" tabindex="0"><span>Hearings</span></div></div>',
+        `${GOOD_FOCUS_STYLE} [role="tab"] { outline: none; } #visible-tab:focus span { background: #fd0; }`
+      )
+    );
+
+    const evidence = await collectKeyboardAccessibilityFindings(browserPage);
+
+    expect(evidence.findings.filter((finding) => finding.rule === 'focus-not-visible')).toEqual([
+      expect.objectContaining({ selector: '#invisible-tab' }),
+    ]);
+  });
+
   test('reports a focused control that is entirely covered by other content', async ({ page: browserPage }) => {
     await browserPage.setContent(
       page(

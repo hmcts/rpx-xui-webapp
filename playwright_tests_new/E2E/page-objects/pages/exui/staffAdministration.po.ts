@@ -40,7 +40,8 @@ export class StaffAdministrationPage {
   readonly secondPage = this.page
     // The shared pagination renders anchors without href, so they have no implicit link role.
     .locator('exui-staff-user-list xuilib-hmcts-pagination a.hmcts-pagination__link')
-    .filter({ hasText: /^page\s+2$/i });
+    .filter({ hasText: /^page\s+2$/i })
+    .or(this.page.locator('exui-staff-user-list #pagination-label a').filter({ hasText: /^page\s+2$/i }));
   readonly missingPrimaryLocationError = this.page.locator('#location-required-error');
   readonly noResults = this.page.locator('#user-list-no-results');
 

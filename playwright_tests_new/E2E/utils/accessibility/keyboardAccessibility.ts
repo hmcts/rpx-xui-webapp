@@ -280,6 +280,8 @@ async function prepareTraversal(page: Page, focusOnly: boolean): Promise<void> {
         styleKey(label, '::before'),
         styleKey(label, '::after'),
         styleKey(element.parentElement),
+        // Composite widgets such as Material tabs draw focus on their inner text, not on the focused element.
+        ...(element.matches('[role="tab"]') ? Array.from(element.querySelectorAll('*'), (child) => styleKey(child)) : []),
       ].join('#');
     };
     for (const element of Array.from(

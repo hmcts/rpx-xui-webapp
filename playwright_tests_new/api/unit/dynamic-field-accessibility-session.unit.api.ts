@@ -3,6 +3,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { expect, test } from '@playwright/test';
 import ts from 'typescript';
+import { setupCcdProfileMockRoute } from '../../integration/helpers/ccdProfileMockRoute.helper';
 
 // Load the actual helper with scoped dependency fakes: no captured sessions, network or browser.
 test.describe('dynamic field mock session selection', { tag: '@svc-internal' }, () => {
@@ -24,6 +25,7 @@ test.describe('dynamic field mock session selection', { tag: '@svc-internal' }, 
           if (specifier.endsWith('/sessionCapture')) {
             return { applySessionCookies: async (_page: unknown, user: string) => calls.push(`cookies:${user}`) };
           }
+          if (specifier === './ccdProfileMockRoute.helper') return { setupCcdProfileMockRoute };
           if (specifier.endsWith('/hearings.mock')) return { buildHearingsUserDetailsMock: () => userDetails };
           if (specifier.endsWith('/dynamicFieldConfig.mock')) return { dynamicFieldConfigCaseData: () => trigger };
           throw new Error(`Unexpected helper dependency: ${specifier}`);
@@ -48,6 +50,7 @@ test.describe('dynamic field mock session selection', { tag: '@svc-internal' }, 
         'ready:Case title:visible',
       ]);
       expect([...routes.keys()]).toEqual([
+        '**/data/internal/profile*',
         '**/api/user/details*',
         '**/data/internal/case-types/xuiTestJurisdiction/event-triggers/createCase*',
         '**/data/case-types/xuiTestJurisdiction/validate*',
@@ -59,8 +62,9 @@ test.describe('dynamic field mock session selection', { tag: '@svc-internal' }, 
           fulfill: async (response: { status: number; body: string }) => responses.push(response),
         });
       }
-      expect(responses.map((response) => response.status)).toEqual([200, 200, 200]);
+      expect(responses.map((response) => response.status)).toEqual([200, 200, 200, 200]);
       expect(responses.map((response) => JSON.parse(response.body))).toEqual([
+        { user: { idam: userDetails.userInfo }, channels: [], jurisdictions: [] },
         userDetails,
         trigger,
         { data: { CaseTitle: 'Retained value' }, _links: { self: { href: '/validate' } } },

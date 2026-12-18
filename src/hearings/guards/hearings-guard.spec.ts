@@ -2,6 +2,7 @@ import { Store } from '@ngrx/store';
 import { cold } from 'jasmine-marbles';
 import { UserDetails } from '../../app/models';
 import * as fromAppStore from '../../app/store';
+import { SessionStorageService } from '../../app/services/session-storage/session-storage.service';
 import { FeatureVariation } from '../../cases/models/feature-variation.model';
 import { HearingsGuard } from './hearings-guard';
 import { HearingJurisdictionConfigService } from 'src/app/services/hearing-jurisdiction-config/hearing-jurisdiction-config.service';
@@ -100,8 +101,11 @@ describe('HearingsGuard', () => {
   let caseNotifierMock: CaseNotifier;
   let routerMock: jasmine.SpyObj<Router>;
 
+  let sessionStorageMock: jasmine.SpyObj<SessionStorageService>;
+
   beforeEach(() => {
-    routerMock = jasmine.createSpyObj<Router>('router', ['navigate']);
+    sessionStorageMock = jasmine.createSpyObj<SessionStorageService>('sessionStorage', ['getItem']);
+    routerMock = jasmine.createSpyObj<Router>('router', ['navigate', 'getCurrentNavigation']);
     storeMock = jasmine.createSpyObj<Store<fromAppStore.State>>('store', ['pipe', 'select']);
     hearingJurisdictionConfigMock = jasmine.createSpyObj<HearingJurisdictionConfigService>('hearingJurisdictionConfigService', [
       'getHearingJurisdictionsConfig',
@@ -112,7 +116,7 @@ describe('HearingsGuard', () => {
   it('guard truthy', () => {
     storeMock.pipe.and.returnValue(of(USER));
     storeMock.select.and.returnValue(of(CASE_INFO));
-    hearingsGuard = new HearingsGuard(storeMock, hearingJurisdictionConfigMock, storeMock, routerMock);
+    hearingsGuard = new HearingsGuard(storeMock, hearingJurisdictionConfigMock, storeMock, routerMock, sessionStorageMock);
     expect(hearingsGuard).toBeTruthy();
   });
 
@@ -122,7 +126,7 @@ describe('HearingsGuard', () => {
 
     hearingJurisdictionConfigMock.getHearingJurisdictionsConfig.and.returnValue(of([]));
     caseNotifierMock.caseView = of(CASE_VIEW);
-    hearingsGuard = new HearingsGuard(storeMock, hearingJurisdictionConfigMock, storeMock, routerMock);
+    hearingsGuard = new HearingsGuard(storeMock, hearingJurisdictionConfigMock, storeMock, routerMock, sessionStorageMock);
     const result$ = hearingsGuard.hasMatchedPermissions();
     const canActive = false;
     const expected = cold('(b|)', { b: canActive });
@@ -135,7 +139,7 @@ describe('HearingsGuard', () => {
     hearingJurisdictionConfigMock.getHearingJurisdictionsConfig.and.returnValue(of(FEATURE_FLAG));
     caseNotifierMock = jasmine.createSpyObj<CaseNotifier>('caseNotifier', [], { caseView: of(CASE_VIEW_INV2) });
 
-    hearingsGuard = new HearingsGuard(storeMock, hearingJurisdictionConfigMock, storeMock, routerMock);
+    hearingsGuard = new HearingsGuard(storeMock, hearingJurisdictionConfigMock, storeMock, routerMock, sessionStorageMock);
     const result$ = hearingsGuard.hasMatchedPermissions();
     const canActive = false;
     const expected = cold('(b|)', { b: canActive });
@@ -147,7 +151,7 @@ describe('HearingsGuard', () => {
     storeMock.select.and.returnValue(of(CASE_INFO_INVALID));
     hearingJurisdictionConfigMock.getHearingJurisdictionsConfig.and.returnValue(of(FEATURE_FLAG));
     caseNotifierMock = jasmine.createSpyObj<CaseNotifier>('caseNotifier', [], { caseView: of(CASE_VIEW_INV) });
-    hearingsGuard = new HearingsGuard(storeMock, hearingJurisdictionConfigMock, storeMock, routerMock);
+    hearingsGuard = new HearingsGuard(storeMock, hearingJurisdictionConfigMock, storeMock, routerMock, sessionStorageMock);
     const result$ = hearingsGuard.hasMatchedPermissions();
     const canActive = false;
     const expected = cold('(b|)', { b: canActive });
@@ -159,7 +163,7 @@ describe('HearingsGuard', () => {
     storeMock.select.and.returnValue(of(CASE_INFO_INVALID));
     hearingJurisdictionConfigMock.getHearingJurisdictionsConfig.and.returnValue(of(FEATURE_FLAG));
     caseNotifierMock = jasmine.createSpyObj<CaseNotifier>('caseNotifier', [], { caseView: of(CASE_VIEW_INV) });
-    hearingsGuard = new HearingsGuard(storeMock, hearingJurisdictionConfigMock, storeMock, routerMock);
+    hearingsGuard = new HearingsGuard(storeMock, hearingJurisdictionConfigMock, storeMock, routerMock, sessionStorageMock);
     const result$ = hearingsGuard.hasMatchedPermissions();
     const canActive = false;
     const expected = cold('(b|)', { b: canActive });
@@ -170,7 +174,7 @@ describe('HearingsGuard', () => {
     storeMock.pipe.and.returnValue(of(USER));
     storeMock.select.and.returnValue(of(CASE_INFO));
     hearingJurisdictionConfigMock.getHearingJurisdictionsConfig.and.returnValue(of(FEATURE_FLAG));
-    hearingsGuard = new HearingsGuard(storeMock, hearingJurisdictionConfigMock, storeMock, routerMock);
+    hearingsGuard = new HearingsGuard(storeMock, hearingJurisdictionConfigMock, storeMock, routerMock, sessionStorageMock);
     const result$ = hearingsGuard.hasMatchedPermissions();
     const canActive = true;
     const expected = cold('(b|)', { b: canActive });

@@ -4,7 +4,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const LABELS = new Set(['API', 'E2E', 'Integration']);
+const LABELS = new Set(['API', 'E2E', 'Integration', 'Postcode']);
 const MAX_REPORT_BYTES = 20 * 1024 * 1024;
 const MAX_ATTACHMENT_BYTES = 1024 * 1024;
 const MAX_MESSAGE_LENGTH = 2800;
@@ -90,7 +90,7 @@ function problem(result, label, root) {
   }
   if (observations.size) {
     const details = [...observations].sort().slice(0, 3).join(', ');
-    return `${details} observed${observations.size > 3 ? ', further request errors' : ''}; cause unconfirmed${label !== 'E2E' ? ' (may include mocked responses)' : ''}`;
+    return `${details} observed${observations.size > 3 ? ', further request errors' : ''}; cause unconfirmed${label === 'API' || label === 'Integration' ? ' (may include mocked responses)' : ''}`;
   }
   if (result.status === 'timedOut') return 'test timed out; cause unconfirmed';
   if (errors.some((error) => /expect\(|AssertionError|Expected:|Received:/.test(error.message || ''))) {

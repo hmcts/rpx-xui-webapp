@@ -3196,9 +3196,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@hmcts/ccd-case-ui-toolkit@npm:7.4.31":
-  version: 7.4.31
-  resolution: "@hmcts/ccd-case-ui-toolkit@npm:7.4.31"
+"@hmcts/ccd-case-ui-toolkit@npm:7.4.33":
+  version: 7.4.33
+  resolution: "@hmcts/ccd-case-ui-toolkit@npm:7.4.33"
   dependencies:
     "@edium/fsm": "npm:^3.0.2"
     "@hmcts/ccpay-web-component": "npm:6.5.28"
@@ -3245,7 +3245,7 @@ __metadata:
     rxjs-compat: ^6.6.7
     underscore: ^1.9.1
     zone.js: ^0.15.1
-  checksum: 10/ba95c0574fb943a56425e3bea2ca355c4635c260a3c222640fd0e7da082f6a1943408a0bc21e5802ae35b281633b47b44e802d1dfb561feb0ba44c32e26da860
+  checksum: 10/87110a6cb2075b7750ee280e855121ac8cabc1e0899c78b461193056f298670fdeaba0ea9d889d4fed0876bea237caef804266261b1024e38476d4ec48e6f59c
   languageName: node
   linkType: hard
 
@@ -3354,9 +3354,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@hmcts/rpx-xui-common-lib@npm:3.2.30":
-  version: 3.2.30
-  resolution: "@hmcts/rpx-xui-common-lib@npm:3.2.30"
+"@hmcts/rpx-xui-common-lib@npm:3.2.31":
+  version: 3.2.31
+  resolution: "@hmcts/rpx-xui-common-lib@npm:3.2.31"
   dependencies:
     dompurify: "npm:^3.5.0"
     govuk-frontend: "npm:5.13.0"
@@ -3380,7 +3380,7 @@ __metadata:
     rpx-xui-translation: 1.2.19
     rxjs: ^7.8.1
     zone.js: ~0.15.1
-  checksum: 10/0a8b7203078bb6c1825a8a154f1c3c05a4e23dcf1511a5b7fe1182b546f4385ee96b38e1a0bfa09c653a5bd713f665a0f9a0c94a3570fc5b7823d358b6cab828
+  checksum: 10/32c418afbe5eb65b5867f118e77095b05e4c5083a6ff76852ecbb466d05ca65bab85ae825eba99f4df368c178874b25f1e80cfd1988645807f5ba391763deb34
   languageName: node
   linkType: hard
 
@@ -8647,8 +8647,8 @@ __metadata:
   linkType: hard
 
 "accessibility-checker@npm:^4.0.0":
-  version: 4.0.35
-  resolution: "accessibility-checker@npm:4.0.35"
+  version: 4.0.36
+  resolution: "accessibility-checker@npm:4.0.36"
   dependencies:
     "@ibm/telemetry-js": "npm:^1.9.1"
     chromedriver: "npm:*"
@@ -8658,7 +8658,7 @@ __metadata:
     write-excel-file: "npm:^4.1.1"
   bin:
     achecker: bin/achecker.js
-  checksum: 10/d93070f52044ad690062afe46475712cc61202f4ae153fde523a0d91c546620eaab1360bfb9ebb22c0394ef307b8cd7988efa6cdfaaf58a05313d89716701706
+  checksum: 10/86421ec341bab5a541b63741824b884cd24736cc0c8368a503dcf9c999b9d412b648de964c223fb004122cbfa91d1390b5741d19fec71cd7663f940576df4f86
   languageName: node
   linkType: hard
 
@@ -13154,16 +13154,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"form-data@npm:4.0.6":
-  version: 4.0.6
-  resolution: "form-data@npm:4.0.6"
+"form-data@npm:4.0.7":
+  version: 4.0.7
+  resolution: "form-data@npm:4.0.7"
   dependencies:
     asynckit: "npm:^0.4.0"
     combined-stream: "npm:^1.0.8"
     es-set-tostringtag: "npm:^2.1.0"
     hasown: "npm:^2.0.4"
     mime-types: "npm:^2.1.35"
-  checksum: 10/de6614c8537c92fa5fa3ee7e827758f98f5a9c033f348b7de81855ef36e5cb867e75d9f405d9483ab8d724a4a20d4e79926a299fa8dbba38f530eb659f0884e4
+  checksum: 10/052b35b7e49a86cecea8d746f76758a1c9a5d0e22b9e6a7fa6073db0a486bcbf8d838471d5d3a051dbb97295a07314f6fca3e7db72531688695f2555b3fb4725
   languageName: node
   linkType: hard
 
@@ -13548,14 +13548,14 @@ __metadata:
   linkType: hard
 
 "global-agent@npm:^4.1.3":
-  version: 4.1.8
-  resolution: "global-agent@npm:4.1.8"
+  version: 4.1.10
+  resolution: "global-agent@npm:4.1.10"
   dependencies:
     globalthis: "npm:^1.0.2"
     matcher: "npm:^4.0.0"
     semver: "npm:^7.3.5"
     serialize-error: "npm:^8.1.0"
-  checksum: 10/4ba6becbe7359893d29b98bfe6e0cd6fc2d0f91ef87073f06e3ce764c5b4c3fac52acdeeb91cd8b41bc84c44cda14abc908cf9bb4fa41f48453ebd9239d2f56c
+  checksum: 10/fadd58f6c468cdbf9e6c45968814231f64b16ac0789af20af533d188ab47e0881fbfe7ce69a685d03b7f764cefb91bda7cd6e4a98978d0dc4eecbd2230e1ec81
   languageName: node
   linkType: hard
 
@@ -16373,12 +16373,12 @@ __metadata:
   linkType: hard
 
 "minimatch@npm:^11.0.1, minimatch@npm:^11.0.5, minimatch@npm:^11.0.8":
-  version: 11.0.12
-  resolution: "minimatch@npm:11.0.12"
+  version: 11.0.13
+  resolution: "minimatch@npm:11.0.13"
   dependencies:
     "@isaacs/nonrecursive-glob-match": "npm:^1.1.0"
     brace-expansion: "npm:^5.0.12"
-  checksum: 10/e91cdc9fd73db09df01fac0265684b51afac62b45b99ffc4939f608b28ef6b2c4372d85e4ca3bf9198cd88c168edf385755746056842deeeec05befc5362867c
+  checksum: 10/346d13e4cfe73ea23a0f4a83923ed43e1c9e7cf2e64fa5c1d39fc95626a8cbf95735bc95fab6d40c19f047701224b7070317518ef972edd0e617ad2439618bd4
   languageName: node
   linkType: hard
 
@@ -19713,13 +19713,13 @@ __metadata:
     "@eslint-community/eslint-plugin-eslint-comments": "npm:^4.8.1"
     "@eslint/js": "npm:^9.39.5"
     "@faker-js/faker": "npm:^9.2.0"
-    "@hmcts/ccd-case-ui-toolkit": "npm:7.4.31"
+    "@hmcts/ccd-case-ui-toolkit": "npm:7.4.33"
     "@hmcts/ccpay-web-component": "npm:6.5.28"
     "@hmcts/media-viewer": "npm:4.2.50"
     "@hmcts/nodejs-healthcheck": "npm:^1.8.6"
     "@hmcts/playwright-common": "npm:1.1.8"
     "@hmcts/properties-volume": "npm:^1.4.1"
-    "@hmcts/rpx-xui-common-lib": "npm:3.2.30"
+    "@hmcts/rpx-xui-common-lib": "npm:3.2.31"
     "@hmcts/rpx-xui-node-lib": "npm:2.30.36"
     "@microsoft/applicationinsights-web": "npm:^3.4.3"
     "@ng-idle/core": "npm:^16.0.0"
@@ -20040,7 +20040,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"schema-utils@npm:^4.0.0, schema-utils@npm:^4.2.0, schema-utils@npm:^4.3.0, schema-utils@npm:^4.5.0, schema-utils@npm:^4.8.5":
+"schema-utils@npm:^4.0.0, schema-utils@npm:^4.2.0, schema-utils@npm:^4.3.0, schema-utils@npm:^4.8.5":
   version: 4.8.6
   resolution: "schema-utils@npm:4.8.6"
   dependencies:
@@ -20056,6 +20056,25 @@ __metadata:
   bin:
     schema-utils: bin/schema-utils.js
   checksum: 10/ce480f9bf9b34fa64da00e12fadc87d9b8680b5be3fcf8b9b5e78d76dafc07edc72ed6f907bbf88881c9c23cc0f6f5a674fa6ff836823d41535758c303f8fb23
+  languageName: node
+  linkType: hard
+
+"schema-utils@npm:^4.5.0":
+  version: 4.8.5
+  resolution: "schema-utils@npm:4.8.5"
+  dependencies:
+    "@types/json-schema": "npm:^7.0.15"
+    ajv: "npm:^8.20.0"
+    ajv-formats: "npm:^3.0.1"
+    ajv-keywords: "npm:^5.1.0"
+  peerDependencies:
+    webpack: ^5.0.0
+  peerDependenciesMeta:
+    webpack:
+      optional: true
+  bin:
+    schema-utils: bin/schema-utils.js
+  checksum: 10/0fea044272b4f5765ffe242f9c1b25d7034b01b921d251230a138ca332e87bf9e0c4369c4b037780300a79c26dc24850307b0ef2511ba0465190c70c9dad4551
   languageName: node
   linkType: hard
 

@@ -1,5 +1,6 @@
 <xuilib-loading-spinner *ngIf="showSpinner$ | async"></xuilib-loading-spinner>
 <div class="govuk-tabs__panel">
+  <p *ngIf="requestError" class="govuk-body" role="alert">{{ requestError }}</p>
   <div class="govuk-width-container" *ngIf="serverError">
     <div class="govuk-main-wrapper">
       <p class="govuk-body">{{ serverError.message }}</p>
@@ -29,6 +30,8 @@
         *ngIf="hasRequestAction"
         href="#"
         role="button"
+        [attr.aria-disabled]="isRequestLoading"
+        [attr.aria-busy]="isRequestLoading"
         draggable="false"
         class="govuk-button govuk-button--start"
         data-module="govuk-button"

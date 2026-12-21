@@ -6,13 +6,15 @@ import { ActivatedRoute, convertToParamMap, NavigationEnd, Router } from '@angul
 import { RouterTestingModule } from '@angular/router/testing';
 import { CaseNotifier, CasesService, CaseView, LoadingService } from '@hmcts/ccd-case-ui-toolkit';
 import { Store } from '@ngrx/store';
-import { provideMockStore } from '@ngrx/store/testing';
+import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import moment from 'moment';
 import { BehaviorSubject, Observable, of, Subject } from 'rxjs';
 import { SessionStorageService } from '../../../app/services';
 import { MockRpxTranslatePipe } from '../../../app/shared/test/mock-rpx-translate.pipe';
 import { HearingConditions } from '../../../hearings/models/hearingConditions';
 import { HearingDayScheduleModel } from '../../../hearings/models/hearingDaySchedule.model';
+import { HearingValuesStateData } from '../../../hearings/models/hearingValuesStateData';
+import { ServiceHearingValuesModel } from '../../../hearings/models/serviceHearingValues.model';
 import { HearingListModel } from '../../../hearings/models/hearingList.model';
 import { HearingListMainModel } from '../../../hearings/models/hearingListMain.model';
 import { HearingListViewModel } from '../../../hearings/models/hearingListView.model';
@@ -27,6 +29,11 @@ import {
 import { LovRefDataModel } from '../../../hearings/models/lovRefData.model';
 import { LovRefDataService } from '../../../hearings/services/lov-ref-data.service';
 import * as fromHearingStore from '../../../hearings/store';
+import { hearingValuesReducer } from '../../../hearings/store/reducers/hearing-values.reducer';
+import { CaseHearingsListComponent } from '../../components/case-hearings-list/case-hearings-list.component';
+import { HearingsPipesModule } from '../../../hearings/pipes/hearings.pipes.module';
+import { HearingsFeatureService } from '../../../hearings/services/hearings-feature.service';
+import { HearingsService } from '../../../hearings/services/hearings.service';
 import { CaseHearingsComponent } from './case-hearings.component';
 import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
 import { HearingsTelemetryService } from '../../../hearings/services/hearings-telemetry.service';
@@ -66,7 +73,7 @@ describe('CaseHearingsComponent', () => {
   let mockCaseNotifier: CaseNotifier;
 
   const HEARING_DAY_SCHEDULE_1: HearingDayScheduleModel = {
-    hearingStartDateTime: '',
+    hearingStartDateTime: null,
     hearingEndDateTime: '2021-05-04T16:00:00.000Z',
     listAssistSessionID: '0d22d836-b25a-11eb-a18c-f2d58a9b7ba5',
     hearingVenueId: 'venue 1',
@@ -77,7 +84,7 @@ describe('CaseHearingsComponent', () => {
   };
 
   const HEARING_DAY_SCHEDULE_2: HearingDayScheduleModel = {
-    hearingStartDateTime: '',
+    hearingStartDateTime: null,
     hearingEndDateTime: '2021-06-04T16:00:00.000Z',
     listAssistSessionID: '0d22d836-b25a-11eb-a18c-f2d58a9b7ba4',
     hearingVenueId: 'venue 2',
@@ -465,6 +472,9 @@ describe('CaseHearingsComponent', () => {
   const DEFAULT_CASE_INFO = { caseId: '1620409659381330', jurisdiction: 'CIVIL', caseType: 'CIVIL' };
 
   beforeEach(() => {
+    mockRouter.navigate.calls.reset();
+    mockRouter.navigated = true;
+    mockRouter.events = of();
     mockLovRefDataService = jasmine.createSpyObj('LovRefDataService', ['getListOfValues']);
     mockLovRefDataService.getListOfValues.and.returnValue(of(HEARING_TYPES_REF_DATA));
 
@@ -479,11 +489,13 @@ describe('CaseHearingsComponent', () => {
     mockCaseNotifier = new CaseNotifier(mockCasesService);
     mockCaseNotifier.caseView = new BehaviorSubject(cv).asObservable();
     TestBed.configureTestingModule({
-      declarations: [CaseHearingsComponent, MockRpxTranslatePipe],
+      declarations: [CaseHearingsComponent, CaseHearingsListComponent, MockRpxTranslatePipe],
       schemas: [CUSTOM_ELEMENTS_SCHEMA],
-      imports: [CommonModule, RouterTestingModule],
+      imports: [CommonModule, RouterTestingModule, HearingsPipesModule],
       providers: [
         LoadingService,
+        { provide: HearingsFeatureService, useValue: { hearingAmendmentsEnabled: () => of(false) } },
+        { provide: HearingsService, useValue: {} },
         { provide: HearingsTelemetryService, useValue: jasmine.createSpyObj('telemetry', ['recordAction']) },
         provideMockStore({ initialState }),
         {
@@ -548,7 +560,6 @@ describe('CaseHearingsComponent', () => {
       spyOn<any>(component, 'getCaseIdFromRouterState').and.returnValue('');
 
       component.hearingListLastErrorState$ = new Subject<any>().asObservable();
-      component.hearingValuesLastErrorState$ = new Subject<any>().asObservable();
       (mockRouter as any).navigated = true;
 
       component.ngOnInit();
@@ -882,7 +893,6 @@ describe('CaseHearingsComponent', () => {
   it('should create hearing request', () => {
     component.caseId = DEFAULT_CASE_INFO.caseId;
     const dispatchSpy = spyOn(mockStore, 'dispatch');
-    spyOn(mockStore, 'select').and.returnValue(of(null));
     const hearingCondition: HearingConditions = {
       mode: 'create',
       isInit: true,
@@ -890,9 +900,120 @@ describe('CaseHearingsComponent', () => {
     };
     component.createHearingRequest();
     expect(mockRouter.navigate).toHaveBeenCalledWith(['/', 'hearings', 'request']);
+    expect(component.requestError).toBeNull();
+    expect(dispatchSpy).not.toHaveBeenCalledWith(jasmine.any(fromHearingStore.LoadHearingValues));
     expect(dispatchSpy).toHaveBeenCalledWith(
       jasmine.objectContaining(new fromHearingStore.SaveHearingConditions(hearingCondition))
     );
+  });
+
+  describe('SHV failures', () => {
+    const failure = { status: 500, message: 'SHV unavailable' };
+    let valuesState: HearingValuesStateData;
+    let dispatchSpy: jasmine.Spy;
+
+    beforeEach(() => {
+      valuesState = hearingValuesReducer(undefined, new fromHearingStore.LoadHearingValuesFailure(failure));
+      (mockStore as MockStore).setState({
+        ...initialState,
+        hearings: { ...initialState.hearings, hearingValues: valuesState },
+      });
+      const reduceAction = (action: fromHearingStore.HearingValuesAction): void => {
+        valuesState = hearingValuesReducer(valuesState, action);
+        (mockStore as MockStore).setState({
+          ...initialState,
+          hearings: { ...initialState.hearings, hearingValues: valuesState },
+        });
+      };
+      dispatchSpy = spyOn(mockStore, 'dispatch').and.callFake(reduceAction as typeof mockStore.dispatch);
+      mockSessionStore.getItem.and.returnValue(JSON.stringify({ roles: ['hearing-manager'] }));
+      fixture.detectChanges();
+      mockStore.dispatch(new fromHearingStore.LoadHearingValuesFailure(failure));
+      fixture.detectChanges();
+    });
+
+    it('renders the hearings tables and IDs when SHV fails', () => {
+      expect(component.serverError).toBeNull();
+      expect(component.hearingStageOptions).toEqual([]);
+      expect(fixture.nativeElement.querySelectorAll('table').length).toBe(2);
+      expect(fixture.nativeElement.textContent).toContain(CASE_HEARING_1.hearingID);
+      expect(fixture.nativeElement.textContent).toContain(CASE_HEARING_1.hearingType);
+      expect(fixture.nativeElement.querySelector('[role="alert"]')).toBeNull();
+    });
+
+    it('renders the hearings tables when SHV succeeds', () => {
+      mockStore.dispatch(
+        new fromHearingStore.LoadHearingValuesSuccess(
+          initialState.hearings.hearingValues.serviceHearingValuesModel as ServiceHearingValuesModel
+        )
+      );
+      fixture.detectChanges();
+      expect(component.serverError).toBeNull();
+      expect(component.hearingStageOptions).toEqual(HEARING_TYPES_REF_DATA);
+      expect(fixture.nativeElement.querySelectorAll('table').length).toBe(2);
+      expect(fixture.nativeElement.textContent).toContain(CASE_HEARING_1.hearingID);
+    });
+
+    it('retries SHV and blocks the request journey with an error if it fails again', () => {
+      component.createHearingRequest();
+      expect(dispatchSpy).toHaveBeenCalledWith(
+        new fromHearingStore.LoadHearingValues({
+          jurisdictionId: 'CIVIL',
+          caseReference: DEFAULT_CASE_INFO.caseId,
+          caseType: 'CIVIL',
+        })
+      );
+      expect(component.isRequestLoading).toBeTrue();
+      expect(mockRouter.navigate).not.toHaveBeenCalled();
+      mockStore.dispatch(new fromHearingStore.LoadHearingValuesFailure(failure));
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('[role="alert"]').textContent).toContain(HearingSummaryEnum.BackendError);
+      expect(component.isRequestLoading).toBeFalse();
+      expect(mockRouter.navigate).not.toHaveBeenCalled();
+      expect(dispatchSpy).not.toHaveBeenCalledWith(jasmine.any(fromHearingStore.SaveHearingConditions));
+      expect(fixture.nativeElement.querySelectorAll('table').length).toBe(2);
+    });
+
+    it('allows a subsequent successful retry to enter the request journey without an error', () => {
+      component.createHearingRequest();
+      mockStore.dispatch(new fromHearingStore.LoadHearingValuesFailure(failure));
+      component.createHearingRequest();
+      expect(component.requestError).toBeNull();
+      expect(mockRouter.navigate).not.toHaveBeenCalled();
+      mockStore.dispatch(
+        new fromHearingStore.LoadHearingValuesSuccess(
+          initialState.hearings.hearingValues.serviceHearingValuesModel as ServiceHearingValuesModel
+        )
+      );
+      fixture.detectChanges();
+      expect(mockRouter.navigate).toHaveBeenCalledOnceWith(['/', 'hearings', 'request']);
+      expect(dispatchSpy).toHaveBeenCalledWith(jasmine.any(fromHearingStore.SaveHearingConditions));
+      expect(fixture.nativeElement.querySelector('[role="alert"]')).toBeNull();
+      expect(component.isRequestLoading).toBeFalse();
+    });
+
+    it('ignores repeated clicks while SHV is loading and cancels waiting on destroy', () => {
+      component.createHearingRequest();
+      dispatchSpy.calls.reset();
+      component.createHearingRequest();
+      expect(dispatchSpy).not.toHaveBeenCalled();
+      component.ngOnDestroy();
+      mockStore.dispatch(
+        new fromHearingStore.LoadHearingValuesSuccess(
+          initialState.hearings.hearingValues.serviceHearingValuesModel as ServiceHearingValuesModel
+        )
+      );
+      expect(mockRouter.navigate).not.toHaveBeenCalled();
+    });
+
+    it('continues to show a blocking error when the hearing list itself fails', () => {
+      component.hearingListLastErrorState$ = of(failure);
+      component.ngOnDestroy();
+      component.ngOnInit();
+      fixture.detectChanges();
+      expect(component.serverError.message).toBe(HearingSummaryEnum.BackendError);
+      expect(fixture.nativeElement.querySelectorAll('table').length).toBe(0);
+    });
   });
 
   it('should call the reloadhearings when reload clicked', () => {

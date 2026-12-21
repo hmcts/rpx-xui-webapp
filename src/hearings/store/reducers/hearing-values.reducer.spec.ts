@@ -150,6 +150,57 @@ describe('Hearing Values Reducer', () => {
       });
     });
 
+    it('tracks a pending load and clears its error until it completes', () => {
+      const load = new fromHearingValuesActions.LoadHearingValues(
+        { jurisdictionId: 'IA', caseReference: '123' },
+        { requestId: 'tab-load', redirectOnError: false }
+      );
+      const pending = fromHearingValuesReducer.hearingValuesReducer(
+        {
+          ...fromHearingValuesReducer.initialHearingValuesState,
+          lastError: { status: 500, message: 'Previous failure' },
+        },
+        load
+      );
+      expect(pending.isLoading).toBeTrue();
+      expect(pending.requestId).toBe('tab-load');
+      expect(pending.lastError).toBeNull();
+      const success = fromHearingValuesReducer.hearingValuesReducer(
+        pending,
+        new fromHearingValuesActions.LoadHearingValuesSuccess(SERVICE_HEARING_VALUES, 'tab-load')
+      );
+      expect(success.isLoading).toBeFalse();
+      expect(success.requestId).toBe('tab-load');
+      const failure = fromHearingValuesReducer.hearingValuesReducer(
+        pending,
+        new fromHearingValuesActions.LoadHearingValuesFailure({ status: 500, message: 'Failed' }, 'tab-load')
+      );
+      expect(failure.isLoading).toBeFalse();
+      expect(failure.requestId).toBe('tab-load');
+    });
+
+    it('ignores stale responses from a superseded load', () => {
+      const pending = fromHearingValuesReducer.hearingValuesReducer(
+        undefined,
+        new fromHearingValuesActions.LoadHearingValues(
+          { jurisdictionId: 'IA', caseReference: '123' },
+          { requestId: 'current-load' }
+        )
+      );
+      expect(
+        fromHearingValuesReducer.hearingValuesReducer(
+          pending,
+          new fromHearingValuesActions.LoadHearingValuesSuccess(SERVICE_HEARING_VALUES, 'old-load')
+        )
+      ).toBe(pending);
+      expect(
+        fromHearingValuesReducer.hearingValuesReducer(
+          pending,
+          new fromHearingValuesActions.LoadHearingValuesFailure({ status: 500, message: 'Failed' }, 'old-load')
+        )
+      ).toBe(pending);
+    });
+
     describe('Load service hearing values success action', () => {
       it('should set correct object', () => {
         const action = new fromHearingValuesActions.LoadHearingValuesSuccess(SERVICE_HEARING_VALUES);
@@ -172,7 +223,7 @@ describe('Hearing Values Reducer', () => {
         };
         const action = new fromHearingValuesActions.LoadHearingValuesFailure(initialHearingValuesState.lastError);
         const hearingsState = fromHearingValuesReducer.hearingValuesReducer(initialHearingValuesState, action);
-        expect(hearingsState).toEqual(initialHearingValuesState);
+        expect(hearingsState).toEqual({ ...fromHearingValuesReducer.initialHearingValuesState, ...initialHearingValuesState });
       });
 
       it('should return empty state on error after success', () => {
@@ -201,7 +252,7 @@ describe('Hearing Values Reducer', () => {
 
         const action2 = new fromHearingValuesActions.LoadHearingValuesFailure(ERROR_403);
         const hearingsState2 = fromHearingValuesReducer.hearingValuesReducer(currState, action2);
-        expect(hearingsState2).toEqual(finalState);
+        expect(hearingsState2).toEqual({ ...fromHearingValuesReducer.initialHearingValuesState, ...finalState });
       });
 
       it('should replace Hearing A values with Hearing B values', () => {

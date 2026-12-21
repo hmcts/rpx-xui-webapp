@@ -5,6 +5,8 @@ export const initialHearingValuesState: HearingValuesStateData = {
   serviceHearingValuesModel: null,
   caseInfo: null,
   lastError: null,
+  isLoading: false,
+  requestId: undefined,
 };
 
 export function hearingValuesReducer(
@@ -18,18 +20,34 @@ export function hearingValuesReducer(
         caseInfo: currentState.caseInfo,
       };
     }
+    case fromActions.LOAD_HEARING_VALUES: {
+      return {
+        ...currentState,
+        isLoading: true,
+        requestId: action.options?.requestId,
+        lastError: null,
+      };
+    }
     case fromActions.LOAD_HEARING_VALUES_SUCCESS: {
+      if (action.requestId !== currentState.requestId) {
+        return currentState;
+      }
       return {
         ...currentState,
         serviceHearingValuesModel: action.payload,
+        isLoading: false,
         lastError: null,
       };
     }
     case fromActions.LOAD_HEARING_VALUES_FAILURE: {
+      if (action.requestId !== currentState.requestId) {
+        return currentState;
+      }
       return {
         ...initialHearingValuesState,
         caseInfo: currentState.caseInfo,
         lastError: action.payload,
+        requestId: action.requestId,
       };
     }
     case fromActions.RESET_HEARING_VAUES_LAST_ERROR: {

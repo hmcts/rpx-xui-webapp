@@ -35,6 +35,9 @@ export class CaseHearingsListComponent implements OnInit, OnDestroy {
   @Input()
   public actions: Actions[];
 
+  @Input()
+  public runWithHearingValues: (action: () => void, refresh?: boolean) => void = (action) => action();
+
   public hasUpdateAction: boolean = false;
   public hasDeleteAction: boolean = false;
   public hasReadOnlyAction: boolean = false;
@@ -97,116 +100,119 @@ export class CaseHearingsListComponent implements OnInit, OnDestroy {
   }
 
   public addAndEdit(hearingID: string): void {
-    void this.router.navigate(['/', 'hearings', 'actuals', hearingID, 'hearing-actual-add-edit-summary'], {
-      state: { caseId: this.caseId },
+    this.runWithHearingValues(() => {
+      void this.router.navigate(['/', 'hearings', 'actuals', hearingID, 'hearing-actual-add-edit-summary'], {
+        state: { caseId: this.caseId },
+      });
     });
   }
 
   public cancelHearing(hearingID: string): void {
-    void this.router.navigate(['/', 'hearings', 'cancel', hearingID]);
+    this.runWithHearingValues(() => {
+      void this.router.navigate(['/', 'hearings', 'cancel', hearingID]);
+    });
   }
 
   public linkHearing(hearingID: string): void {
-    void this.router.navigate(['/', 'hearings', 'link', this.caseId, hearingID]);
+    this.runWithHearingValues(() => {
+      void this.router.navigate(['/', 'hearings', 'link', this.caseId, hearingID]);
+    });
   }
 
   public manageLinks(hearing: HearingListViewModel): void {
-    this.hearingStore.dispatch(
-      new fromHearingStore.LoadServiceLinkedCases({
-        jurisdictionId: this.jurisdictionId,
-        caseReference: this.caseId,
-        hearingId: hearing.hearingID,
-      })
-    );
-    this.hearingStore.dispatch(
-      new fromHearingStore.LoadLinkedHearingGroup({
-        groupId: hearing.hearingGroupRequestId,
-        hearingId: hearing.hearingID,
-        caseId: this.caseId,
-      })
-    );
-    void this.router.navigate(['/', 'hearings', 'manage-links', this.caseId, hearing.hearingGroupRequestId, hearing.hearingID]);
+    this.runWithHearingValues(() => {
+      this.hearingStore.dispatch(
+        new fromHearingStore.LoadServiceLinkedCases({
+          jurisdictionId: this.jurisdictionId,
+          caseReference: this.caseId,
+          hearingId: hearing.hearingID,
+        })
+      );
+      this.hearingStore.dispatch(
+        new fromHearingStore.LoadLinkedHearingGroup({
+          groupId: hearing.hearingGroupRequestId,
+          hearingId: hearing.hearingID,
+          caseId: this.caseId,
+        })
+      );
+      void this.router.navigate(['/', 'hearings', 'manage-links', this.caseId, hearing.hearingGroupRequestId, hearing.hearingID]);
+    });
   }
 
   public viewAndEdit(hearingID: string): void {
-    const hearingCondition: HearingConditions = {
-      mode: Mode.VIEW_EDIT,
-      isHearingAmendmentsEnabled: this.isHearingAmendmentsEnabled,
-    };
-    // Clear the in-memory objects for hearing amendments
-    this.hearingsService.propertiesUpdatedAutomatically = { pageless: {}, withinPage: {} };
-    this.hearingsService.propertiesUpdatedOnPageVisit = null;
-    // Save hearing conditions
-    this.hearingStore.dispatch(new fromHearingStore.SaveHearingConditions(hearingCondition));
-    // If hearing amendments enabled in Launch Darkly, then load the Service Hearing Values to get the latest
-    if (this.isHearingAmendmentsEnabled) {
-      this.hearingStore.dispatch(
-        new fromHearingStore.LoadHearingValues({
-          jurisdictionId: this.jurisdictionId,
-          caseReference: this.caseId,
-        })
-      );
-    }
-    // Set the navigation url based on the hearing amendments enabled Launch Darkly setting
-    const url = this.isHearingAmendmentsEnabled
-      ? '/hearings/request/hearing-view-summary'
-      : '/hearings/request/hearing-view-edit-summary';
-    // Load hearing request and navigate
-    this.loadHearingRequestAndRedirect(hearingID, url);
+    this.runWithHearingValues(() => {
+      const hearingCondition: HearingConditions = {
+        mode: Mode.VIEW_EDIT,
+        isHearingAmendmentsEnabled: this.isHearingAmendmentsEnabled,
+      };
+      // Clear the in-memory objects for hearing amendments
+      this.hearingsService.propertiesUpdatedAutomatically = { pageless: {}, withinPage: {} };
+      this.hearingsService.propertiesUpdatedOnPageVisit = null;
+      // Save hearing conditions
+      this.hearingStore.dispatch(new fromHearingStore.SaveHearingConditions(hearingCondition));
+      // Set the navigation url based on the hearing amendments enabled Launch Darkly setting
+      const url = this.isHearingAmendmentsEnabled
+        ? '/hearings/request/hearing-view-summary'
+        : '/hearings/request/hearing-view-edit-summary';
+      // Load hearing request and navigate
+      this.loadHearingRequestAndRedirect(hearingID, url);
+    }, this.isHearingAmendmentsEnabled);
   }
 
   public viewDetails(hearing: HearingListViewModel): void {
-    switch (hearing.exuiDisplayStatus) {
-      case EXUIDisplayStatusEnum.AWAITING_LISTING:
-      case EXUIDisplayStatusEnum.UPDATE_REQUESTED:
-      case EXUIDisplayStatusEnum.LISTED:
-        this.loadHearingRequestAndRedirect(hearing.hearingID, '/hearings/view/hearing-view-summary', this.caseId);
-        break;
-      case EXUIDisplayStatusEnum.CANCELLATION_REQUESTED:
-        this.loadHearingRequestAndRedirect(hearing.hearingID, '/hearings/view/hearing-cancellation-summary', this.caseId);
-        break;
-      case EXUIDisplayStatusEnum.CANCELLED:
-        this.loadHearingRequestAndRedirect(
-          hearing.hearingID,
-          `/hearings/view/hearing-cancelled-summary/${hearing.hearingID}`,
-          this.caseId,
-          this.canEditHearingActuals()
-        );
-        break;
-      case EXUIDisplayStatusEnum.COMPLETED:
-        this.loadHearingRequestAndRedirect(
-          hearing.hearingID,
-          `/hearings/view/hearing-completed-summary/${hearing.hearingID}`,
-          this.caseId,
-          this.canEditHearingActuals()
-        );
-        break;
-      case EXUIDisplayStatusEnum.ADJOURNED:
-        this.loadHearingRequestAndRedirect(
-          hearing.hearingID,
-          `/hearings/view/hearing-adjourned-summary/${hearing.hearingID}`,
-          this.caseId,
-          this.canEditHearingActuals()
-        );
-        break;
-      case EXUIDisplayStatusEnum.AWAITING_ACTUALS:
-        this.loadHearingRequestAndRedirect(
-          hearing.hearingID,
-          `/hearings/view/hearing-view-actuals-summary/${hearing.hearingID}`,
-          this.caseId
-        );
-        break;
-      case EXUIDisplayStatusEnum.FAILURE:
-        this.loadHearingRequestAndRedirect(
-          hearing.hearingID,
-          `/hearings/view/hearing-request-failed-summary/${hearing.hearingID}`,
-          this.caseId
-        );
-        break;
-      default:
-        void this.router.navigate(['/', 'hearings', 'view']);
-        break;
-    }
+    this.runWithHearingValues(() => {
+      switch (hearing.exuiDisplayStatus) {
+        case EXUIDisplayStatusEnum.AWAITING_LISTING:
+        case EXUIDisplayStatusEnum.UPDATE_REQUESTED:
+        case EXUIDisplayStatusEnum.LISTED:
+          this.loadHearingRequestAndRedirect(hearing.hearingID, '/hearings/view/hearing-view-summary', this.caseId);
+          break;
+        case EXUIDisplayStatusEnum.CANCELLATION_REQUESTED:
+          this.loadHearingRequestAndRedirect(hearing.hearingID, '/hearings/view/hearing-cancellation-summary', this.caseId);
+          break;
+        case EXUIDisplayStatusEnum.CANCELLED:
+          this.loadHearingRequestAndRedirect(
+            hearing.hearingID,
+            `/hearings/view/hearing-cancelled-summary/${hearing.hearingID}`,
+            this.caseId,
+            this.canEditHearingActuals()
+          );
+          break;
+        case EXUIDisplayStatusEnum.COMPLETED:
+          this.loadHearingRequestAndRedirect(
+            hearing.hearingID,
+            `/hearings/view/hearing-completed-summary/${hearing.hearingID}`,
+            this.caseId,
+            this.canEditHearingActuals()
+          );
+          break;
+        case EXUIDisplayStatusEnum.ADJOURNED:
+          this.loadHearingRequestAndRedirect(
+            hearing.hearingID,
+            `/hearings/view/hearing-adjourned-summary/${hearing.hearingID}`,
+            this.caseId,
+            this.canEditHearingActuals()
+          );
+          break;
+        case EXUIDisplayStatusEnum.AWAITING_ACTUALS:
+          this.loadHearingRequestAndRedirect(
+            hearing.hearingID,
+            `/hearings/view/hearing-view-actuals-summary/${hearing.hearingID}`,
+            this.caseId
+          );
+          break;
+        case EXUIDisplayStatusEnum.FAILURE:
+          this.loadHearingRequestAndRedirect(
+            hearing.hearingID,
+            `/hearings/view/hearing-request-failed-summary/${hearing.hearingID}`,
+            this.caseId
+          );
+          break;
+        default:
+          void this.router.navigate(['/', 'hearings', 'view']);
+          break;
+      }
+    });
   }
 
   public loadHearingRequestAndRedirect(hearingID: string, targetURL: string, caseRef?: string, showEditButton?: boolean) {

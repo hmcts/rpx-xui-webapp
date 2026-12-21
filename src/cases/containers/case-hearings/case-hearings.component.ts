@@ -31,6 +31,7 @@ import { HearingsTelemetryService } from '../../../hearings/services/hearings-te
   styleUrls: ['./case-hearings.component.scss'],
 })
 export class CaseHearingsComponent implements OnInit, OnDestroy {
+  private static nextHearingValuesRequestId = 0;
   public hearingTypesRefData$: Observable<LovRefDataModel[]>;
   public upcomingHearings$: Observable<HearingListViewModel[]>;
   public currentCaseHearingsLoaded$: Observable<boolean>;
@@ -86,13 +87,7 @@ export class CaseHearingsComponent implements OnInit, OnDestroy {
       // Telemetry must not prevent the original reload or dispatches.
     }
     this.loadHearingsForCurrentCase();
-    this.hearingStore.dispatch(
-      new fromHearingStore.LoadHearingValues({
-        jurisdictionId: this.jurisdiction,
-        caseReference: this.caseId,
-        caseType: this.caseType,
-      })
-    );
+    this.hearingStore.dispatch(this.createHearingValuesLoad());
   }
 
   public ngOnInit(): void {
@@ -252,39 +247,54 @@ export class CaseHearingsComponent implements OnInit, OnDestroy {
     if (this.isRequestLoading) {
       return;
     }
+    this.runWithHearingValues(() => this.startHearingRequest());
+  }
+
+  // All tab journeys share this gate; selecting another action replaces pending navigation.
+  public runWithHearingValues = (action: () => void, refresh = false): void => {
+    this.requestValuesSubscription?.unsubscribe();
     this.requestError = null;
-    this.hearingStore.pipe(select(fromHearingStore.getHearingValuesModel), take(1)).subscribe((values) => {
-      if (values) {
-        this.startHearingRequest();
+    this.isRequestLoading = true;
+    this.hearingStore.pipe(select(fromHearingStore.getHearingValues), take(1)).subscribe((values) => {
+      if (values.serviceHearingValuesModel && !values.isLoading && !refresh) {
+        this.isRequestLoading = false;
+        action();
         return;
       }
 
-      // A failed tab load must be retried before entering the request journey.
-      this.isRequestLoading = true;
-      this.hearingStore.dispatch(new fromHearingStore.ResetHearingValues());
+      // Reuse an in-flight load, including the initial tab load, rather than restart its POST.
+      const load = values.isLoading ? null : this.createHearingValuesLoad();
+      const requestId = load ? load.options.requestId : values.requestId;
+      if (load) {
+        this.hearingStore.dispatch(load);
+      }
       this.requestValuesSubscription = this.hearingStore
         .pipe(
           select(fromHearingStore.getHearingValues),
-          filter((state) => !!state.serviceHearingValuesModel || !!state.lastError),
+          filter((state) => state.requestId !== requestId || !state.isLoading),
           take(1)
         )
         .subscribe((state) => {
           this.isRequestLoading = false;
-          if (state.lastError) {
+          // An unrelated load superseded the one this action was waiting for.
+          if (state.requestId !== requestId) {
+            return;
+          }
+          if (state.lastError || !state.serviceHearingValuesModel) {
             this.requestError = HearingSummaryEnum.BackendError;
             window.scrollTo({ left: 0, top: 0, behavior: 'smooth' });
             return;
           }
-          this.startHearingRequest();
+          action();
         });
-      this.hearingStore.dispatch(
-        new fromHearingStore.LoadHearingValues({
-          jurisdictionId: this.jurisdiction,
-          caseReference: this.caseId,
-          caseType: this.caseType,
-        })
-      );
     });
+  };
+
+  private createHearingValuesLoad(): fromHearingStore.LoadHearingValues {
+    return new fromHearingStore.LoadHearingValues(
+      { jurisdictionId: this.jurisdiction, caseReference: this.caseId, caseType: this.caseType },
+      { requestId: `hearings-tab-${++CaseHearingsComponent.nextHearingValuesRequestId}`, redirectOnError: false }
+    );
   }
 
   private startHearingRequest(): void {
@@ -345,13 +355,7 @@ export class CaseHearingsComponent implements OnInit, OnDestroy {
           })
         );
         this.hearingStore.dispatch(new fromHearingStore.ResetHearingValues());
-        this.hearingStore.dispatch(
-          new fromHearingStore.LoadHearingValues({
-            jurisdictionId: this.jurisdiction,
-            caseReference: this.caseId,
-            caseType: this.caseType,
-          })
-        );
+        this.hearingStore.dispatch(this.createHearingValuesLoad());
         this.endSpinnerOnCompleteLoad(loadingToken);
       });
   }

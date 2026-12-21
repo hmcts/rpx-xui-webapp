@@ -44,7 +44,7 @@ const buildConfig = (env: EnvMap) =>
     reporter: [string, Record<string, unknown> | undefined][];
     testIgnore: string[];
     use: { baseURL: string };
-    projects: Array<{ name: string; workers?: number; use: { headless: boolean } }>;
+    projects: Array<{ name: string; workers?: number; testIgnore?: string[]; use: { headless: boolean } }>;
   };
 const resolveWorkerCount = (env: EnvMap) => configModule.__test__.resolveWorkerCount(env);
 const resolveApiProjectWorkerCount = (env: EnvMap) =>
@@ -360,6 +360,43 @@ test.describe('Playwright config coverage', { tag: '@svc-internal' }, () => {
       './playwright_tests_new/common/reporters/odhin-adaptive.reporter.cjs'
     );
     expect(odhinOptions?.release).toContain('branch=feat/EXUI-3618-case-search-e2e');
+  });
+
+  test('node-api selects the owned lifecycle only on its supported targets', () => {
+    const lifecycle = 'playwright_tests_new/api/action-work-allocation.api.ts';
+    for (const target of [
+      undefined,
+      'https://manage-case.aat.platform.hmcts.net',
+      'https://xui-webapp-pr-5826.preview.platform.hmcts.net',
+    ]) {
+      const config = buildConfig({ TEST_URL: target });
+      expect(config.projects.find((project) => project.name === 'node-api')?.testIgnore).toEqual(config.testIgnore);
+    }
+    for (const target of [
+      'http://localhost:3000',
+      'https://manage-case.demo.platform.hmcts.net',
+      'https://manage-case.ithc.platform.hmcts.net',
+      'https://xui-webapp-pr-5826.preview.platform.hmcts.net.example.com',
+    ]) {
+      const config = buildConfig({ TEST_URL: target });
+      expect(config.projects.find((project) => project.name === 'node-api')?.testIgnore).toEqual([
+        ...config.testIgnore,
+        lifecycle,
+      ]);
+    }
+  });
+
+  test('node-api honours the session URL alias for lifecycle selection only', () => {
+    const lifecycle = 'playwright_tests_new/api/action-work-allocation.api.ts';
+    const legacyDemo = 'https://manage-case.demo.platform.hmcts.net';
+    const aliasOnly = buildConfig({ EXUI_BASE_URL: legacyDemo });
+    expect(aliasOnly.use.baseURL).toBe('https://manage-case.aat.platform.hmcts.net');
+    expect(aliasOnly.projects.find((project) => project.name === 'node-api')?.testIgnore).toEqual([
+      ...aliasOnly.testIgnore,
+      lifecycle,
+    ]);
+    const explicitAat = buildConfig({ TEST_URL: 'https://manage-case.aat.platform.hmcts.net', EXUI_BASE_URL: legacyDemo });
+    expect(explicitAat.projects.find((project) => project.name === 'node-api')?.testIgnore).toEqual(explicitAat.testIgnore);
   });
 
   test('node-api resolves include and exclude service tags from environment', () => {
@@ -831,7 +868,7 @@ test.describe('Playwright config coverage', { tag: '@svc-internal' }, () => {
     expect(result.stderr).toContain('HEARING_MANAGER_CR84_ON has no configured credential identities.');
   });
 
-  test('integration config allows local browser channel override for reproducible reruns', async () => {
+  test('integration config defaults to bundled Chromium and allows a browser channel override', async () => {
     const withDefaultChannel = buildIntegrationConfig({
       CI: undefined,
       PLAYWRIGHT_BROWSER_CHANNEL: undefined,
@@ -839,16 +876,16 @@ test.describe('Playwright config coverage', { tag: '@svc-internal' }, () => {
       TEST_TYPE: undefined,
       HEAD: undefined,
     });
-    const withBundledChromium = buildIntegrationConfig({
+    const withChromeOverride = buildIntegrationConfig({
       CI: undefined,
-      PLAYWRIGHT_BROWSER_CHANNEL: '',
+      PLAYWRIGHT_BROWSER_CHANNEL: ' chrome ',
       TEST_URL: undefined,
       TEST_TYPE: undefined,
       HEAD: undefined,
     });
 
-    expect(withDefaultChannel.projects.find((project) => project.name === 'chromium')?.use?.channel).toBe('chrome');
-    expect(withBundledChromium.projects.find((project) => project.name === 'chromium')?.use?.channel).toBeUndefined();
+    expect(withDefaultChannel.projects.find((project) => project.name === 'chromium')?.use?.channel).toBeUndefined();
+    expect(withChromeOverride.projects.find((project) => project.name === 'chromium')?.use?.channel).toBe('chrome');
   });
 
   test('nightly config keeps a root baseURL so cross-browser relative navigation stays valid', async () => {

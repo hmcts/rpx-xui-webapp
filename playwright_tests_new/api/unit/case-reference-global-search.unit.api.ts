@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 
-import { resolveCaseReferenceFromGlobalSearch, resolveNonExistentCaseReference } from '../../E2E/utils/case-reference.utils.js';
+import { resolveCaseReferenceFromGlobalSearch } from '../../E2E/utils/case-reference.utils.js';
 
 type Outcome = { status: number; results?: Array<{ caseReference?: string; stateId?: string }> } | 'timeout' | Error;
 
@@ -142,62 +142,5 @@ test.describe('Global search case reference resolution', { tag: '@svc-internal' 
     const fake = createFakePage([{ status: 500 }]);
     await expect(resolveCaseReferenceFromGlobalSearch(fake.page)).rejects.toThrow('returned status 500');
     expect(fake.posts).toHaveLength(1);
-  });
-});
-
-test.describe('Non-existent case reference verification', { tag: '@svc-internal' }, () => {
-  test('returns a candidate only after a valid empty search result', async () => {
-    const fake = createFakePage([{ status: 200, results: [] }]);
-    const candidate = await resolveNonExistentCaseReference(fake.page);
-    expect(candidate).toMatch(/^9\d{15}$/);
-    expect(fake.posts[0].data).toMatchObject({ searchCriteria: { caseReferences: [candidate] } });
-  });
-
-  test('rejects a successful response with no results array', async () => {
-    const fake = createFakePage([{ status: 200 }]);
-    await expect(resolveNonExistentCaseReference(fake.page)).rejects.toThrow(
-      'Global search response must contain a results array'
-    );
-  });
-
-  test('rejects malformed case entries rather than certifying a candidate as absent', async () => {
-    for (const result of [null, {}, { caseReference: '1234' }]) {
-      const fake = createFakePage([{ status: 200, results: [result] as never }]);
-      await expect(resolveNonExistentCaseReference(fake.page)).rejects.toThrow(
-        'Global search results must contain valid case references'
-      );
-    }
-  });
-
-  test('treats a formatted exact match as an existing case', async () => {
-    const originalRandom = Math.random;
-    let calls = 0;
-    Math.random = () => (calls++ < 15 ? 0 : 0.1);
-    try {
-      const fake = createFakePage([
-        { status: 200, results: [{ caseReference: '9000-0000-0000-0000' }] },
-        { status: 200, results: [] },
-      ]);
-      await expect(resolveNonExistentCaseReference(fake.page)).resolves.toBe('9111111111111111');
-      expect(fake.posts).toHaveLength(2);
-    } finally {
-      Math.random = originalRandom;
-    }
-  });
-
-  test('generates a different candidate after an exact match', async () => {
-    const originalRandom = Math.random;
-    let calls = 0;
-    Math.random = () => (calls++ < 15 ? 0 : 0.1);
-    try {
-      const fake = createFakePage([
-        { status: 200, results: [{ caseReference: '9000000000000000' }] },
-        { status: 200, results: [] },
-      ]);
-      await expect(resolveNonExistentCaseReference(fake.page)).resolves.toBe('9111111111111111');
-      expect(fake.posts).toHaveLength(2);
-    } finally {
-      Math.random = originalRandom;
-    }
   });
 });

@@ -3354,9 +3354,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@hmcts/rpx-xui-common-lib@npm:3.2.31":
-  version: 3.2.31
-  resolution: "@hmcts/rpx-xui-common-lib@npm:3.2.31"
+"@hmcts/rpx-xui-common-lib@npm:3.2.31-srt-review-fixes":
+  version: 3.2.31-srt-review-fixes
+  resolution: "@hmcts/rpx-xui-common-lib@npm:3.2.31-srt-review-fixes"
   dependencies:
     dompurify: "npm:^3.5.0"
     govuk-frontend: "npm:5.13.0"
@@ -3380,7 +3380,7 @@ __metadata:
     rpx-xui-translation: 1.2.19
     rxjs: ^7.8.1
     zone.js: ~0.15.1
-  checksum: 10/32c418afbe5eb65b5867f118e77095b05e4c5083a6ff76852ecbb466d05ca65bab85ae825eba99f4df368c178874b25f1e80cfd1988645807f5ba391763deb34
+  checksum: 10/e8356cace0ccb096f322a6492935188e2b4170647c24fb20fd58406d01973ce2ab5b502a29d2de74109a56cc26ef731ec49438d8e13b602590f163b9659d6961
   languageName: node
   linkType: hard
 
@@ -19719,7 +19719,7 @@ __metadata:
     "@hmcts/nodejs-healthcheck": "npm:^1.8.6"
     "@hmcts/playwright-common": "npm:1.1.8"
     "@hmcts/properties-volume": "npm:^1.4.1"
-    "@hmcts/rpx-xui-common-lib": "npm:3.2.31"
+    "@hmcts/rpx-xui-common-lib": "npm:3.2.31-srt-review-fixes"
     "@hmcts/rpx-xui-node-lib": "npm:2.30.36"
     "@microsoft/applicationinsights-web": "npm:^3.4.3"
     "@ng-idle/core": "npm:^16.0.0"

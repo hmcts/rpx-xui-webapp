@@ -3068,9 +3068,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@hmcts/ccd-case-ui-toolkit@npm:7.4.28-angular-22.3":
-  version: 7.4.28-angular-22.3
-  resolution: "@hmcts/ccd-case-ui-toolkit@npm:7.4.28-angular-22.3"
+"@hmcts/ccd-case-ui-toolkit@npm:7.4.28-angular-22.4":
+  version: 7.4.28-angular-22.4
+  resolution: "@hmcts/ccd-case-ui-toolkit@npm:7.4.28-angular-22.4"
   dependencies:
     "@edium/fsm": "npm:^3.0.2"
     "@hmcts/ccpay-web-component": "npm:6.5.28"
@@ -3121,7 +3121,7 @@ __metadata:
     rxjs-compat: ^6.6.7
     underscore: ^1.9.1
     zone.js: 0.16.3
-  checksum: 10/3c5c3f7cbd32d014f2937d262ea8edb97e82bf55783b481450e970a60c686c5f3d2e51accfb4ba68ab3dda55a070bde8744959f3f76847511b48672464c11578
+  checksum: 10/ac5c208f5c4e8e63f42986e83db74eea023a713dacd8cf0e880a899408f180183212284d2ca4fea49b76100e8db4cc9572d6dc350c100b5449a17097afed50f2
   languageName: node
   linkType: hard
 
@@ -18391,7 +18391,7 @@ __metadata:
     "@eslint-community/eslint-plugin-eslint-comments": "npm:^4.8.1"
     "@eslint/js": "npm:^9.39.5"
     "@faker-js/faker": "npm:^9.2.0"
-    "@hmcts/ccd-case-ui-toolkit": "npm:7.4.28-angular-22.3"
+    "@hmcts/ccd-case-ui-toolkit": "npm:7.4.28-angular-22.4"
     "@hmcts/ccpay-web-component": "npm:6.5.28"
     "@hmcts/media-viewer": "npm:4.2.50-upgrade-angular-22.0"
     "@hmcts/nodejs-healthcheck": "npm:^1.8.6"

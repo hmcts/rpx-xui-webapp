@@ -2,6 +2,7 @@ import { expect, test } from '../../utils/test-setup/accessibilityTestFixture';
 import { attachAccessibilityReachabilityFailureEvidence } from '../../utils/accessibility/screenReaderLikeAccessibility';
 import {
   auditAccessibilityPage,
+  isAccessibilityReflowEnabled,
   isAccessibilityStrictMode,
   REQUIRED_PAGE_STATE_ENGINES,
   resolveAccessibilityEngines,
@@ -29,7 +30,8 @@ test.describe('Signed-in header accessibility — solicitor real session, mocked
       },
       async ({ page, caseListPage }, testInfo) => {
         test.skip(
-          resolveAccessibilityEngines(['axe', 'wave-like', 'screen-reader'], REQUIRED_PAGE_STATE_ENGINES).length === 0,
+          resolveAccessibilityEngines(['axe', 'wave-like', 'screen-reader'], REQUIRED_PAGE_STATE_ENGINES).length === 0 &&
+            !isAccessibilityReflowEnabled(),
           'No applicable accessibility engines selected.'
         );
         let lease: Awaited<ReturnType<typeof setupAccessibilityHeader>> | undefined;

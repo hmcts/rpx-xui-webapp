@@ -48,11 +48,13 @@ test.describe('Unified accessibility audit contract', { tag: '@svc-internal' }, 
 
   const previousEngines = process.env.A11Y_ENGINES;
   const previousPlaywrightEngines = process.env.PLAYWRIGHT_A11Y_ENGINES;
+  const previousExcludedEngines = process.env.A11Y_EXCLUDE_ENGINES;
   const previousStrict = process.env.A11Y_STRICT;
 
   test.afterEach(() => {
     restoreEnv('A11Y_ENGINES', previousEngines);
     restoreEnv('PLAYWRIGHT_A11Y_ENGINES', previousPlaywrightEngines);
+    restoreEnv('A11Y_EXCLUDE_ENGINES', previousExcludedEngines);
     restoreEnv('A11Y_STRICT', previousStrict);
   });
 
@@ -111,6 +113,64 @@ test.describe('Unified accessibility audit contract', { tag: '@svc-internal' }, 
       fs.rmSync(directory, { recursive: true, force: true });
     }
   });
+
+  for (const [engineSelection, excludedEngines, expectReflow] of [
+    [undefined, undefined, false],
+    ['all', undefined, false],
+    ['axe', undefined, false],
+    ['all,reflow', undefined, true],
+    ['all,reflow', 'zoom', false],
+  ] as const) {
+    test(`reports reflow only when requested (${engineSelection ?? 'default'}, excluding ${excludedEngines ?? 'none'})`, async ({
+      page,
+    }, testInfo) => {
+      restoreEnv('A11Y_ENGINES', engineSelection);
+      restoreEnv('A11Y_EXCLUDE_ENGINES', excludedEngines);
+      delete process.env.PLAYWRIGHT_A11Y_ENGINES;
+      const previousDirectory = process.env.PW_A11Y_EVIDENCE_DIR;
+      process.env.PW_A11Y_EVIDENCE_DIR = testInfo.outputPath('accessibility-evidence');
+
+      try {
+        await page.setContent(
+          `<!doctype html><html lang="en"><head><title>Fixture</title><style>
+             #wide { width: 480px; font-size: 19px; }
+             @media (max-width: 700px) { #wide { font-size: 12px; } #save { display: none; } }
+           </style></head><body><main><h1>Fixture</h1><p id="wide">Wide content</p>
+             <button id="save" type="button">Save</button></main></body></html>`
+        );
+        const audit = auditAccessibilityPage(page, testInfo, {
+          defaultEngines: ['axe', 'reflow'],
+          checkNarrowViewport: true,
+          feature: 'fixture',
+          pageState: 'wide content',
+        });
+        if (expectReflow) await expect(audit).rejects.toThrow(/Accessibility issue\(s\) found/);
+        else await audit;
+
+        const attachment = testInfo.attachments.find(({ name }) => name === 'accessibility-audit-summary.json');
+        expect(attachment?.body).toBeDefined();
+        const summary = JSON.parse(attachment!.body!.toString());
+        expect(summary.outcomes).toEqual([
+          expect.objectContaining({ engine: 'axe', unexpectedIssueCount: 0 }),
+          ...(expectReflow
+            ? [
+                expect.objectContaining({
+                  engine: 'reflow',
+                  status: 'issues-found',
+                  rules: expect.arrayContaining(['reflow-320-horizontal-scroll', 'resize-text-control-missing']),
+                  reviewRules: ['resize-text-shrunk'],
+                }),
+              ]
+            : []),
+        ]);
+        expect(summary.checks).toEqual(
+          expectReflow ? [expect.objectContaining({ name: '320px reflow preserves usable main content', status: 'failed' })] : []
+        );
+      } finally {
+        restoreEnv('PW_A11Y_EVIDENCE_DIR', previousDirectory);
+      }
+    });
+  }
 
   test('recognises Welsh skip links and rejects missing or unrelated targets', async () => {
     for (const [link, target, expected] of [
@@ -350,9 +410,20 @@ test.describe('Unified accessibility audit contract', { tag: '@svc-internal' }, 
   });
 
   test('rejects unknown engine names instead of silently running no audits', () => {
-    process.env.A11Y_ENGINES = 'axe,unknown-engine';
+    process.env.A11Y_ENGINES = 'all,unknown-engine';
 
     expect(() => resolveAccessibilityEngines(defaultEngines)).toThrow(/Unsupported accessibility engine\(s\): unknown-engine/);
+
+    process.env.A11Y_ENGINES = 'all';
+    process.env.A11Y_EXCLUDE_ENGINES = 'unknown-engine';
+    expect(() => resolveAccessibilityEngines(defaultEngines)).toThrow(/Unsupported accessibility engine\(s\): unknown-engine/);
+  });
+
+  test('applies explicit exclusions to both selected and required engines', () => {
+    process.env.A11Y_ENGINES = 'axe,reflow';
+    process.env.A11Y_EXCLUDE_ENGINES = 'wave,zoom';
+
+    expect(resolveAccessibilityEngines(['axe', 'reflow'], ['wave-like'])).toEqual(['axe']);
   });
 
   test('uses report-only mode unless strict mode is explicitly enabled', () => {

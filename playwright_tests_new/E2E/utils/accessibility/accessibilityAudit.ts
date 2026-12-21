@@ -54,7 +54,7 @@ import {
 
 export type AccessibilityEngine = 'axe' | 'wave-like' | 'screen-reader' | 'lighthouse' | 'keyboard' | 'reflow' | 'visual-states';
 
-/** The static engines plus the interaction engines; used by suites whose page states stay put while scanned. */
+/** Engines supported by suites whose page states stay put while scanned. Reflow requires an explicit request. */
 export const INTERACTIVE_ACCESSIBILITY_ENGINES: AccessibilityEngine[] = [
   'axe',
   'wave-like',
@@ -137,40 +137,56 @@ const engineAliases: Record<string, AccessibilityEngine> = {
   hover: 'visual-states',
 };
 
+function parseAccessibilityEngineList(rawEngines: string | undefined, allowAll = false): string[] | undefined {
+  if (!rawEngines?.trim()) return undefined;
+  const names = rawEngines
+    .split(',')
+    .map((engine) => engine.trim())
+    .filter(Boolean);
+  const unknownEngines = names.filter(
+    (name) => !(allowAll && name === 'all') && !Object.prototype.hasOwnProperty.call(engineAliases, name)
+  );
+  if (unknownEngines.length > 0) {
+    const supportedNames = allowAll ? ['all', ...Object.keys(engineAliases)] : Object.keys(engineAliases);
+    throw new Error(
+      `Unsupported accessibility engine(s): ${Array.from(new Set(unknownEngines)).join(', ')}. ` +
+        `Supported values: ${supportedNames.join(', ')}.`
+    );
+  }
+  return names;
+}
+
+function requestedAccessibilityEngines(): string[] | undefined {
+  return parseAccessibilityEngineList(process.env.A11Y_ENGINES ?? process.env.PLAYWRIGHT_A11Y_ENGINES, true);
+}
+
+function excludedAccessibilityEngines(): AccessibilityEngine[] {
+  return (parseAccessibilityEngineList(process.env.A11Y_EXCLUDE_ENGINES) ?? []).map((name) => engineAliases[name]);
+}
+
+function requestsReflow(requested: string[] | undefined): boolean {
+  return requested?.some((engine) => engineAliases[engine] === 'reflow') ?? false;
+}
+
+export function isAccessibilityReflowEnabled(): boolean {
+  return requestsReflow(requestedAccessibilityEngines()) && !excludedAccessibilityEngines().includes('reflow');
+}
+
 export function resolveAccessibilityEngines(
   defaultEngines: AccessibilityEngine[],
   requiredEngines: AccessibilityEngine[] = []
 ): AccessibilityEngine[] {
-  const rawEngines = process.env.A11Y_ENGINES ?? process.env.PLAYWRIGHT_A11Y_ENGINES;
-  if (!rawEngines?.trim()) {
-    return Array.from(new Set([...defaultEngines, ...requiredEngines]));
+  const requested = requestedAccessibilityEngines();
+  const excluded = excludedAccessibilityEngines();
+  let selectedEngines = defaultEngines;
+  if (requested && !requested.includes('all')) {
+    const supportedEngines = new Set(defaultEngines);
+    selectedEngines = requested.map((engine) => engineAliases[engine]).filter((engine) => supportedEngines.has(engine));
   }
 
-  const requested = rawEngines
-    .split(',')
-    .map((engine) => engine.trim())
-    .filter(Boolean);
-
-  if (requested.includes('all')) {
-    return Array.from(new Set([...defaultEngines, ...requiredEngines]));
-  }
-
-  const unknownEngines = requested.filter((engine) => !engineAliases[engine]);
-  if (unknownEngines.length > 0) {
-    throw new Error(
-      `Unsupported accessibility engine(s): ${Array.from(new Set(unknownEngines)).join(', ')}. ` +
-        `Supported values: all, ${Object.keys(engineAliases).join(', ')}.`
-    );
-  }
-
-  const supportedEngines = new Set(defaultEngines);
-  return Array.from(
-    new Set([
-      ...requested
-        .map((engine) => engineAliases[engine])
-        .filter((engine): engine is AccessibilityEngine => Boolean(engine) && supportedEngines.has(engine)),
-      ...requiredEngines,
-    ])
+  const includeReflow = requestsReflow(requested);
+  return Array.from(new Set([...selectedEngines, ...requiredEngines])).filter(
+    (engine) => (engine !== 'reflow' || includeReflow) && !excluded.includes(engine)
   );
 }
 
@@ -182,7 +198,8 @@ export async function auditAccessibilityPage(page: Page, testInfo: TestInfo, opt
   const engines = resolveAccessibilityEngines(options.defaultEngines, options.requiredEngines).sort(
     (left, right) => ENGINE_RUN_ORDER.indexOf(left) - ENGINE_RUN_ORDER.indexOf(right)
   );
-  if (engines.length === 0) testInfo.skip(true, 'No accessibility engines selected for this scenario.');
+  const checkNarrowViewport = options.checkNarrowViewport && isAccessibilityReflowEnabled();
+  if (engines.length === 0 && !checkNarrowViewport) testInfo.skip(true, 'No accessibility engines selected for this scenario.');
   const strict = options.strict ?? isAccessibilityStrictMode();
   const knownFindings = [...DEFAULT_KNOWN_ACCESSIBILITY_FINDINGS, ...(options.knownFindings ?? [])];
   const outcomes: EngineOutcome[] = [];
@@ -254,7 +271,7 @@ export async function auditAccessibilityPage(page: Page, testInfo: TestInfo, opt
       ...(options.checkSkipLink && !engines.includes('keyboard')
         ? [{ name: 'keyboard skip link reaches main content', run: () => expectSkipLinkBypassesToMain(page) }]
         : []),
-      ...(options.checkNarrowViewport
+      ...(checkNarrowViewport
         ? [{ name: '320px reflow preserves usable main content', run: () => expectNarrowViewportReflow(page) }]
         : []),
       ...(options.checks ?? []),

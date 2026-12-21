@@ -345,6 +345,7 @@ export function prepareRoleApiRequest(jurisdictions: string[]): any {
       'senior-tribunal-caseworker',
       'case-allocator',
       'regional-centre-admin',
+      'bailiff-admin',
     ],
     roleType: ['ORGANISATION'],
     validAt: Date.UTC,

@@ -29,6 +29,18 @@ properties([
         defaultValue: false,
         description: 'Bypass Key Vault-backed Playwright global exclusions for a verification run that is fixing an excluded test.'
       ),
+      string(
+        name: 'ACCESSIBILITY_PW_INCLUDE_ENGINES',
+        defaultValue: '',
+        trim: true,
+        description: 'Accessibility pack engines, comma-separated: axe, wave-like, screen-reader, lighthouse, keyboard, visual-states, reflow. Leave blank for defaults. Enter all,reflow to add reflow to the defaults.'
+      ),
+      string(
+        name: 'ACCESSIBILITY_PW_EXCLUDE_ENGINES',
+        defaultValue: '',
+        trim: true,
+        description: 'Accessibility pack engines to skip, comma-separated, such as keyboard,visual-states. Exclusions take precedence.'
+      ),
     ])
 ])
 

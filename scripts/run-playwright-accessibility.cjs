@@ -19,11 +19,15 @@ function normaliseExtraArgs(args) {
 function buildAccessibilityEnvironment(sourceEnv = process.env, args = process.argv.slice(2)) {
   const extraArgs = normaliseExtraArgs(args);
   const isListOnlyRun = extraArgs.includes('--list');
+  // Jenkins exports build parameters. Translate them only when launching the accessibility pack.
+  const includeEngines = sourceEnv.ACCESSIBILITY_PW_INCLUDE_ENGINES?.trim();
+  const excludeEngines = sourceEnv.ACCESSIBILITY_PW_EXCLUDE_ENGINES?.trim();
 
   return {
     ...sourceEnv,
-    A11Y_ENGINES: sourceEnv.A11Y_ENGINES || sourceEnv.PLAYWRIGHT_A11Y_ENGINES || 'all',
-    PLAYWRIGHT_A11Y_ENGINES: sourceEnv.PLAYWRIGHT_A11Y_ENGINES || sourceEnv.A11Y_ENGINES || 'all',
+    A11Y_ENGINES: includeEngines || sourceEnv.A11Y_ENGINES || sourceEnv.PLAYWRIGHT_A11Y_ENGINES || 'all',
+    PLAYWRIGHT_A11Y_ENGINES: includeEngines || sourceEnv.PLAYWRIGHT_A11Y_ENGINES || sourceEnv.A11Y_ENGINES || 'all',
+    A11Y_EXCLUDE_ENGINES: excludeEngines || sourceEnv.A11Y_EXCLUDE_ENGINES || '',
     PLAYWRIGHT_INCLUDE_A11Y: 'true',
     PLAYWRIGHT_INCLUDE_WAVE_A11Y: 'true',
     E2E_PW_INCLUDE_TAGS: sourceEnv.E2E_PW_INCLUDE_TAGS || '@accessibility',

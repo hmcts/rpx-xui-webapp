@@ -55,7 +55,7 @@ const DOCUMENT_UPLOAD_TEST_TIMEOUT_MS = Number.parseInt(process.env.PW_DOCUMENT_
 
 test.describe.configure({ timeout: DOCUMENT_UPLOAD_TEST_TIMEOUT_MS });
 
-test.describe('Document upload V2', { tag: ['@e2e', '@e2e-document-upload'] }, () => {
+test.describe('Document upload V2', () => {
   test.afterEach(async () => {
     const testInfo = test.info();
     if (!testInfo.annotations.some(({ type, description }) => type === 'accessibility-criterion' && description === 'ATCE-8'))
@@ -74,6 +74,8 @@ test.describe('Document upload V2', { tag: ['@e2e', '@e2e-document-upload'] }, (
     }
   });
   for (const scenario of DOCUMENT_UPLOAD_V2_SCENARIOS) {
+    if (scenario.uploadMode === 'keyboard-chooser' && process.env.PLAYWRIGHT_INCLUDE_A11Y !== 'true') continue;
+
     test(
       `Check the documentV2 ${scenario.title}`,
       {
@@ -83,16 +85,10 @@ test.describe('Document upload V2', { tag: ['@e2e', '@e2e-document-upload'] }, (
           scenario.uploadMode === 'keyboard-chooser'
             ? ['@accessibility', '@a11y']
             : scenario.uploadMode === 'file-input'
-              ? '@nightly'
-              : [],
+              ? ['@e2e', '@e2e-document-upload', '@nightly']
+              : ['@e2e', '@e2e-document-upload'],
       },
       async ({ page, createCasePage, caseDetailsPage, identityLease }, testInfo) => {
-        if (scenario.uploadMode === 'keyboard-chooser') {
-          test.skip(
-            process.env.PLAYWRIGHT_INCLUDE_A11Y !== 'true',
-            'Keyboard upload accessibility journey runs in the accessibility opt-in.'
-          );
-        }
         assertDocumentUploadRuntimeAliasConfigured(RuntimeUserAlias.DIVORCE_SOLICITOR);
         const lease = await identityLease.acquire({ pool: 'DIVORCE_SOLICITOR' });
         const testValue = `document-v2-${testInfo.parallelIndex}-${testInfo.retry}-${Date.now()}`;

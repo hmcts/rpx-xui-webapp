@@ -5,6 +5,7 @@ import { QUERY_MANAGEMENT_CASE_REFERENCE } from '../../../integration/mocks/quer
 import { attachAccessibilityReachabilityFailureEvidence } from '../../utils/accessibility/screenReaderLikeAccessibility';
 import {
   auditAccessibilityPage,
+  isAccessibilityReflowEnabled,
   isAccessibilityStrictMode,
   REQUIRED_PAGE_STATE_ENGINES,
   resolveAccessibilityEngines,
@@ -36,7 +37,8 @@ test.describe('Query accessibility — solicitor real session, mocked backend @a
       },
       async ({ page, caseDetailsPage, queryManagementPage, baseURL }, testInfo) => {
         test.skip(
-          resolveAccessibilityEngines(['axe', 'wave-like', 'screen-reader'], REQUIRED_PAGE_STATE_ENGINES).length === 0,
+          resolveAccessibilityEngines(['axe', 'wave-like', 'screen-reader'], REQUIRED_PAGE_STATE_ENGINES).length === 0 &&
+            !isAccessibilityReflowEnabled(),
           'No applicable accessibility engines selected.'
         );
         const mockSession = isLocalAccessibilityRun(baseURL);

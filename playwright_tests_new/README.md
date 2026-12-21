@@ -33,6 +33,8 @@ Functional testing in this repo is the Playwright-based test set under `playwrig
 
 Default target environment is AAT (`https://manage-case.aat.platform.hmcts.net`). Set `TEST_URL=http://localhost:3000` for local EXUI runs.
 
+The accessibility pack skips reflow checks by default, including the 320 CSS px horizontal-scroll check and the 640 CSS px checks run by the reflow engine. To include reflow in the full pack, run `A11Y_ENGINES=all,reflow yarn test:accessibility:playwright`.
+
 ### Coverage and capacity evidence
 
 Run `mkdir -p functional-output/tests && yarn test:playwright:inventory > functional-output/tests/playwright-inventory.json` after loading the approved local test environment. The inventory uses Playwright discovery against the repository-default configs and reports separate counts for API service/contract tests, support unit tests, integration journeys, live E2E journeys, and advisory accessibility checks. It also lists integration scenarios omitted by the default blocked-tag filter and records the base Git revision plus a dirty-worktree marker. If API discovery needs credentials, supply them through the normal Key Vault-backed environment; the command fails instead of substituting a partial count. The JSON contains source file paths and test titles, never credentials.
@@ -463,6 +465,15 @@ Dynamic solicitor-style setup uses `E2E/utils/professional-user/runtime.ts`.
 ## Pipeline Execution and Reporting
 
 The functional pipeline behavior is defined in `Jenkinsfile_CNP`, `Jenkinsfile_nightly`, and `Jenkinsfile_parameterized`.
+
+### Selecting accessibility engines in Jenkins
+
+On **Build with Parameters**, use these fields for the Playwright accessibility pack:
+
+- `ACCESSIBILITY_PW_INCLUDE_ENGINES` accepts engine names separated by commas. Leave it blank for the default selection, or enter `all,reflow` to add reflow to the default scans. Reflow includes horizontal scrolling and the text-resize findings for shrunken text and missing controls.
+- `ACCESSIBILITY_PW_EXCLUDE_ENGINES` skips named engines, for example `keyboard,visual-states`. Exclusions win when an engine appears in both fields. Some scenarios add required engines to the include list. Name a required engine in the exclude field to skip it for that build.
+
+Supported engines are `axe`, `wave-like`, `screen-reader`, `lighthouse`, `keyboard`, `visual-states`, and `reflow`. Each page runs the selected engines it supports. Scenario-level assertions, such as the case-list checkbox assertions, still run independently of the engine selection.
 
 ### CNP Pipeline
 

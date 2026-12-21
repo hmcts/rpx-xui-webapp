@@ -226,11 +226,7 @@ describe('Search Cases Elastic Search', () => {
 
     it('should wildcard the workbasket case-reference text metadata filter', () => {
       const userInfo: UserInfo = { forename: 'Thomas', roles: ['caseworker'], surname: 'Jones' };
-      const result = searchCases.prepareElasticQuery(
-        { case_reference: '1789*', page: 1, use_case: 'WORKBASKET' },
-        {},
-        userInfo
-      );
+      const result = searchCases.prepareElasticQuery({ case_reference: '1789*', page: 1, use_case: 'WORKBASKET' }, {}, userInfo);
 
       expect(result.native_es_query.query.bool.must[0].wildcard['reference.keyword']).to.equal('1789*');
     });
@@ -281,11 +277,7 @@ describe('Search Cases Elastic Search', () => {
 
     it('should retain normal matching for the workbasket state selector', () => {
       const userInfo: UserInfo = { forename: 'Thomas', roles: ['caseworker'], surname: 'Jones' };
-      const result = searchCases.prepareElasticQuery(
-        { state: 'CaseCreated*', page: 1, use_case: 'WORKBASKET' },
-        {},
-        userInfo
-      );
+      const result = searchCases.prepareElasticQuery({ state: 'CaseCreated*', page: 1, use_case: 'WORKBASKET' }, {}, userInfo);
 
       expect(result.native_es_query.query.bool.must[0].match['state'].query).to.equal('CaseCreated*');
     });
@@ -309,11 +301,7 @@ describe('Search Cases Elastic Search', () => {
 
     it('should retain normal metadata matching when the user role is not enabled for wildcards', () => {
       const userInfo: UserInfo = { forename: 'Thomas', roles: ['case'], surname: 'Jones' };
-      const result = searchCases.prepareElasticQuery(
-        { case_reference: '1789*', page: 1, use_case: 'WORKBASKET' },
-        {},
-        userInfo
-      );
+      const result = searchCases.prepareElasticQuery({ case_reference: '1789*', page: 1, use_case: 'WORKBASKET' }, {}, userInfo);
 
       expect(result.native_es_query.query.bool.must[0].match['reference'].query).to.equal('1789*');
     });

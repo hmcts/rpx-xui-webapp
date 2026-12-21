@@ -16,15 +16,8 @@ export class SearchFilterService {
   ) {}
 
   public search(payload, isElasticSearchEnabled: boolean = false): Observable<any> {
-    const {
-      jurisdictionId,
-      caseTypeId,
-      metadataFilters,
-      caseFilters,
-      view,
-      sortParameters,
-      textInputFields,
-    } = this.getParams(payload);
+    const { jurisdictionId, caseTypeId, metadataFilters, caseFilters, view, sortParameters, textInputFields } =
+      this.getParams(payload);
 
     if (isElasticSearchEnabled && view === 'WORKBASKET' && Array.isArray(textInputFields)) {
       metadataFilters.workbasket_text_input_fields = JSON.stringify(textInputFields);

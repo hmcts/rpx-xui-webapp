@@ -32,7 +32,10 @@ function parseWorkbasketTextInputFields(value: unknown): string[] {
     // Accept comma-separated values from callers that do not JSON-encode the list.
   }
 
-  return value.split(',').map((fieldName) => fieldName.trim()).filter(Boolean);
+  return value
+    .split(',')
+    .map((fieldName) => fieldName.trim())
+    .filter(Boolean);
 }
 
 /**
@@ -77,10 +80,7 @@ export function prepareElasticQuery(
   user: UserInfo
 ): ElasticSearchQuery {
   const metaCriteria = { ...queryParams } as { [key: string]: string };
-  const hasWorkbasketTextInputFields = Object.prototype.hasOwnProperty.call(
-    queryParams,
-    WORKBASKET_TEXT_INPUT_FIELDS_PARAM
-  );
+  const hasWorkbasketTextInputFields = Object.prototype.hasOwnProperty.call(queryParams, WORKBASKET_TEXT_INPUT_FIELDS_PARAM);
   const workbasketTextInputFields = parseWorkbasketTextInputFields(queryParams[WORKBASKET_TEXT_INPUT_FIELDS_PARAM]);
   const normalizedWorkbasketTextInputFields = new Set(workbasketTextInputFields.map(normalizeWorkbasketInputId));
   const normalizedWorkbasketTextMetadataFields = new Set(

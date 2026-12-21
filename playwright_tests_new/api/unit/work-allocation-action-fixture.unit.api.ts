@@ -2,8 +2,6 @@ import { expect, test } from '@playwright/test';
 import {
   cleanupOwnedActionTask,
   provisionOwnedActionTask,
-  requireAatUrl,
-  requireExuiUrl,
   requireAuthenticatedUser,
   requireAssignmentTarget,
   listSharedActionCourts,
@@ -11,6 +9,9 @@ import {
   resolveActionWorkflowUrl,
 } from '../utils/workAllocationActionFixture';
 import type { Task } from '../utils/types';
+import workAllocationTarget from '../../../playwright-work-allocation-target.cjs';
+
+const { requireAatUrl, requireExuiUrl } = workAllocationTarget;
 
 const caseReference = '1234567890123456';
 function ownedTask(name: string): Task {
@@ -63,14 +64,33 @@ test.describe('Owned WA action fixture', { tag: '@svc-internal' }, () => {
       requireAssignmentTarget({ ...details, userInfo: { roles: details.userInfo.roles } }, '234946', 'operator')
     ).toThrow('identified');
   });
-  test('selects an explicit workflow URL and fails closed without private runtime configuration', async () => {
-    const explicitUrl = 'https://wa-workflow-api.aat.platform.hmcts.net';
-    expect(await resolveActionWorkflowUrl(explicitUrl)).toBe(explicitUrl);
-    await expect(resolveActionWorkflowUrl(undefined)).rejects.toThrow('private workflow runtime configuration');
-    await expect(resolveActionWorkflowUrl('https://manage-case.platform.hmcts.net')).rejects.toThrow('approved AAT');
+  test('uses the private AAT workflow URL without a configured override', () => {
+    const privateAatUrl = 'http://wa-workflow-api-aat.service.core-compute-aat.internal';
+    expect(resolveActionWorkflowUrl({})).toBe(privateAatUrl);
+    expect(resolveActionWorkflowUrl({ SERVICES_WA_WORKFLOW_API_URL: '', WA_WORKFLOW_API_URL: ' ' })).toBe(privateAatUrl);
+  });
+
+  test('prefers the service workflow URL and accepts the legacy alias on its own', () => {
+    const primary = 'https://wa-workflow-api.aat.platform.hmcts.net';
+    const alias = 'http://wa-workflow-api-aat.service.core-compute-aat.internal';
+    expect(resolveActionWorkflowUrl({ SERVICES_WA_WORKFLOW_API_URL: primary })).toBe(primary);
+    expect(resolveActionWorkflowUrl({ WA_WORKFLOW_API_URL: alias })).toBe(alias);
+    expect(resolveActionWorkflowUrl({ SERVICES_WA_WORKFLOW_API_URL: primary, WA_WORKFLOW_API_URL: alias })).toBe(primary);
+    expect(resolveActionWorkflowUrl({ SERVICES_WA_WORKFLOW_API_URL: ' ', WA_WORKFLOW_API_URL: alias })).toBe(alias);
+  });
+
+  test('rejects invalid overrides even when the other setting is valid', () => {
+    const invalid = 'https://manage-case.platform.hmcts.net';
+    expect(() =>
+      resolveActionWorkflowUrl({
+        SERVICES_WA_WORKFLOW_API_URL: invalid,
+        WA_WORKFLOW_API_URL: 'https://wa-workflow-api.aat.platform.hmcts.net',
+      })
+    ).toThrow('approved AAT');
+    expect(() => resolveActionWorkflowUrl({ WA_WORKFLOW_API_URL: invalid })).toThrow('approved AAT');
   });
   test('cleanup completes only its verified owned task and proves the final state', async () => {
-    for (const initialState of ['unassigned', 'assigned', 'completed', 'cancelled', 'wrong-case']) {
+    for (const initialState of ['unassigned', 'assigned', 'completed', 'cancelled', 'terminated', 'wrong-case']) {
       const posts: string[] = [];
       const client = {
         get: async () => ({

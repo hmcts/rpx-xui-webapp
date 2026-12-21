@@ -114,7 +114,7 @@
     "@angular/upgrade": "22.3.0",
     "@dr.pogodin/csurf": "^1.17.1",
     "@edium/fsm": "^3.0.2",
-    "@hmcts/ccd-case-ui-toolkit": "7.4.28-angular-22.3",
+    "@hmcts/ccd-case-ui-toolkit": "7.4.28-angular-22.4",
     "@hmcts/ccpay-web-component": "6.5.28",
     "@hmcts/media-viewer": "4.2.50-upgrade-angular-22.0",
     "@hmcts/nodejs-healthcheck": "^1.8.6",

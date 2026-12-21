@@ -187,16 +187,25 @@ export function prepareElasticQuery(
         if (
           canPerformWildCardSearch &&
           isWorkbasketSearch &&
-          (!hasWorkbasketTextInputFields ||
-            normalizedWorkbasketTextInputFields.has(normalizeWorkbasketInputId(criterion))) &&
+          hasWorkbasketTextInputFields &&
+          normalizedWorkbasketTextInputFields.has(normalizeWorkbasketInputId(criterion)) &&
           typeof searchTerm === 'string' &&
           searchTerm.endsWith('*')
         ) {
-          match = {
-            wildcard: {
-              [field]: searchTerm.toLowerCase(),
-            },
-          };
+          const prefix = searchTerm.slice(0, -1);
+          match = prefix.trim()
+            ? {
+                match_phrase_prefix: {
+                  [field]: {
+                    query: prefix,
+                  },
+                },
+              }
+            : {
+                wildcard: {
+                  [field]: searchTerm.toLowerCase(),
+                },
+              };
         } else if (
           canPerformWildCardSearch &&
           !isWorkbasketSearch &&

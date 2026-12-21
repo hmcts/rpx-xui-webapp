@@ -395,7 +395,7 @@ describe('Search Cases Elastic Search', () => {
       expect(wildCardSearchQuery.query).to.equal('Beckham');
     });
 
-    it('should use an explicit prefix wildcard for any workbasket case field and preserve the body query', async () => {
+    it('should retain normal matching when workbasket field types are unavailable', async () => {
       const queryParams = {
         'case.unconfiguredTextField': 'joh*',
         ctid: 'Benefit',
@@ -420,7 +420,7 @@ describe('Search Cases Elastic Search', () => {
       const result: ElasticSearchQuery = searchCases.prepareElasticQuery(queryParams, body, userInfo);
       const query = result.native_es_query.query.bool;
 
-      expect(query.must[0].wildcard['data.unconfiguredTextField']).to.equal('joh*');
+      expect(query.must[0].match['data.unconfiguredTextField'].query).to.equal('joh*');
       expect((query as any).filter).to.deep.equal([{ term: { active: true } }]);
     });
 
@@ -443,7 +443,7 @@ describe('Search Cases Elastic Search', () => {
       const caseQueries = result.native_es_query.query.bool.must as any[];
 
       expect(caseQueries[0].match['data.dropdownField'].query).to.equal('NFD*');
-      expect(caseQueries[1].wildcard['data.firstName']).to.equal('joh*');
+      expect(caseQueries[1].match_phrase_prefix['data.firstName'].query).to.equal('joh');
     });
 
     it('should wildcard a workbasket value with spaces when the final character is an asterisk', async () => {
@@ -452,6 +452,7 @@ describe('Search Cases Elastic Search', () => {
         ctid: 'Benefit',
         page: 1,
         use_case: 'WORKBASKET',
+        workbasket_text_input_fields: JSON.stringify(['someTextField']),
       };
       const userInfo: UserInfo = {
         forename: 'Thomas',
@@ -461,7 +462,8 @@ describe('Search Cases Elastic Search', () => {
 
       const result: ElasticSearchQuery = searchCases.prepareElasticQuery(queryParams, {}, userInfo);
 
-      expect(result.native_es_query.query.bool.must[0].wildcard['data.someTextField']).to.equal('john v ltd*');
+      const phrasePrefixQuery = result.native_es_query.query.bool.must[0].match_phrase_prefix['data.someTextField'];
+      expect(phrasePrefixQuery.query).to.equal('John V Ltd');
     });
 
     it('should preserve a lone asterisk as a workbasket wildcard pattern', async () => {
@@ -470,6 +472,7 @@ describe('Search Cases Elastic Search', () => {
         ctid: 'Benefit',
         page: 1,
         use_case: 'WORKBASKET',
+        workbasket_text_input_fields: JSON.stringify(['someTextField']),
       };
       const userInfo: UserInfo = {
         forename: 'Thomas',

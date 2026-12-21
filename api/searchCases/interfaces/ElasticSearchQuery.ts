@@ -24,6 +24,7 @@ export interface Bool {
 export interface Must {
   match?: Match;
   wildcard?: WildCard;
+  match_phrase_prefix?: { [field: string]: { query: string } };
 }
 
 export interface Match {

@@ -177,15 +177,26 @@ describe('CaseListComponent', () => {
       const caseType = { id: 'GrantOfRepresentation' };
       const caseState = [{ id: 'CaseCreated', name: 'Case created', description: '' }];
       const metadataFields = ['[CASE_REFERENCE]'];
+      const textInputFields = ['[CASE_REFERENCE]'];
       const formGroupValues = {};
       const page = 1;
 
-      const event = component.createEvent(jurisdiction, caseType, caseState, metadataFields, formGroupValues, page, null);
+      const event = component.createEvent(
+        jurisdiction,
+        caseType,
+        caseState,
+        metadataFields,
+        formGroupValues,
+        page,
+        null,
+        textInputFields
+      );
 
       expect(event.selected.jurisdiction).toEqual(jurisdiction);
       expect(event.selected.caseType).toEqual(caseType);
       expect(event.selected.caseState).toEqual(caseState);
       expect(event.selected.metadataFields).toEqual(metadataFields);
+      expect(event.selected.textInputFields).toEqual(textInputFields);
       expect(event.selected.formGroup.value).toEqual(formGroupValues);
       expect(event.selected.page).toEqual(page);
     });

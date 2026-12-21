@@ -224,6 +224,100 @@ describe('Search Cases Elastic Search', () => {
       });
     });
 
+    it('should wildcard the workbasket case-reference text metadata filter', () => {
+      const userInfo: UserInfo = { forename: 'Thomas', roles: ['caseworker'], surname: 'Jones' };
+      const result = searchCases.prepareElasticQuery(
+        { case_reference: '1789*', page: 1, use_case: 'WORKBASKET' },
+        {},
+        userInfo
+      );
+
+      expect(result.native_es_query.query.bool.must[0].wildcard['reference.keyword']).to.equal('1789*');
+    });
+
+    it('should derive workbasket metadata wildcard eligibility from the supplied Text input ids', () => {
+      const userInfo: UserInfo = { forename: 'Thomas', roles: ['caseworker'], surname: 'Jones' };
+      const result = searchCases.prepareElasticQuery(
+        {
+          case_reference: '1789*',
+          page: 1,
+          use_case: 'WORKBASKET',
+          workbasket_text_input_fields: JSON.stringify(['[CASE_REFERENCE]']),
+        },
+        {},
+        userInfo
+      );
+
+      expect(result.native_es_query.query.bool.must[0].wildcard['reference.keyword']).to.equal('1789*');
+    });
+
+    it('should keep metadata selectors on match when no Text input ids are supplied', () => {
+      const userInfo: UserInfo = { forename: 'Thomas', roles: ['caseworker'], surname: 'Jones' };
+      const result = searchCases.prepareElasticQuery(
+        {
+          jurisdiction: 'NFD*',
+          page: 1,
+          use_case: 'WORKBASKET',
+          workbasket_text_input_fields: '[]',
+        },
+        {},
+        userInfo
+      );
+
+      expect((result.native_es_query.query.bool.must[0] as any).match.jurisdiction.query).to.equal('NFD*');
+    });
+
+    it('should not wildcard workbasket selector metadata such as case type and jurisdiction', () => {
+      const userInfo: UserInfo = { forename: 'Thomas', roles: ['caseworker'], surname: 'Jones' };
+      const result = searchCases.prepareElasticQuery(
+        { case_type: 'NFD*', jurisdiction: 'NFD*', page: 1, use_case: 'WORKBASKET' },
+        {},
+        userInfo
+      );
+
+      expect(result.native_es_query.query.bool.must[0].match['case_type_id'].query).to.equal('NFD*');
+      expect(result.native_es_query.query.bool.must[1].match['jurisdiction'].query).to.equal('NFD*');
+    });
+
+    it('should retain normal matching for the workbasket state selector', () => {
+      const userInfo: UserInfo = { forename: 'Thomas', roles: ['caseworker'], surname: 'Jones' };
+      const result = searchCases.prepareElasticQuery(
+        { state: 'CaseCreated*', page: 1, use_case: 'WORKBASKET' },
+        {},
+        userInfo
+      );
+
+      expect(result.native_es_query.query.bool.must[0].match['state'].query).to.equal('CaseCreated*');
+    });
+
+    it('should retain normal metadata matching without a final asterisk and outside the workbasket', () => {
+      const userInfo: UserInfo = { forename: 'Thomas', roles: ['caseworker'], surname: 'Jones' };
+      const workbasketResult = searchCases.prepareElasticQuery(
+        { case_reference: '1789', page: 1, use_case: 'WORKBASKET' },
+        {},
+        userInfo
+      );
+      const searchResult = searchCases.prepareElasticQuery(
+        { case_reference: '1789*', page: 1, use_case: 'SEARCH' },
+        {},
+        userInfo
+      );
+
+      expect(workbasketResult.native_es_query.query.bool.must[0].match['reference'].query).to.equal('1789');
+      expect(searchResult.native_es_query.query.bool.must[0].match['reference'].query).to.equal('1789*');
+    });
+
+    it('should retain normal metadata matching when the user role is not enabled for wildcards', () => {
+      const userInfo: UserInfo = { forename: 'Thomas', roles: ['case'], surname: 'Jones' };
+      const result = searchCases.prepareElasticQuery(
+        { case_reference: '1789*', page: 1, use_case: 'WORKBASKET' },
+        {},
+        userInfo
+      );
+
+      expect(result.native_es_query.query.bool.must[0].match['reference'].query).to.equal('1789*');
+    });
+
     it('should not mutate the supplied query parameters', () => {
       const userInfo: UserInfo = { forename: 'Thomas', roles: ['case'], surname: 'Jones' };
       const queryParams = {
@@ -328,6 +422,28 @@ describe('Search Cases Elastic Search', () => {
 
       expect(query.must[0].wildcard['data.unconfiguredTextField']).to.equal('joh*');
       expect((query as any).filter).to.deep.equal([{ term: { active: true } }]);
+    });
+
+    it('should wildcard only case fields listed as Text inputs when type information is supplied', () => {
+      const queryParams = {
+        'case.dropdownField': 'NFD*',
+        'case.firstName': 'joh*',
+        ctid: 'Benefit',
+        page: 1,
+        use_case: 'WORKBASKET',
+        workbasket_text_input_fields: JSON.stringify(['firstName']),
+      };
+      const userInfo: UserInfo = {
+        forename: 'Thomas',
+        roles: ['caseworker'],
+        surname: 'Jones',
+      };
+
+      const result: ElasticSearchQuery = searchCases.prepareElasticQuery(queryParams, {}, userInfo);
+      const caseQueries = result.native_es_query.query.bool.must as any[];
+
+      expect(caseQueries[0].match['data.dropdownField'].query).to.equal('NFD*');
+      expect(caseQueries[1].wildcard['data.firstName']).to.equal('joh*');
     });
 
     it('should wildcard a workbasket value with spaces when the final character is an asterisk', async () => {

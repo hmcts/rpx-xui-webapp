@@ -346,7 +346,8 @@ export class CaseListComponent implements OnInit, OnDestroy {
         metadataFieldsGroupFromLS,
         formGroupFromLS,
         this.page,
-        this.sortParameters
+        this.sortParameters,
+        this.selected?.textInputFields
       );
     }
 
@@ -359,19 +360,43 @@ export class CaseListComponent implements OnInit, OnDestroy {
    * We should think about calling this function makePaginationMetadataQuery as it looks like it's only being used to construct the
    * Case List Pagination Metadata payload?
    */
-  public createEvent = (jurisdiction, caseType, caseState, metadataFields, formGroupValues, page, sortParameters) => {
-    return {
-      selected: {
-        jurisdiction,
-        caseType,
-        caseState: this.toCaseStateArray(caseState),
-        metadataFields,
-        formGroup: {
-          value: formGroupValues ? formGroupValues : {},
-        },
-        page,
-        view: 'WORKBASKET',
+  public createEvent = (
+    jurisdiction,
+    caseType,
+    caseState,
+    metadataFields,
+    formGroupValues,
+    page,
+    sortParameters,
+    textInputFields?
+  ) => {
+    const selected: {
+      jurisdiction: Pick<Jurisdiction, 'id'> & Partial<Jurisdiction>;
+      caseType: Pick<CaseType, 'id'> & Partial<CaseType>;
+      caseState: CaseState[];
+      metadataFields: string[];
+      formGroup: { value: unknown };
+      page: number;
+      view: 'WORKBASKET';
+      textInputFields?: string[];
+    } = {
+      jurisdiction,
+      caseType,
+      caseState: this.toCaseStateArray(caseState),
+      metadataFields,
+      formGroup: {
+        value: formGroupValues ? formGroupValues : {},
       },
+      page,
+      view: 'WORKBASKET',
+    };
+
+    if (Array.isArray(textInputFields)) {
+      selected.textInputFields = textInputFields;
+    }
+
+    return {
+      selected,
       sortParameters,
     };
   };

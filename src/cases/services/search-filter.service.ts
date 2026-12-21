@@ -16,7 +16,19 @@ export class SearchFilterService {
   ) {}
 
   public search(payload, isElasticSearchEnabled: boolean = false): Observable<any> {
-    const { jurisdictionId, caseTypeId, metadataFilters, caseFilters, view, sortParameters } = this.getParams(payload);
+    const {
+      jurisdictionId,
+      caseTypeId,
+      metadataFilters,
+      caseFilters,
+      view,
+      sortParameters,
+      textInputFields,
+    } = this.getParams(payload);
+
+    if (isElasticSearchEnabled && view === 'WORKBASKET' && Array.isArray(textInputFields)) {
+      metadataFilters.workbasket_text_input_fields = JSON.stringify(textInputFields);
+    }
 
     return isElasticSearchEnabled
       ? (this.ccdSearchService.searchCases(caseTypeId, metadataFilters, caseFilters, view, sortParameters) as any)
@@ -47,8 +59,9 @@ export class SearchFilterService {
     const metadataFilters = Object.assign(searchParams, filters.metadataFilter);
     const view = filter.view;
     const sortParameters = payload.sortParameters;
+    const textInputFields = filter.textInputFields;
 
-    return { jurisdictionId, caseTypeId, metadataFilters, caseFilters, view, sortParameters };
+    return { jurisdictionId, caseTypeId, metadataFilters, caseFilters, view, sortParameters, textInputFields };
   }
 
   private getCaseStateIds(caseState): string[] {

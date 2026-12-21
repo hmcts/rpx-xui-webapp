@@ -277,7 +277,8 @@ test.describe('analytics event stream', () => {
     expect(names).toEqual(expect.arrayContaining(['env.probe', 'http.call', 'retry.decision']));
     expect(lines.every((line) => line.v === 1 && line.build === 'job#42' && line.suite === 'api')).toBe(true);
     expect(lines.map((line) => line.seq)).toEqual(lines.map((_, index) => index + 1));
-    expect(lines.find((line) => line.event === 'http.call').trace_id).toBe(current.traceId);
+    const recordedCall = lines.find((line) => line.event === 'http.call' && line.path === '/api/x');
+    expect(recordedCall?.trace_id).toBe(current.traceId);
     expect(lines.find((line) => line.event === 'env.probe')).toMatchObject({
       name: 'preview',
       status: 302,

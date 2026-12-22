@@ -33,6 +33,8 @@ Functional testing in this repo is the Playwright-based test set under `playwrig
 
 Default target environment is AAT (`https://manage-case.aat.platform.hmcts.net`). Set `TEST_URL=http://localhost:3000` for local EXUI runs.
 
+The accessibility pack skips reflow checks by default, including the 320 CSS px horizontal-scroll check and the 640 CSS px checks run by the reflow engine. To include reflow in the full pack, run `A11Y_ENGINES=all,reflow yarn test:accessibility:playwright`.
+
 ### Coverage and capacity evidence
 
 Run `mkdir -p functional-output/tests && yarn test:playwright:inventory > functional-output/tests/playwright-inventory.json` after loading the approved local test environment. The inventory uses Playwright discovery against the repository-default configs and reports separate counts for API service/contract tests, support unit tests, integration journeys, live E2E journeys, and advisory accessibility checks. It also lists integration scenarios omitted by the default blocked-tag filter and records the base Git revision plus a dirty-worktree marker. If API discovery needs credentials, supply them through the normal Key Vault-backed environment; the command fails instead of substituting a partial count. The JSON contains source file paths and test titles, never credentials.
@@ -464,6 +466,15 @@ Dynamic solicitor-style setup uses `E2E/utils/professional-user/runtime.ts`.
 
 The functional pipeline behavior is defined in `Jenkinsfile_CNP`, `Jenkinsfile_nightly`, and `Jenkinsfile_parameterized`.
 
+### Selecting accessibility engines in Jenkins
+
+On **Build with Parameters**, use these fields for the Playwright accessibility pack:
+
+- `ACCESSIBILITY_PW_INCLUDE_ENGINES` accepts engine names separated by commas. Leave it blank for the default selection, or enter `all,reflow` to add reflow to the default scans. Reflow includes horizontal scrolling and the text-resize findings for shrunken text and missing controls.
+- `ACCESSIBILITY_PW_EXCLUDE_ENGINES` skips named engines, for example `keyboard,visual-states`. Exclusions win when an engine appears in both fields. Some scenarios add required engines to the include list. Name a required engine in the exclude field to skip it for that build.
+
+Supported engines are `axe`, `wave-like`, `screen-reader`, `lighthouse`, `keyboard`, `visual-states`, and `reflow`. Each page runs the selected engines it supports. Scenario-level assertions, such as the case-list checkbox assertions, still run independently of the engine selection.
+
 ### CNP Pipeline
 
 - Runs after Preview and AAT smoke stages.
@@ -542,6 +553,7 @@ The wrapper commands `test:api:pw`, `test:playwrightE2E`, `test:crossbrowser`, a
 ## Functional Test Structure and Ways of Working
 
 - Keep API functional specs in `playwright_tests_new/api/` and name them `*.api.ts`.
+- A skipped test makes a successful `node-api` run fail. Required setup should surface an actionable error.
 - Keep fake-driven support tests in `playwright_tests_new/api/unit/` and name them `*.unit.api.ts`.
 - Keep integration specs in `playwright_tests_new/integration/test/<feature>/` with `.positive.spec.ts` and `.negative.spec.ts` naming where the feature has both success and error-path coverage.
 - Keep integration mock builders and route helpers under `integration/mocks/` and `integration/helpers/`.
@@ -692,6 +704,17 @@ The historical data-loss coverage map for `EXUI-848`, `EXUI-811`, `EXUI-433`, `E
 ## API Tests
 
 API tests are located in `playwright_tests_new/api/` and run on the Playwright `node-api` project. The root `yarn test:api` script is a compatibility command that also runs this project.
+
+The standard API suite includes the owned Work Allocation task lifecycle on AAT and EXUI Preview. Other API targets exclude only this spec during test selection. The lifecycle uses the private AAT workflow service. Connect to the F5 VPN, populate the checkout's AAT `.env`, then run:
+
+```bash
+yarn env:populate:playwright:aat
+TEST_URL=https://manage-case.aat.platform.hmcts.net \
+  node --env-file=.env node_modules/@playwright/test/cli.js test \
+  --project=node-api playwright_tests_new/api/action-work-allocation.api.ts --workers=1
+```
+
+The fixture accepts an approved AAT workflow endpoint via `SERVICES_WA_WORKFLOW_API_URL` or its legacy alias `WA_WORKFLOW_API_URL`. It uses the private AAT service when both settings are empty.
 
 ### Prerequisites
 

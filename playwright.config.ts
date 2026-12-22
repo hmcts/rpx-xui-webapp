@@ -12,6 +12,9 @@ import {
   resolveTagFilters,
   resolveWorkerCount,
 } from './playwright-config-utils';
+import workAllocationTarget from './playwright-work-allocation-target.cjs';
+
+const { resolveWorkAllocationExuiOrigin, resolveWorkAllocationTargetUrl } = workAllocationTarget;
 type EnvMap = NodeJS.ProcessEnv;
 
 const withPlaywrightTagsAlias = (env: EnvMap): EnvMap =>
@@ -20,6 +23,7 @@ const withPlaywrightTagsAlias = (env: EnvMap): EnvMap =>
 const defaultBaseUrl = 'https://manage-case.aat.platform.hmcts.net';
 const defaultApiTagFilterConfigPath = 'playwright_tests_new/api/service-tag-filter.json';
 const defaultE2eTagFilterConfigPath = 'playwright_tests_new/E2E/tag-filter.json';
+const ownedWorkAllocationSpec = 'playwright_tests_new/api/action-work-allocation.api.ts';
 
 export const axeTestEnabled = process.env.ENABLE_AXE_TESTS === 'true';
 
@@ -147,6 +151,8 @@ const buildConfig = (env: EnvMap = process.env) => {
   const e2eEnv = withPlaywrightTagsAlias(env);
   const temporaryProbePattern = '**/_tmp_*.spec.ts';
   const localWorktreeTestIgnorePatterns = resolveLocalWorktreeTestIgnorePatterns();
+  const testIgnore = [temporaryProbePattern, ...localWorktreeTestIgnorePatterns];
+  const ownedWorkAllocationTarget = resolveWorkAllocationTargetUrl(env, defaultBaseUrl);
   const workerCount = resolveWorkerCount(env);
   const headlessMode = resolveHeadlessMode(env);
   const odhinOutputFolder = resolveOdhinOutputFolder(env);
@@ -201,7 +207,7 @@ const buildConfig = (env: EnvMap = process.env) => {
       'playwright_tests_new/E2E/**/*.spec.ts',
       'playwright_tests_new/integration/**/*.spec.ts',
     ],
-    testIgnore: [temporaryProbePattern, ...localWorktreeTestIgnorePatterns],
+    testIgnore,
     fullyParallel: true,
     forbidOnly: true,
     retries: resolveE2eRetries(env),
@@ -266,6 +272,9 @@ const buildConfig = (env: EnvMap = process.env) => {
       {
         name: 'node-api',
         testMatch: ['playwright_tests_new/api/**/*.api.ts'],
+        testIgnore: resolveWorkAllocationExuiOrigin(ownedWorkAllocationTarget)
+          ? testIgnore
+          : [...testIgnore, ownedWorkAllocationSpec],
         grep: apiTagFilters.grep,
         grepInvert: apiTagFilters.grepInvert,
         fullyParallel: true,

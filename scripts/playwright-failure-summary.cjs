@@ -103,11 +103,13 @@ function suiteSummary(label, file, root) {
   try {
     const report = readJson(file, root, MAX_REPORT_BYTES);
     if (!Array.isArray(report.suites) || !Array.isArray(report.errors)) throw new Error('report');
+    const requiresApiExecution = label === 'API' || label === 'Postcode';
     const groups = new Map();
     let failed = 0;
     let flaky = 0;
     let expectedOnRetry = 0;
     let interrupted = 0;
+    let skipped = 0;
     let notRun = 0;
     let tests = 0;
     const pending = [...report.suites];
@@ -130,7 +132,10 @@ function suiteSummary(label, file, root) {
           const final = test.results.at(-1);
           if (!final && ['expected', 'flaky'].includes(test.status)) throw new Error('missing result');
           if (final?.status === 'interrupted') interrupted++;
-          else if (test.status === 'flaky') {
+          else if (requiresApiExecution && final?.status === 'skipped') {
+            if (test.expectedStatus === 'skipped') skipped++;
+            else notRun++;
+          } else if (test.status === 'flaky') {
             if (final.status === 'passed') flaky++;
             else expectedOnRetry++;
           } else if (test.status === 'unexpected') {
@@ -149,12 +154,13 @@ function suiteSummary(label, file, root) {
     const issues = [];
     if (failed) issues.push(`${failed} failed`);
     if (interrupted) issues.push(`${interrupted} interrupted`);
+    if (skipped) issues.push(`${skipped} skipped`);
     if (notRun) issues.push(`${notRun} not run`);
     if (report.errors.length) issues.push(`${report.errors.length} runner error(s)`);
     if (!tests && !report.errors.length) issues.push('no test results');
     if (flaky) issues.push(`${flaky} passed on retry`);
     if (expectedOnRetry) issues.push(`${expectedOnRetry} expected outcome on retry`);
-    const actionable = failed + interrupted + notRun + report.errors.length > 0 || !tests;
+    const actionable = failed + interrupted + skipped + notRun + report.errors.length > 0 || !tests;
     return {
       actionable,
       lines: [issues.join(', ') || 'no final failures', ...[...groups].map(([reason, count]) => `- ${count}: ${reason}`)],

@@ -19,7 +19,7 @@ export class StaffAdministrationPage {
   readonly lastName = this.page.getByLabel('Last name');
   readonly email = this.page.getByLabel('Email');
   readonly emailId = this.page.locator('#email_id');
-  readonly region = this.page.getByLabel('Region');
+  readonly region = this.page.getByLabel('Region', { exact: true });
   readonly immigrationAndAsylum = this.page.getByLabel('Immigration and Asylum');
   readonly family = this.page.getByLabel('Family', { exact: true });
   readonly userType = this.page.getByLabel('User type');

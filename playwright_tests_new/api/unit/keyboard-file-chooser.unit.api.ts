@@ -13,5 +13,8 @@ test('ATCE-8 rejects a file input removed from Tab order', { tag: '@svc-internal
   await page.setContent(
     '<button>Start</button><label for="file">Choose a file</label><input type="file" id="file" tabindex="-1">'
   );
-  await expect(openFileChooserByKeyboard(page, page.getByLabel('Choose a file'))).rejects.toThrow(/Tab reaches/);
+  // This fixture has one reachable control, followed by the position of the excluded file input.
+  await expect(openFileChooserByKeyboard(page, page.getByLabel('Choose a file'), { maxTabPresses: 2 })).rejects.toThrow(
+    /Tab reaches/
+  );
 });

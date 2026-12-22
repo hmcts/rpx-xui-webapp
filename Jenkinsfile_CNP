@@ -75,6 +75,18 @@ properties([
             defaultValue: false,
             description: 'Include Accessibility after the standard Playwright suites on PR previews. Leave both accessibility boxes clear for a standard run.'
         ),
+        string(
+            name: 'ACCESSIBILITY_PW_INCLUDE_ENGINES',
+            defaultValue: '',
+            trim: true,
+            description: 'Accessibility pack engines, comma-separated: axe, wave-like, screen-reader, lighthouse, keyboard, visual-states, reflow. Leave blank for defaults. Enter all,reflow to add reflow to the defaults.'
+        ),
+        string(
+            name: 'ACCESSIBILITY_PW_EXCLUDE_ENGINES',
+            defaultValue: '',
+            trim: true,
+            description: 'Accessibility pack engines to skip, comma-separated, such as keyboard,visual-states. Exclusions take precedence.'
+        ),
         text(
             name: 'INTEGRATION_PW_PROFILE_RUNS',
             defaultValue: '''workers=7''',

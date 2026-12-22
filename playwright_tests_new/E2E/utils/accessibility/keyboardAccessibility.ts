@@ -390,7 +390,7 @@ async function findUnreachableElements(page: Page, seenKeys: Set<string>): Promi
     // Content of a closed <details> keeps layout boxes in Chromium (it is hidden with content-visibility), so
     // getClientRects() alone counts it as visible although it is neither shown nor in the tab order.
     const inClosedDetails = (element: Element): boolean => {
-      for (let details = element.closest('details:not([open])'); details; ) {
+      for (let details = element.closest('details:not([open])'); details;) {
         const summary = details.querySelector(':scope > summary');
         if (!summary?.contains(element)) return true;
         details = details.parentElement?.closest('details:not([open])') ?? null;

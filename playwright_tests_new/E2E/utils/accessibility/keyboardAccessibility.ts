@@ -387,9 +387,20 @@ async function readFocusedStop(page: Page, index: number, focusOnly: boolean): P
 async function findUnreachableElements(page: Page, seenKeys: Set<string>): Promise<KeyboardFinding[]> {
   return page.evaluate((seen) => {
     const state = window.__a11yKeyboard!;
+    // Content of a closed <details> keeps layout boxes in Chromium (it is hidden with content-visibility), so
+    // getClientRects() alone counts it as visible although it is neither shown nor in the tab order.
+    const inClosedDetails = (element: Element): boolean => {
+      for (let details = element.closest('details:not([open])'); details; ) {
+        const summary = details.querySelector(':scope > summary');
+        if (!summary?.contains(element)) return true;
+        details = details.parentElement?.closest('details:not([open])') ?? null;
+      }
+      return false;
+    };
     const visible = (element: Element): element is HTMLElement => {
       if (!(element instanceof HTMLElement)) return false;
       if (element.hidden || element.closest('[aria-hidden="true"], [inert]')) return false;
+      if (inClosedDetails(element)) return false;
       const style = window.getComputedStyle(element);
       return style.visibility !== 'hidden' && style.display !== 'none' && element.getClientRects().length > 0;
     };

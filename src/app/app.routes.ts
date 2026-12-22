@@ -206,7 +206,7 @@ export const ROUTES: Routes = [
     },
   },
   { path: 'service-down', component: ServiceDownComponent },
-  { path: 'not-authorised', component: NotAuthorisedComponent },
+  { path: 'not-authorised', component: NotAuthorisedComponent, data: { title: 'Not Authorised' } },
   { path: 'expired-login-link', component: ExpiredLoginLinkComponent, data: { title: 'Expired Login Link' } },
   {
     path: 'get-help',

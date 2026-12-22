@@ -358,7 +358,8 @@ export const accessibilityPageStates: AccessibilityPageState[] = [
     // The case search route uses the same case list mocks, so the menu link can be followed without a live backend.
     checks: ({ page, findCasePage }) =>
       routeChangeChecks(page, {
-        navigate: () => findCasePage.findCaseLinkOnMenu.click(),
+        // "Find case" sits in the menu or in the right-hand search group, depending on the user's roles and flags.
+        navigate: () => findCasePage.findCaseLinkOnMenu.or(findCasePage.findCaseLinkOnTopRight).first().click(),
         ready: async () => {
           await expect(page).toHaveURL(routeUrl('/cases/case-search'));
           // The filter layout is shared with the case list; the search filters wrapper exists only on case search.

@@ -1,5 +1,5 @@
 import { CurrentUserService, CaseTab, CaseView } from '@hmcts/ccd-case-ui-toolkit';
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, ChangeDetectionStrategy } from '@angular/core';
 import { ActivatedRoute, NavigationEnd, Router } from '@angular/router';
 import { FeatureToggleService } from '@hmcts/rpx-xui-common-lib';
 import { Store } from '@ngrx/store';
@@ -24,6 +24,7 @@ type SpecialTabId = 'tasks' | 'roles-and-access' | 'hearings';
   standalone: false,
   selector: 'exui-case-viewer-container',
   templateUrl: './case-viewer-container.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./case-viewer-container.component.scss'],
 })
 export class CaseViewerContainerComponent implements OnInit {

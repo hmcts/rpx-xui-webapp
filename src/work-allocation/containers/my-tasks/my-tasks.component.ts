@@ -1,6 +1,6 @@
 import { safeJsonParse } from '@hmcts/ccd-case-ui-toolkit/json-utils';
 import { CurrentUserService } from '@hmcts/ccd-case-ui-toolkit';
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, ChangeDetectionStrategy } from '@angular/core';
 import { AppUtils } from '../../../app/app-utils';
 import { UserRole } from '../../../app/models';
 import { ConfigConstants, ListConstants, PageConstants, SortConstants } from '../../components/constants';
@@ -11,6 +11,7 @@ import { TaskListWrapperComponent } from '../task-list-wrapper/task-list-wrapper
 @Component({
   standalone: false,
   selector: 'exui-my-tasks',
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: 'my-tasks.component.html',
 })
 export class MyTasksComponent extends TaskListWrapperComponent implements OnInit {

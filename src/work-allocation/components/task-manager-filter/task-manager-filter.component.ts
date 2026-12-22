@@ -1,5 +1,14 @@
 import { CurrentUserService } from '@hmcts/ccd-case-ui-toolkit';
-import { Component, EventEmitter, Input, OnDestroy, OnInit, Output, ViewEncapsulation } from '@angular/core';
+import {
+  Component,
+  EventEmitter,
+  Input,
+  OnDestroy,
+  OnInit,
+  Output,
+  ViewEncapsulation,
+  ChangeDetectionStrategy,
+} from '@angular/core';
 import { BookingCheckType, FilterService, getRoleCategoryForWorkAllocation, PersonRole } from '@hmcts/rpx-xui-common-lib';
 import { FilterConfig, FilterFieldConfig, FilterSetting } from '@hmcts/rpx-xui-common-lib';
 import { LocationByEPIMMSModel as LocationByEpimmsModel } from '@hmcts/rpx-xui-common-lib';
@@ -16,6 +25,7 @@ import { WorkType } from '../../models/tasks';
   selector: 'exui-task-manager-filter',
   templateUrl: './task-manager-filter.component.html',
   styleUrls: ['./task-manager-filter.component.scss'],
+  changeDetection: ChangeDetectionStrategy.Eager,
   encapsulation: ViewEncapsulation.None,
 })
 export class TaskManagerFilterComponent implements OnInit, OnDestroy {

@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Input, OnChanges, OnInit, Output, SimpleChanges } from '@angular/core';
+import { Component, EventEmitter, Input, OnChanges, OnInit, Output, SimpleChanges, ChangeDetectionStrategy } from '@angular/core';
 import { CurrentUserService } from '@hmcts/ccd-case-ui-toolkit';
 import { Store } from '@ngrx/store';
 import { BehaviorSubject, combineLatest, Observable, of } from 'rxjs';
@@ -19,6 +19,7 @@ import { DecentralisedRedirectService } from '../../../decentralisation/decentra
   standalone: false,
   selector: 'exui-hmcts-global-header',
   templateUrl: './hmcts-global-header.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./hmcts-global-header.component.scss'],
 })
 export class HmctsGlobalHeaderComponent implements OnInit, OnChanges {

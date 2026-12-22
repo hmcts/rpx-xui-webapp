@@ -1,5 +1,5 @@
+import { Component, ChangeDetectionStrategy } from '@angular/core';
 import { CurrentUserService } from '@hmcts/ccd-case-ui-toolkit';
-import { Component } from '@angular/core';
 import { AppUtils } from '../../../app/app-utils';
 import { UserRole } from '../../../app/models/user-details.model';
 import { MyWorkFilterComponent } from '../../components';
@@ -11,6 +11,7 @@ import { WorkCaseListWrapperComponent } from '../work-case-list-wrapper/work-cas
 @Component({
   standalone: false,
   selector: 'exui-my-cases',
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: 'my-cases.component.html',
 })
 export class MyCasesComponent extends WorkCaseListWrapperComponent {

@@ -1,5 +1,5 @@
 import { CurrentUserService } from '@hmcts/ccd-case-ui-toolkit';
-import { Component, Input, OnDestroy, OnInit } from '@angular/core';
+import { Component, Input, OnDestroy, OnInit, ChangeDetectionStrategy } from '@angular/core';
 import { FormControl, FormGroup, Validators } from '@angular/forms';
 import { Title } from '@angular/platform-browser';
 import { select, Store } from '@ngrx/store';
@@ -18,6 +18,7 @@ import { setErrorTitle } from '../../../utils';
 @Component({
   standalone: false,
   selector: 'exui-choose-exclusion',
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './choose-exclusion.component.html',
 })
 export class ChooseExclusionComponent implements OnInit, OnDestroy {

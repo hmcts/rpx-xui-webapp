@@ -1,5 +1,15 @@
 import { safeJsonParse } from '@hmcts/ccd-case-ui-toolkit/json-utils';
 import {
+  ChangeDetectorRef,
+  Component,
+  OnDestroy,
+  OnInit,
+  ViewChild,
+  ViewEncapsulation,
+  ChangeDetectionStrategy,
+} from '@angular/core';
+import { FormGroup } from '@angular/forms';
+import {
   CurrentUserService,
   CaseEditValidationError,
   CaseState,
@@ -12,8 +22,6 @@ import {
   SearchResultViewItem,
   WindowService,
 } from '@hmcts/ccd-case-ui-toolkit';
-import { ChangeDetectorRef, Component, OnDestroy, OnInit, ViewChild, ViewEncapsulation } from '@angular/core';
-import { FormGroup } from '@angular/forms';
 import { FeatureToggleService } from '@hmcts/rpx-xui-common-lib';
 import { SharedCase } from '@hmcts/rpx-xui-common-lib';
 import { Store, select } from '@ngrx/store';
@@ -42,6 +50,7 @@ const FORM_GROUP_VAL_LOC_STORAGE = 'workbasket-filter-form-group-value';
   selector: 'exui-case-list',
   templateUrl: 'case-list.component.html',
   encapsulation: ViewEncapsulation.None,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['case-list.component.scss'],
 })
 export class CaseListComponent implements OnInit, OnDestroy {

@@ -119,7 +119,7 @@ test.describe('direct CCD case setup gate', { tag: '@svc-internal' }, () => {
 
     await expect(
       caseSetupTest.resolveApiIdsFromAggregatedJurisdictions({ request, userId: 'user-1', effectiveTimeoutMs: 100 })
-    ).rejects.toThrow(/identity preflight failed with HTTP 404/);
+    ).rejects.toThrow(/aggregated-jurisdictions preflight failed with HTTP 404/);
   });
 
   function aggregatedPreflightRequest(scenario: string, respond: () => unknown) {

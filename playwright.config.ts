@@ -12,6 +12,9 @@ import {
   resolveTagFilters,
   resolveWorkerCount,
 } from './playwright-config-utils';
+import workAllocationTarget from './playwright-work-allocation-target.cjs';
+
+const { resolveWorkAllocationExuiOrigin, resolveWorkAllocationTargetUrl } = workAllocationTarget;
 type EnvMap = NodeJS.ProcessEnv;
 
 const withPlaywrightTagsAlias = (env: EnvMap): EnvMap =>
@@ -20,6 +23,7 @@ const withPlaywrightTagsAlias = (env: EnvMap): EnvMap =>
 const defaultBaseUrl = 'https://manage-case.aat.platform.hmcts.net';
 const defaultApiTagFilterConfigPath = 'playwright_tests_new/api/service-tag-filter.json';
 const defaultE2eTagFilterConfigPath = 'playwright_tests_new/E2E/tag-filter.json';
+const ownedWorkAllocationSpec = 'playwright_tests_new/api/action-work-allocation.api.ts';
 
 export const axeTestEnabled = process.env.ENABLE_AXE_TESTS === 'true';
 
@@ -124,6 +128,7 @@ const resolveApiTagFilters = (env: EnvMap = process.env) =>
     excludedTagsEnvVar: 'API_PW_EXCLUDED_TAGS_OVERRIDE',
     configPathEnvVar: 'API_PW_TAG_FILTER_CONFIG',
     defaultConfigPath: defaultApiTagFilterConfigPath,
+    requiredExcludedTags: env.PREVIEW_SEPARATE_LIVE_POSTCODE === 'true' ? ['@svc-postcode-lookup'] : [],
     globalExcludedTagsEnvVar: 'PLAYWRIGHT_GLOBAL_EXCLUDED_TAGS',
     ignoreGlobalExcludesEnvVar: 'PLAYWRIGHT_IGNORE_GLOBAL_EXCLUDES',
     globalExcludedTagsPattern: /^(@svc-.+|@wa-action)$/,
@@ -146,6 +151,8 @@ const buildConfig = (env: EnvMap = process.env) => {
   const e2eEnv = withPlaywrightTagsAlias(env);
   const temporaryProbePattern = '**/_tmp_*.spec.ts';
   const localWorktreeTestIgnorePatterns = resolveLocalWorktreeTestIgnorePatterns();
+  const testIgnore = [temporaryProbePattern, ...localWorktreeTestIgnorePatterns];
+  const ownedWorkAllocationTarget = resolveWorkAllocationTargetUrl(env, defaultBaseUrl);
   const workerCount = resolveWorkerCount(env);
   const headlessMode = resolveHeadlessMode(env);
   const odhinOutputFolder = resolveOdhinOutputFolder(env);
@@ -158,6 +165,14 @@ const buildConfig = (env: EnvMap = process.env) => {
   const reporter: [string, Record<string, unknown> | undefined][] = [
     [resolveDefaultReporter(env), undefined],
     ['./playwright_tests_new/common/reporters/flake-gate.reporter.cjs', undefined],
+    [
+      './playwright_tests_new/common/reporters/test-ledger.reporter.cjs',
+      { outputFolder: odhinOutputFolder, repository: 'rpx-xui-webapp' },
+    ],
+    [
+      './playwright_tests_new/common/reporters/events.reporter.cjs',
+      { outputFolder: odhinOutputFolder, repository: 'rpx-xui-webapp', suite: 'api' },
+    ],
     ...(env.PW_ENABLE_PERFETTO !== 'false'
       ? [['perfetto', { outputFile: resolvePerfettoOutputFile(env) }] as [string, Record<string, unknown>]]
       : []),
@@ -192,7 +207,7 @@ const buildConfig = (env: EnvMap = process.env) => {
       'playwright_tests_new/E2E/**/*.spec.ts',
       'playwright_tests_new/integration/**/*.spec.ts',
     ],
-    testIgnore: [temporaryProbePattern, ...localWorktreeTestIgnorePatterns],
+    testIgnore,
     fullyParallel: true,
     forbidOnly: true,
     retries: resolveE2eRetries(env),
@@ -257,6 +272,9 @@ const buildConfig = (env: EnvMap = process.env) => {
       {
         name: 'node-api',
         testMatch: ['playwright_tests_new/api/**/*.api.ts'],
+        testIgnore: resolveWorkAllocationExuiOrigin(ownedWorkAllocationTarget)
+          ? testIgnore
+          : [...testIgnore, ownedWorkAllocationSpec],
         grep: apiTagFilters.grep,
         grepInvert: apiTagFilters.grepInvert,
         fullyParallel: true,

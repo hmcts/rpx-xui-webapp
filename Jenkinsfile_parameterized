@@ -15,11 +15,23 @@ properties([
             name: 'RUN_PLAYWRIGHT_ACCESSIBILITY',
             defaultValue: false,
             description: 'Manual-only: run the non-blocking unified Playwright accessibility pack.'
+        ),
+        string(
+            name: 'ACCESSIBILITY_PW_INCLUDE_ENGINES',
+            defaultValue: '',
+            trim: true,
+            description: 'Accessibility pack engines, comma-separated: axe, wave-like, screen-reader, lighthouse, keyboard, visual-states, reflow. Leave blank for defaults. Enter all,reflow to add reflow to the defaults.'
+        ),
+        string(
+            name: 'ACCESSIBILITY_PW_EXCLUDE_ENGINES',
+            defaultValue: '',
+            trim: true,
+            description: 'Accessibility pack engines to skip, comma-separated, such as keyboard,visual-states. Exclusions take precedence.'
         )
     ])
 ])
 
-@Library("Infrastructure@2.13.6")
+@Library("Infrastructure@2.16.0")
 
 def type      = "nodejs"
 def product   = "xui"

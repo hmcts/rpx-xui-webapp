@@ -2,6 +2,7 @@
 /* global module, process, require */
 /* eslint-disable @typescript-eslint/no-require-imports */
 
+const { randomUUID } = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const { enhanceGeneratedReport } = require('../playwright_tests_new/common/reporters/odhin-report-enhancer.cjs');
 
@@ -18,11 +19,15 @@ function normaliseExtraArgs(args) {
 function buildAccessibilityEnvironment(sourceEnv = process.env, args = process.argv.slice(2)) {
   const extraArgs = normaliseExtraArgs(args);
   const isListOnlyRun = extraArgs.includes('--list');
+  // Jenkins exports build parameters. Translate them only when launching the accessibility pack.
+  const includeEngines = sourceEnv.ACCESSIBILITY_PW_INCLUDE_ENGINES?.trim();
+  const excludeEngines = sourceEnv.ACCESSIBILITY_PW_EXCLUDE_ENGINES?.trim();
 
   return {
     ...sourceEnv,
-    A11Y_ENGINES: sourceEnv.A11Y_ENGINES || sourceEnv.PLAYWRIGHT_A11Y_ENGINES || 'all',
-    PLAYWRIGHT_A11Y_ENGINES: sourceEnv.PLAYWRIGHT_A11Y_ENGINES || sourceEnv.A11Y_ENGINES || 'all',
+    A11Y_ENGINES: includeEngines || sourceEnv.A11Y_ENGINES || sourceEnv.PLAYWRIGHT_A11Y_ENGINES || 'all',
+    PLAYWRIGHT_A11Y_ENGINES: includeEngines || sourceEnv.PLAYWRIGHT_A11Y_ENGINES || sourceEnv.A11Y_ENGINES || 'all',
+    A11Y_EXCLUDE_ENGINES: excludeEngines || sourceEnv.A11Y_EXCLUDE_ENGINES || '',
     PLAYWRIGHT_INCLUDE_A11Y: 'true',
     PLAYWRIGHT_INCLUDE_WAVE_A11Y: 'true',
     E2E_PW_INCLUDE_TAGS: sourceEnv.E2E_PW_INCLUDE_TAGS || '@accessibility',
@@ -47,13 +52,22 @@ function buildAccessibilityEnvironment(sourceEnv = process.env, args = process.a
 
 function runAccessibility(args = process.argv.slice(2), sourceEnv = process.env) {
   const extraArgs = normaliseExtraArgs(args);
-  const env = buildAccessibilityEnvironment(sourceEnv, args);
+  const isListOnlyRun = extraArgs.includes('--list');
+  const env = { ...buildAccessibilityEnvironment(sourceEnv, args), PW_A11Y_EVIDENCE_RUN_ID: randomUUID() };
   const strictMode = ['1', 'true', 'yes', 'on'].includes((env.A11Y_STRICT || '').trim().toLowerCase());
-  const result = spawnSync(
-    'npx',
-    ['playwright', 'test', '--config=playwright.e2e.config.ts', '--grep', '@accessibility', ...extraArgs, '--retries=0'],
-    { env, stdio: 'inherit' }
-  );
+  const playwrightArgs = [
+    'playwright',
+    'test',
+    '--config=playwright.e2e.config.ts',
+    '--grep',
+    '@accessibility',
+    ...extraArgs,
+    '--retries=0',
+  ];
+  // Listing must not initialize artifact reporters or overwrite a previous run's evidence.
+  if (isListOnlyRun) playwrightArgs.push('--reporter=list');
+  const result = spawnSync('npx', playwrightArgs, { env, stdio: 'inherit' });
+  if (isListOnlyRun) process.exit(result.status ?? 1);
 
   try {
     enhanceGeneratedReport(env.PLAYWRIGHT_REPORT_FOLDER, []);

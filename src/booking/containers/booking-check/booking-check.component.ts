@@ -1,6 +1,6 @@
 import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { Router } from '@angular/router';
-import { WindowService } from '@hmcts/ccd-case-ui-toolkit';
+import { WindowService } from '@hmcts/ccd-case-ui-toolkit/core';
 import { throwError } from 'rxjs';
 import { catchError, finalize, switchMap, tap } from 'rxjs/operators';
 import { SessionStorageService } from '../../../app/services/session-storage/session-storage.service';
@@ -72,13 +72,12 @@ export class BookingCheckComponent {
       this.bookingService
         .createBooking(payload)
         .pipe(
-          switchMap(() => this.bookingService.refreshRoleAssignments(this.userId)),
-          catchError((err) => {
-            if (!err.case) {
-              return throwError({ ...err, case: 'createBooking' });
-            }
-            return throwError({ ...err, case: 'refreshRoleAssignments' });
-          }),
+          catchError((err) => throwError({ ...err, case: 'createBooking' })),
+          switchMap(() =>
+            this.bookingService
+              .refreshRoleAssignments(this.userId)
+              .pipe(catchError((err) => throwError({ ...err, case: 'refreshRoleAssignments' })))
+          ),
           tap(() => {
             this.sessionStorageService.removeItem(MyWorkFilterComponent.FILTER_NAME);
             this.windowService.removeLocalStorage(MyWorkFilterComponent.FILTER_NAME);

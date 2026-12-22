@@ -13,6 +13,8 @@ const bookingPageUrlPattern = /\/booking$/;
 const casesPageUrlPattern = /\/cases(?:$|[/?#])/;
 const createBookingErrorCases = [
   { status: 400, expectedUrlPattern: /\/booking-service-down$/ },
+  { status: 401, expectedUrlPattern: /\/not-authorised$/ },
+  { status: 403, expectedUrlPattern: /\/not-authorised$/ },
   { status: 500, expectedUrlPattern: /\/service-down$/ },
 ];
 createBookingErrorCases.forEach(({ status, expectedUrlPattern }) => {
@@ -153,6 +155,28 @@ test.describe(
       });
     });
 
+    test('a no-results location search cannot be selected as a booking location', async ({ page, bookingUiPage }, testInfo) => {
+      let createBookingCalls = 0;
+      await setupBookableBookingUiRoutesForTest(page, testInfo, {
+        onCreateBooking: async (route) => {
+          createBookingCalls += 1;
+          await route.fulfill({ json: { bookingResponse: {} } });
+        },
+      });
+      await page.route('**/api/locations/getLocations*', (route) => route.fulfill({ json: [] }));
+      await bookingUiPage.goto();
+      await bookingUiPage.selectOption('Create a new booking');
+      await bookingUiPage.continue();
+      await bookingUiPage.locationSearch.fill('NoMatchingVenue');
+      const noResults = bookingUiPage.locationAutocompleteOptions.filter({ hasText: 'No results found' });
+      await expect(noResults).toBeVisible();
+      await noResults.click();
+      await bookingUiPage.continue();
+      await expect(page).toHaveURL(bookingPageUrlPattern);
+      await expect(bookingUiPage.exuiHeader.errorHeader).toContainText('Enter a valid location');
+      expect(createBookingCalls).toBe(0);
+    });
+
     test('user cannot continue from date step with invalid or incomplete dates', async ({ page, bookingUiPage }, testInfo) => {
       const routeState = await setupBookableBookingUiRoutesForTest(page, testInfo);
 
@@ -180,5 +204,42 @@ test.describe(
         await expect(bookingUiPage.summaryList()).toHaveCount(0);
       });
     });
+  }
+);
+
+test(
+  'successful booking creation followed by a failed role refresh shows the refresh error without entering My Tasks',
+  { tag: ['@integration', '@integration-booking-ui'] },
+  async ({ page, bookingUiPage }, testInfo) => {
+    let createBookingCalls = 0;
+    let refreshCalls = 0;
+    let myTasksCalls = 0;
+    await setupBookableBookingUiRoutesForTest(page, testInfo, {
+      onCreateBooking: async (route) => {
+        createBookingCalls += 1;
+        await route.fulfill({ json: { bookingResponse: {} } });
+      },
+      onRefreshRoleAssignments: async (route) => {
+        refreshCalls += 1;
+        await route.fulfill({ status: 500, json: { message: 'Role refresh unavailable' } });
+      },
+    });
+    await bookingUiPage.goto();
+    await bookingUiPage.selectOption('Create a new booking');
+    await bookingUiPage.continue();
+    await bookingUiPage.selectFirstLocationFromSearch('Lon');
+    await bookingUiPage.continue();
+    await bookingUiPage.chooseTodayOnlyBooking();
+    await bookingUiPage.continue();
+    page.on('request', (request) => {
+      if (new URL(request.url()).pathname === '/workallocation/task' && request.postDataJSON()?.view === 'MyTasks') {
+        myTasksCalls += 1;
+      }
+    });
+    await bookingUiPage.confirmBooking();
+    await expect(page).toHaveURL(/\/refresh-booking-service-down$/);
+    expect(createBookingCalls).toBe(1);
+    expect(refreshCalls).toBe(1);
+    expect(myTasksCalls).toBe(0);
   }
 );

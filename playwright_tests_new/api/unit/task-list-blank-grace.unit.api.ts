@@ -234,6 +234,23 @@ test.describe('blank grace contracts', { tag: '@svc-internal' }, () => {
     expect(reloads).toBe(1);
   });
 
+  test('reports an HTTP error from the recovery reload before waiting for the route', async () => {
+    const url = 'https://task-list.test/work/my-work/my-access';
+    const taskList = Object.assign(Object.create(TaskListPage.prototype), {
+      page: {
+        url: () => url,
+        reload: async () => ({ status: () => 500, url: () => url }),
+      },
+      taskListTable: { isVisible: async () => false },
+      isRecoverableBrowserNavigationDocument: async () => true,
+      logger: { warn: () => {} },
+    });
+
+    await expect(
+      taskList.reloadBlankTaskListDocumentIfNeeded(/\/work\/my-work\/my-access$/, 'recovery', Date.now() + 60_000)
+    ).rejects.toThrow(`Task list document GET ${url} returned HTTP 500 while recovery.`);
+  });
+
   test('does not recover an unrelated route', async () => {
     let waits = 0;
     let reloads = 0;

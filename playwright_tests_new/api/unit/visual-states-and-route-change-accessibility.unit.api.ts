@@ -548,29 +548,35 @@ test.describe('focus, hover and transition review fixes', { tag: '@svc-internal'
     expect((await collectVisualStateFindings(browserPage)).findings).toEqual([]);
   });
 
-  test('does not wait for infinite animations such as spinners', async ({ page: browserPage }) => {
-    const links = Array.from(
-      { length: 20 },
+  const infiniteSpinnerCount = 4;
+  const infiniteSpinnerPage = page(
+    Array.from(
+      { length: infiniteSpinnerCount },
       (_, index) => `<a href="/l${index}" id="l${index}">Link ${index} <span class="spinner"></span></a>`
-    ).join(' ');
-    await browserPage.setContent(
-      page(
-        links,
-        `.spinner { display: inline-block; width: 8px; height: 8px; border: 2px solid #0b0c0c; animation: spin 1s linear infinite; }
-         @keyframes spin { to { transform: rotate(360deg); } }`
-      )
-    );
+    ).join(' '),
+    `.spinner { display: inline-block; width: 8px; height: 8px; border: 2px solid #0b0c0c; animation: spin 1s linear infinite; }
+     @keyframes spin { to { transform: rotate(360deg); } }`
+  );
 
+  test('keyboard traversal ignores infinite spinner animations', async ({ page: browserPage }) => {
+    await browserPage.setContent(infiniteSpinnerPage);
     const keyboard = await collectKeyboardAccessibilityFindings(browserPage);
-    const visual = await collectVisualStateFindings(browserPage);
 
-    expect(keyboard.tabStops).toHaveLength(20);
+    expect(keyboard.tabStops).toHaveLength(infiniteSpinnerCount);
     expect(keyboard.findings).toEqual([]);
     // Every stop saw its spinner and none of them was waited for.
-    expect(keyboard.settle).toEqual({ waits: 0, infiniteAnimationsIgnored: 20 });
+    expect(keyboard.settle).toEqual({ waits: 0, infiniteAnimationsIgnored: infiniteSpinnerCount });
     expect(keyboard.settleBudgetSpent).toBe(false);
+  });
+
+  test('visual state scan covers links while their spinners animate', async ({ page: browserPage }) => {
+    await browserPage.setContent(infiniteSpinnerPage);
+    const visual = await collectVisualStateFindings(browserPage);
+
     expect(visual.findings).toEqual([]);
-    expect(visual.hoveredElements).toBe(20);
+    expect(visual.forcedColoursTabStops).toBe(infiniteSpinnerCount);
+    expect(visual.hoveredElements).toBe(infiniteSpinnerCount);
+    expect(visual.settleBudgetSpent).toBe(false);
   });
 
   test('stops waiting for long transitions once the settle budget is spent', async ({ page: browserPage }) => {

@@ -42,6 +42,15 @@ test.describe('target environment preflight', { tag: '@svc-internal' }, () => {
     expect(calls.gets).toEqual([`${PREVIEW_URL}/auth/login`]);
   });
 
+  test('resolves IPv6 loopback without URL brackets and preserves them in the HTTP URL', async () => {
+    const { deps, calls } = fakeDeps();
+
+    await assertTargetEnvironmentAvailable('http://[::1]:3000/cases', deps);
+
+    expect(calls.lookups).toEqual(['::1']);
+    expect(calls.gets).toEqual(['http://[::1]:3000/auth/login']);
+  });
+
   test('reports an unresolved host with its DNS error code and skips the HTTP probe', async () => {
     const { deps, calls } = fakeDeps({
       lookupHost: async () => {

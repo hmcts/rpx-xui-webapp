@@ -36,7 +36,7 @@ const resolveOdhinTitle = (env: EnvMap = process.env): string => {
   return env.PLAYWRIGHT_INCLUDE_A11Y === 'true' ? 'RPX-XUI-WEBAPP Accessibility' : 'RPX-XUI-WEBAPP Playwright E2E';
 };
 
-const buildConfig = (env: EnvMap = process.env) => {
+export const buildConfig = (env: EnvMap = process.env) => {
   const e2eEnv = withPlaywrightTagsAlias(env);
   const temporaryProbePattern = '**/_tmp_*.spec.ts';
   const localWorktreeTestIgnorePatterns = resolveLocalWorktreeTestIgnorePatterns();
@@ -186,7 +186,7 @@ const buildConfig = (env: EnvMap = process.env) => {
     reporter.push(['json', { outputFile: env.PLAYWRIGHT_JSON_OUTPUT ?? `${odhinOutputFolder}/ci-evidence/playwright.json` }]);
   }
   if (env.PLAYWRIGHT_JUNIT_OUTPUT?.trim()) {
-    reporter.push(['junit', { outputFile: env.PLAYWRIGHT_JUNIT_OUTPUT.trim() }]);
+    reporter.push(['junit', { outputFile: env.PLAYWRIGHT_JUNIT_OUTPUT.trim(), addFileAttribute: true, fileRoot: '.' }]);
   }
   return defineConfig({
     testDir: 'playwright_tests_new/E2E',

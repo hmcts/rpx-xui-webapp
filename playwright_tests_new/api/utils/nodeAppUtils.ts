@@ -44,9 +44,23 @@ export function assertUserDetailsKeys(payload: Record<string, any>, expected: Re
   const expectedKeys = Object.keys(expected);
   expect(Object.keys(payload)).toEqual(expect.arrayContaining(expectedKeys));
 
-  if (Array.isArray(payload.roleAssignmentInfo) && payload.roleAssignmentInfo.length > 0) {
-    const expectedRoleKeys = Object.keys(expected.roleAssignmentInfo[0]);
-    expect(Object.keys(payload.roleAssignmentInfo[0])).toEqual(expect.arrayContaining(expectedRoleKeys));
+  const expectedRoleKeys = Object.keys(expected.roleAssignmentInfo[0]);
+  const sharedKeys = expectedRoleKeys.filter((key) => key !== 'caseId');
+  for (const assignment of payload.roleAssignmentInfo) {
+    const ordinaryOrganisation =
+      assignment.roleType === 'ORGANISATION' && !('caseId' in assignment) && !('caseAccessGroupId' in assignment);
+    if (ordinaryOrganisation) {
+      expect(assignment.isCaseAllocator).toEqual(expect.any(Boolean));
+      continue;
+    }
+    expect(Object.keys(assignment)).toEqual(expect.arrayContaining(sharedKeys));
+    if (!expectedRoleKeys.includes('caseId')) continue;
+    if (assignment.roleType !== 'ORGANISATION' || 'caseId' in assignment) {
+      expect(assignment.caseId).toEqual(expect.stringMatching(/\S/));
+    }
+    if ('caseAccessGroupId' in assignment) {
+      expect(assignment.caseAccessGroupId).toEqual(expect.stringMatching(/\S/));
+    }
   }
 }
 

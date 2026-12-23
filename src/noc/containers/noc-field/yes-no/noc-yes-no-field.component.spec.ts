@@ -69,4 +69,12 @@ describe('NocYesNoFieldComponent', () => {
   it('should create', () => {
     expect(component).toBeTruthy();
   });
+
+  it('includes the question in each Yes/No label for assistive technology', () => {
+    const yesLabel = fixture.nativeElement.querySelector('label[for="question6-Yes"]');
+    const noLabel = fixture.nativeElement.querySelector('label[for="question6-No"]');
+
+    expect(yesLabel.querySelector('.govuk-visually-hidden').textContent.trim()).toBe(': Did you enter your number, yes or no');
+    expect(noLabel.querySelector('.govuk-visually-hidden').textContent.trim()).toBe(': Did you enter your number, yes or no');
+  });
 });

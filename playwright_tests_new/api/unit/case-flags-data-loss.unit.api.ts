@@ -1,5 +1,5 @@
 import { faker } from '@faker-js/faker';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 import {
   buildDataLossComparisonReport,
@@ -20,6 +20,11 @@ import {
   __test__ as civilCaseJourneyTestHelpers,
   getCivilLipMediationApiMissingConfiguration,
 } from '../../E2E/utils/test-setup/journeys/civilCaseJourneys.js';
+import {
+  CivilBusinessProcessTimeoutError,
+  waitForFinishedCivilBusinessProcess,
+} from '../../E2E/utils/test-setup/journeys/civilPolling.js';
+import type { CivilApiConfig } from '../../E2E/utils/test-setup/journeys/civilTypes.js';
 
 const ENV_KEYS = [
   'CI',
@@ -230,6 +235,25 @@ test.describe('Civil case flag data-loss helpers', { tag: '@svc-internal' }, () 
         context: 'after Civil LiP mediation setup',
       },
     ]);
+  });
+
+  test('a stalled Civil business process reports a retryable timeout with the setup event and last status', async () => {
+    const page = {
+      request: {
+        get: async () => ({
+          ok: () => true,
+          json: async () => ({ businessProcess: { status: 'STARTED' } }),
+        }),
+      },
+      waitForTimeout: (delay: number) => new Promise((resolve) => setTimeout(resolve, delay)),
+    } as unknown as Page;
+    const config = { civilServiceUrl: 'https://civil.example.test' } as CivilApiConfig;
+    const event = 'submit defendant response';
+
+    const wait = waitForFinishedCivilBusinessProcess(page, config, 'test-token', TEST_CASE_REFERENCE, { event, timeoutMs: 20 });
+
+    await expect(wait).rejects.toBeInstanceOf(CivilBusinessProcessTimeoutError);
+    await expect(wait).rejects.toThrow(`after 20ms (${event}). Last status: STARTED`);
   });
 
   test('case reference redaction keeps only the final four digits', () => {

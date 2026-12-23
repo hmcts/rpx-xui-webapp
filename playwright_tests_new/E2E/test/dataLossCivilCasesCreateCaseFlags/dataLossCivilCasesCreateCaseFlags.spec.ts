@@ -21,6 +21,7 @@ import {
 } from '../../utils/test-setup/civil/civilCaseFlagsSetup';
 import { resolvePositiveInt } from '../../utils/test-setup/journeys/civilConfig';
 import { getCivilLipMediationApiMissingConfiguration } from '../../utils/test-setup/journeys/civilCaseJourneys';
+import { CivilBusinessProcessTimeoutError } from '../../utils/test-setup/journeys/civilPolling';
 import { formatErrorMessage, isDependencyEnvironmentFailure } from '../../utils/transient-failure.utils';
 
 const COURT_STAFF_ALIAS = getCivilCaseFlagsCourtStaffAlias();
@@ -48,22 +49,33 @@ test.describe('Civil Create Case Flag data loss regression', { tag: DATA_LOSS_TE
     await identityLease.acquire({ pool: 'CIVIL_COURT_STAFF' });
     await ensureAuthenticatedPage(page, COURT_STAFF_ALIAS, { waitForSelector: 'exui-header' });
 
-    await createCivilLipCaseInMediationViaApi({
+    const setupOptions = {
       expectedState: MEDIATION_STATE,
       page,
       useGeneratedUsers: true,
-    })
-      .then((setup) => {
-        caseNumber = setup.caseNumber;
-        baselineCaseDetails = setup.caseDetails;
-        expect(resolveCcdCaseStateId(baselineCaseDetails)).toBe(MEDIATION_STATE);
-      })
-      .catch((error) => {
-        if (isDependencyEnvironmentFailure(error)) {
-          throw new Error(`Civil mediation data-loss setup failed due to dependency instability: ${formatErrorMessage(error)}`);
+    };
+    try {
+      const setup = await createCivilLipCaseInMediationViaApi(setupOptions).catch(async (error: unknown) => {
+        if (!(error instanceof CivilBusinessProcessTimeoutError)) {
+          throw error;
         }
-        throw error;
+
+        await testInfo.attach('Civil mediation setup timeout', { body: error.message, contentType: 'text/plain' });
+        return test.step('Retry Civil mediation setup with a fresh case', () =>
+          createCivilLipCaseInMediationViaApi(setupOptions));
       });
+
+      caseNumber = setup.caseNumber;
+      baselineCaseDetails = setup.caseDetails;
+      expect(resolveCcdCaseStateId(baselineCaseDetails)).toBe(MEDIATION_STATE);
+    } catch (error) {
+      if (error instanceof CivilBusinessProcessTimeoutError || isDependencyEnvironmentFailure(error)) {
+        throw new Error(`Civil mediation data-loss setup failed due to dependency instability: ${formatErrorMessage(error)}`, {
+          cause: error,
+        });
+      }
+      throw error;
+    }
   });
 
   test('Create Case Flag event does not modify or remove existing case data', async ({

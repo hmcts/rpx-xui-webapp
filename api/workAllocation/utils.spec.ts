@@ -368,12 +368,14 @@ describe('workAllocation.utils', () => {
           'senior-tribunal-caseworker',
           'case-allocator',
           'regional-centre-admin',
+          'bailiff-admin',
         ],
         validAt: Date.UTC,
         roleType: ['ORGANISATION'],
       } as any;
       const payload = prepareRoleApiRequest(jurisdictions);
       expect(payload).to.deep.equal(expectedResult);
+      expect(payload.roleName).to.include('bailiff-admin');
       const allRolesPayload = prepareRoleApiRequest(jurisdictions);
       expect(allRolesPayload).to.deep.equal(expectedResult);
     });

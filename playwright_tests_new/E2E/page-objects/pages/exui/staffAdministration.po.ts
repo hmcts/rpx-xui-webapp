@@ -38,9 +38,15 @@ export class StaffAdministrationPage {
   readonly advancedStatus = this.page.locator('#user-status select');
   readonly advancedSearchSubmit = this.page.locator('#applyFilter');
   readonly secondPage = this.page
-    // The shared pagination renders anchors without href, so they have no implicit link role.
-    .locator('exui-staff-user-list xuilib-hmcts-pagination a.hmcts-pagination__link')
-    .filter({ hasText: /^page\s+2$/i })
+    // GOV.UK pagination: the link shows "2" and is named "Page 2" by its aria-label.
+    .locator('exui-staff-user-list xuilib-hmcts-pagination')
+    .getByRole('link', { name: 'Page 2', exact: true })
+    // Older shared pagination rendered anchors without href (no link role) whose text was "Page 2".
+    .or(
+      this.page
+        .locator('exui-staff-user-list xuilib-hmcts-pagination a.hmcts-pagination__link')
+        .filter({ hasText: /^page\s+2$/i })
+    )
     .or(this.page.locator('exui-staff-user-list #pagination-label a').filter({ hasText: /^page\s+2$/i }));
   readonly missingPrimaryLocationError = this.page.locator('#location-required-error');
   readonly noResults = this.page.locator('#user-list-no-results');

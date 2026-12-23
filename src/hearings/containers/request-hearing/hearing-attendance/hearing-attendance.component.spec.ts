@@ -173,6 +173,12 @@ describe('HearingAttendanceComponent', () => {
     expect(component).toBeTruthy();
   });
 
+  it('should render the paper hearing radios as one named group', () => {
+    const radios = Array.from<HTMLInputElement>(fixture.nativeElement.querySelectorAll('#paperHearingYes, #paperHearingNo'));
+    expect(radios.length).toBe(2);
+    radios.forEach((radio) => expect(radio.getAttribute('name')).toBe('paperHearing'));
+  });
+
   it('should call prepareHearingRequestData when executeAction is called with a valid form', () => {
     component.attendanceFormGroup.controls.estimation.setValue(1);
     (component.attendanceFormGroup.controls.parties as FormArray).controls.forEach((element) => {

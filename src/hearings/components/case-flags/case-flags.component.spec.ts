@@ -2,6 +2,7 @@ import { CUSTOM_ELEMENTS_SCHEMA } from '@angular/core';
 import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
 import { MockRpxTranslatePipe } from '../../../app/shared/test/mock-rpx-translate.pipe';
 import { CaseFlagGroup } from '../../models/caseFlagGroup.model';
+import { CaseFlagType } from '../../models/hearings.enum';
 import { AmendmentLabelStatus } from '../../models/hearingsUpdateMode.enum';
 import { CaseFlagsComponent } from './case-flags.component';
 
@@ -116,6 +117,40 @@ describe('CaseFlagsComponent', () => {
     expect(tableRowElements[4].textContent).toContain('Some more additional comment');
     expect(headerElements[2].textContent).toContain('Rob Kennedy');
     expect(tableRowElements[6].textContent).toContain('Some details about the flag');
+  });
+
+  it('should keep named group names, label unnamed case groups, and leave other unnamed headings blank', () => {
+    const caseLevelFlag = {
+      ...caseFlagsGroup[0].partyFlags[0],
+      displayPath: [CaseFlagType.CASE_FLAG],
+    };
+    const partyLevelFlag = {
+      ...caseLevelFlag,
+      displayPath: [CaseFlagType.PARTY_FLAGS],
+    };
+    const otherFlag = {
+      ...caseLevelFlag,
+      displayPath: ['Other'],
+    };
+
+    component.caseFlagsGroup = [
+      { name: 'Existing case name', partyFlags: [caseLevelFlag] },
+      { name: 'undefined', partyFlags: [caseLevelFlag] },
+      { name: '   ', partyFlags: [caseLevelFlag] },
+      { name: 'undefined', partyFlags: [caseLevelFlag, partyLevelFlag] },
+      { name: 'undefined', partyFlags: [partyLevelFlag] },
+      { name: 'undefined', partyFlags: [otherFlag] },
+    ];
+    fixture.detectChanges();
+
+    const headerElements = nativeElement.querySelectorAll('.govuk-table__header_name');
+    expect(headerElements[0].textContent).toContain('Existing case name');
+    expect(headerElements[1].textContent).toContain('Case level flags');
+    expect(headerElements[2].textContent).toContain('Case level flags');
+    expect(headerElements[3].textContent.trim()).toBe('');
+    expect(headerElements[4].textContent.trim()).toBe('');
+    expect(headerElements[5].textContent.trim()).toBe('');
+    expect(Array.from(headerElements).every((header: any) => !header.textContent.includes('undefined'))).toBeTruthy();
   });
 
   it('should not render the party labels', () => {

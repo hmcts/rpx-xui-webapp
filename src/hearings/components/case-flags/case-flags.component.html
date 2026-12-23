@@ -6,7 +6,12 @@
     <thead class="govuk-table__head">
       <tr class="govuk-table__row">
         <th scope="col" class="govuk-table__header govuk-table__header_name">
-          {{ caseFlags.name }}
+          <ng-container *ngIf="isUnnamedFlagGroup(caseFlags); else namedGroupLabel">
+            <ng-container *ngIf="isUnnamedCaseLevelFlagGroup(caseFlags)">
+              {{ 'Case level flags' | rpxTranslate }}
+            </ng-container>
+          </ng-container>
+          <ng-template #namedGroupLabel>{{ caseFlags.name }}</ng-template>
           <exui-amendment-label
             id="party-label-{{ i }}"
             *ngIf="caseFlags.partyAmendmentLabelStatus && caseFlags.partyAmendmentLabelStatus !== amendmentLabelStatus.NONE"

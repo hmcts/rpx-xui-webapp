@@ -1,5 +1,6 @@
 import { Component, Input } from '@angular/core';
 import { CaseFlagGroup } from '../../models/caseFlagGroup.model';
+import { CaseFlagType } from '../../models/hearings.enum';
 import { AmendmentLabelStatus } from '../../models/hearingsUpdateMode.enum';
 import { PartyFlagsDisplayModel } from 'src/hearings/models/partyFlags.model';
 
@@ -14,6 +15,20 @@ export class CaseFlagsComponent {
   @Input() public info: string;
 
   public amendmentLabelStatus = AmendmentLabelStatus;
+
+  public isUnnamedFlagGroup(caseFlags: CaseFlagGroup): boolean {
+    const groupName = caseFlags.name?.trim();
+    return !groupName || groupName === 'undefined';
+  }
+
+  public isUnnamedCaseLevelFlagGroup(caseFlags: CaseFlagGroup): boolean {
+    const partyFlags = caseFlags.partyFlags || [];
+    return (
+      this.isUnnamedFlagGroup(caseFlags) &&
+      partyFlags.length > 0 &&
+      partyFlags.every((flag) => flag.displayPath?.includes(CaseFlagType.CASE_FLAG) ?? false)
+    );
+  }
 
   private checkName(name: string): boolean {
     return name?.includes('Language Interpreter');

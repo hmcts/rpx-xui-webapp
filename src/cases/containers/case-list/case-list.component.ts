@@ -106,6 +106,7 @@ export class CaseListComponent implements OnInit, OnDestroy {
   public caseEditValidationErrors: CaseEditValidationError[] = [];
 
   private readonly unsubscribe$ = new Subject();
+  private invalidatedDeferredInitialApplyFor: string | null = null;
 
   constructor(
     public store: Store<fromCaseList.State>,
@@ -346,7 +347,8 @@ export class CaseListComponent implements OnInit, OnDestroy {
         metadataFieldsGroupFromLS,
         formGroupFromLS,
         this.page,
-        this.sortParameters
+        this.sortParameters,
+        this.selected?.textInputFields
       );
     }
 
@@ -359,19 +361,43 @@ export class CaseListComponent implements OnInit, OnDestroy {
    * We should think about calling this function makePaginationMetadataQuery as it looks like it's only being used to construct the
    * Case List Pagination Metadata payload?
    */
-  public createEvent = (jurisdiction, caseType, caseState, metadataFields, formGroupValues, page, sortParameters) => {
-    return {
-      selected: {
-        jurisdiction,
-        caseType,
-        caseState: this.toCaseStateArray(caseState),
-        metadataFields,
-        formGroup: {
-          value: formGroupValues ? formGroupValues : {},
-        },
-        page,
-        view: 'WORKBASKET',
+  public createEvent = (
+    jurisdiction,
+    caseType,
+    caseState,
+    metadataFields,
+    formGroupValues,
+    page,
+    sortParameters,
+    textInputFields?
+  ) => {
+    const selected: {
+      jurisdiction: Pick<Jurisdiction, 'id'> & Partial<Jurisdiction>;
+      caseType: Pick<CaseType, 'id'> & Partial<CaseType>;
+      caseState: CaseState[];
+      metadataFields: string[];
+      formGroup: { value: unknown };
+      page: number;
+      view: 'WORKBASKET';
+      textInputFields?: string[];
+    } = {
+      jurisdiction,
+      caseType,
+      caseState: this.toCaseStateArray(caseState),
+      metadataFields,
+      formGroup: {
+        value: formGroupValues ? formGroupValues : {},
       },
+      page,
+      view: 'WORKBASKET',
+    };
+
+    if (Array.isArray(textInputFields)) {
+      selected.textInputFields = textInputFields;
+    }
+
+    return {
+      selected,
       sortParameters,
     };
   };
@@ -418,6 +444,16 @@ export class CaseListComponent implements OnInit, OnDestroy {
    * to dispatch an Action to get the Pagination Metadata for the filter selection.
    */
   public applyFilter(event) {
+    const selected = event?.selected;
+    const workbasketKey = this.getWorkbasketKey(selected);
+
+    // The toolkit can emit a second automatic initial apply when workbasket definitions load.
+    // Ignore it after a user has applied filters for this case type so it cannot reset page or sort.
+    if (selected?.init === false && workbasketKey === this.invalidatedDeferredInitialApplyFor) {
+      this.invalidatedDeferredInitialApplyFor = null;
+      return;
+    }
+
     if (this.caseEditValidationErrors?.length > 0) {
       this.filterValidationError = {
         title: 'There is a problem',
@@ -428,6 +464,11 @@ export class CaseListComponent implements OnInit, OnDestroy {
       window.scrollTo(0, 0);
       return;
     }
+
+    if (selected?.init !== false && workbasketKey && !Array.isArray(selected.textInputFields)) {
+      this.invalidatedDeferredInitialApplyFor = workbasketKey;
+    }
+
     this.page = event.selected.page;
     this.selected = event.selected;
     // EUI-2906. Reset the sort order when changing the filter.
@@ -437,6 +478,12 @@ export class CaseListComponent implements OnInit, OnDestroy {
       this.ccdSearchResult.consumerSortParameters = { column: null, order: null, type: null };
     }
     this.triggerQuery();
+  }
+
+  private getWorkbasketKey(selected): string | null {
+    const jurisdictionId = selected?.jurisdiction?.id;
+    const caseTypeId = selected?.caseType?.id;
+    return jurisdictionId && caseTypeId ? JSON.stringify([jurisdictionId, caseTypeId]) : null;
   }
 
   public toggleFilter() {

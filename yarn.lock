@@ -3196,13 +3196,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@hmcts/ccd-case-ui-toolkit@npm:7.4.33":
-  version: 7.4.33
-  resolution: "@hmcts/ccd-case-ui-toolkit@npm:7.4.33"
+"@hmcts/ccd-case-ui-toolkit@npm:7.4.34-exui-5515-rc1":
+  version: 7.4.34-exui-5515-rc1
+  resolution: "@hmcts/ccd-case-ui-toolkit@npm:7.4.34-exui-5515-rc1"
   dependencies:
     "@edium/fsm": "npm:^3.0.2"
     "@hmcts/ccpay-web-component": "npm:6.5.28"
-    "@hmcts/media-viewer": "npm:4.2.50"
+    "@hmcts/media-viewer": "npm:4.2.50-exui-5515-rc1"
     file-saver: "npm:^2.0.5"
     govuk-frontend: "npm:5.13.0"
     lz-string: "npm:^1.5.0"
@@ -3245,7 +3245,7 @@ __metadata:
     rxjs-compat: ^6.6.7
     underscore: ^1.9.1
     zone.js: ^0.15.1
-  checksum: 10/87110a6cb2075b7750ee280e855121ac8cabc1e0899c78b461193056f298670fdeaba0ea9d889d4fed0876bea237caef804266261b1024e38476d4ec48e6f59c
+  checksum: 10/d4fe5e69d8f7f2214a4d2ac19164d1c9244da6e14fae32cdd5c43466a5e5a6e01798b1d2a5a11919d640ac8bdd58f76d6fae61ad9492b812d155ca63fe01e477
   languageName: node
   linkType: hard
 
@@ -3263,9 +3263,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@hmcts/media-viewer@npm:4.2.50":
-  version: 4.2.50
-  resolution: "@hmcts/media-viewer@npm:4.2.50"
+"@hmcts/media-viewer@npm:4.2.50-exui-5515-rc1":
+  version: 4.2.50-exui-5515-rc1
+  resolution: "@hmcts/media-viewer@npm:4.2.50-exui-5515-rc1"
   dependencies:
     "@swimlane/ngx-datatable": "npm:23.0.1"
     moment-timezone: "npm:^0.6.2"
@@ -3287,7 +3287,7 @@ __metadata:
     ngx-chips: 3.0.0
     rpx-xui-translation: 1.2.18
     rxjs: ^7.8.2
-  checksum: 10/642baa810376bca319e325759ed6fb7cbb63f4f70d24afc0b2cf4175acc5623e65c5fba4b50dd72ce1eea00ede6dd65416367286016668c05de2c9a30c9e34c0
+  checksum: 10/5aa0b84e38271261c175f92879fb10160fd9ae611b62d87de5ba9e9b51ec658a26fd2030f7136c7eaf7a270c1e1d0e8e7a15f6d916cd11be1a8f28d600fa1f83
   languageName: node
   linkType: hard
 
@@ -19713,9 +19713,9 @@ __metadata:
     "@eslint-community/eslint-plugin-eslint-comments": "npm:^4.8.1"
     "@eslint/js": "npm:^9.39.5"
     "@faker-js/faker": "npm:^9.2.0"
-    "@hmcts/ccd-case-ui-toolkit": "npm:7.4.33"
+    "@hmcts/ccd-case-ui-toolkit": "npm:7.4.34-exui-5515-rc1"
     "@hmcts/ccpay-web-component": "npm:6.5.28"
-    "@hmcts/media-viewer": "npm:4.2.50"
+    "@hmcts/media-viewer": "npm:4.2.50-exui-5515-rc1"
     "@hmcts/nodejs-healthcheck": "npm:^1.8.6"
     "@hmcts/playwright-common": "npm:1.1.8"
     "@hmcts/properties-volume": "npm:^1.4.1"

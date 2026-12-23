@@ -122,6 +122,33 @@ describe('AllocateRoleCheckAnswersComponent', () => {
     expect(theAnswer.value).toBe('Reallocate to another person');
   });
 
+  it('omits the Person row after changing a reallocation to Allocate to me', () => {
+    const reallocation = {
+      ...ALLOCATE_ROLE_STATE_DATA,
+      action: Actions.Reallocate,
+      allocateTo: AllocateTo.ALLOCATE_TO_ANOTHER_PERSON,
+      person: { ...ALLOCATE_ROLE_STATE_DATA.person, email: 'test2@test.com' },
+    };
+    pipeSubject.next(reallocation);
+    expect(component.answers.find((answer) => answer.label === AnswerLabelText.Person)).toEqual({
+      label: AnswerLabelText.Person,
+      value: 'test2\ntest2@test.com',
+      action: AllocateRoleState.SEARCH_PERSON,
+    });
+
+    pipeSubject.next({ ...reallocation, allocateTo: AllocateTo.ALLOCATE_TO_ME, person: null });
+
+    expect(component.answers.map((answer) => answer.label)).toEqual([
+      AnswerLabelText.WhoBeAllocatedTo,
+      AnswerLabelText.DurationOfRole,
+    ]);
+    expect(component.answers[0]).toEqual({
+      label: AnswerLabelText.WhoBeAllocatedTo,
+      value: AllocateTo.ALLOCATE_TO_ME,
+      action: AllocateRoleState.CHOOSE_ALLOCATE_TO,
+    });
+  });
+
   it('should setPersonDetails if allocate to another person', () => {
     const allocateRoleStateData: AllocateRoleStateData = {
       ...ALLOCATE_ROLE_STATE_DATA,

@@ -25,6 +25,7 @@ export function buildCreateCaseLocators(page: Page) {
     caseReferenceInput: page.locator('#CaseReference'),
     evidenceDocumentInput: page.locator('ccd-write-document-field input[type="file"]'),
     evidenceDocumentUploadError: page.locator('ccd-write-document-field [role="alert"]'),
+    evidenceDocumentCancelUploadButton: page.locator('ccd-write-document-field').getByRole('button', { name: 'Cancel upload' }),
 
     legalRepParty1Block: page.locator('#LegalRepParty1Flags_LegalRepParty1Flags'),
     legalRepParty2Block: page.locator('#LegalRepParty2Flags_LegalRepParty2Flags'),

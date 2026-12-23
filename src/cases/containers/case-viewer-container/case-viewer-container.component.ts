@@ -72,7 +72,8 @@ export class CaseViewerContainerComponent implements OnInit {
     private readonly loggerService: LoggerService,
     private readonly waService: WASupportedJurisdictionsService,
     private readonly environmentService: EnvironmentService,
-    private readonly router: Router
+    private readonly router: Router,
+    private readonly window: Window
   ) {
     this.userRoles$ = CurrentUserService.selectUserDetails(this.store, fromRoot.getUserDetails).pipe(
       map((userDetails) => userDetails?.userInfo?.roles)
@@ -123,7 +124,8 @@ export class CaseViewerContainerComponent implements OnInit {
             `/cases/case-details/${this.currentCaseDetails.case_type.jurisdiction.id}/${this.currentCaseDetails.case_type.id}/${this.currentCaseDetails.case_id}`
           )
         ) {
-          window.location.href = `/cases/case-details/${event.url.split('/')[5]}`;
+          // Keep the requested tab and query parameters when reloading another case.
+          this.window.location.href = event.url;
         }
       });
     this.userRoles$.pipe(takeUntil(this.destroy$)).subscribe((userRoles) => {

@@ -18,7 +18,7 @@ test(
     await expect(list.caseListHeading).toHaveText('Case list');
     await page.getByRole('combobox', { name: 'Jurisdiction', exact: true }).selectOption({ label: CASE_VIEWER_JURISDICTION });
     await page.getByRole('combobox', { name: 'Case type', exact: true }).selectOption({ label: CASE_VIEWER_CASE_TYPE });
-    await page.getByRole('button', { name: 'Apply filter' }).click();
+    await page.getByRole('button', { name: /^Apply( filter)?$/ }).click();
     const recoveryRow = list.caseResultsTable.getByRole('row', { name: /Migration recovery case/ });
     await expect(recoveryRow).toBeVisible();
     await page.evaluate(() => document.fonts.ready);

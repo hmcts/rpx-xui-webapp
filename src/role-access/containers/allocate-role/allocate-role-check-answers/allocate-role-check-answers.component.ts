@@ -102,20 +102,17 @@ export class AllocateRoleCheckAnswersComponent implements OnInit, OnDestroy {
   }
 
   public setPersonDetails(allocateRoleStateData: AllocateRoleStateData): void {
-    let personDetails = '';
-    if (allocateRoleStateData.person && allocateRoleStateData.person.email) {
-      personDetails += `${allocateRoleStateData.person.name}\n${allocateRoleStateData.person.email}`;
-    }
-    if (
-      allocateRoleStateData.allocateTo === AllocateTo.ALLOCATE_TO_ANOTHER_PERSON ||
-      (allocateRoleStateData.allocateTo === null && allocateRoleStateData.typeOfRole.name === TypeOfRole.CaseManager) ||
-      allocateRoleStateData.action === Actions.Reallocate
-    ) {
+    const { allocateTo, action, person, typeOfRole } = allocateRoleStateData;
+    const personDetails = person?.email ? `${person.name}\n${person.email}` : '';
+    const showPerson =
+      allocateTo === AllocateTo.ALLOCATE_TO_ME
+        ? Boolean(personDetails)
+        : allocateTo === AllocateTo.ALLOCATE_TO_ANOTHER_PERSON ||
+          (allocateTo === null && typeOfRole.name === TypeOfRole.CaseManager) ||
+          action === Actions.Reallocate;
+
+    if (showPerson) {
       this.answers.push({ label: AnswerLabelText.Person, value: personDetails, action: AllocateRoleState.SEARCH_PERSON });
-    } else if (allocateRoleStateData.allocateTo === AllocateTo.ALLOCATE_TO_ME) {
-      if (personDetails) {
-        this.answers.push({ label: AnswerLabelText.Person, value: personDetails, action: AllocateRoleState.SEARCH_PERSON });
-      }
     }
   }
 

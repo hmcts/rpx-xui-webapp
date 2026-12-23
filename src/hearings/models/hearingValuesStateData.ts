@@ -5,6 +5,8 @@ export interface HearingValuesStateData {
   serviceHearingValuesModel: ServiceHearingValuesModel;
   caseInfo: HearingValuesCaseContext | null;
   lastError?: HttpError;
+  isLoading?: boolean;
+  requestId?: string;
 }
 
 export interface HearingValuesCaseContext {

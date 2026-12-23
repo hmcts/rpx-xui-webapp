@@ -17,19 +17,28 @@ export class ResetHearingValues implements Action {
 
 export class LoadHearingValues implements Action {
   public readonly type = LOAD_HEARING_VALUES;
-  constructor(public payload?: HearingValuesCaseContext) {}
+  constructor(
+    public payload?: HearingValuesCaseContext,
+    public options?: { requestId?: string; redirectOnError?: boolean }
+  ) {}
 }
 
 export class LoadHearingValuesSuccess implements Action {
   public readonly type = LOAD_HEARING_VALUES_SUCCESS;
 
-  constructor(public payload: ServiceHearingValuesModel) {}
+  constructor(
+    public payload: ServiceHearingValuesModel,
+    public requestId?: string
+  ) {}
 }
 
 export class LoadHearingValuesFailure implements Action {
   public readonly type = LOAD_HEARING_VALUES_FAILURE;
 
-  constructor(public payload: HttpError) {}
+  constructor(
+    public payload: HttpError,
+    public requestId?: string
+  ) {}
 }
 
 export class ResetHearingValuesLastError implements Action {

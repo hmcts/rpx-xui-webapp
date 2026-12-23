@@ -3,7 +3,7 @@ import { ActivatedRouteSnapshot, NavigationEnd, Router } from '@angular/router';
 import { CaseNotifier, CurrentUserService, LoadingService } from '@hmcts/ccd-case-ui-toolkit';
 import { Store, select } from '@ngrx/store';
 import moment from 'moment';
-import { Observable, Subscription, combineLatest } from 'rxjs';
+import { Observable, Subscription } from 'rxjs';
 import { filter, map, take } from 'rxjs/operators';
 import { UserRole } from '../../../app/models';
 import { HttpError } from '../../../models/httpError.model';
@@ -31,6 +31,7 @@ import { HearingsTelemetryService } from '../../../hearings/services/hearings-te
   styleUrls: ['./case-hearings.component.scss'],
 })
 export class CaseHearingsComponent implements OnInit, OnDestroy {
+  private static nextHearingValuesRequestId = 0;
   public hearingTypesRefData$: Observable<LovRefDataModel[]>;
   public upcomingHearings$: Observable<HearingListViewModel[]>;
   public currentCaseHearingsLoaded$: Observable<boolean>;
@@ -44,7 +45,6 @@ export class CaseHearingsComponent implements OnInit, OnDestroy {
   public hearingState$: Observable<fromHearingStore.State>;
   public hearingsActions: Actions[];
   public hearingListLastErrorState$: Observable<HttpError>;
-  public hearingValuesLastErrorState$: Observable<HttpError>;
   public lastErrorSubscription: Subscription;
   public caseNotifierSubscription: Subscription;
   public hasRequestAction: boolean = false;
@@ -53,7 +53,10 @@ export class CaseHearingsComponent implements OnInit, OnDestroy {
   public serverError: { id: string; message: string } = null;
   public isOgdRole: boolean;
   public showSpinner$: Observable<boolean>;
-  public hearingStageOptions: LovRefDataModel[];
+  public hearingStageOptions: LovRefDataModel[] = [];
+  public requestError: string = null;
+  public isRequestLoading = false;
+  private requestValuesSubscription: Subscription;
   public hearingValuesSubscription: Subscription;
   public refDataSubscription: Subscription;
   private userRoles: string[] = [];
@@ -71,7 +74,6 @@ export class CaseHearingsComponent implements OnInit, OnDestroy {
     @Optional() private readonly telemetry?: HearingsTelemetryService
   ) {
     this.hearingListLastErrorState$ = this.hearingStore.pipe(select(fromHearingStore.getHearingListLastError));
-    this.hearingValuesLastErrorState$ = this.hearingStore.pipe(select(fromHearingStore.getHearingValuesLastError));
   }
 
   /* 
@@ -85,13 +87,7 @@ export class CaseHearingsComponent implements OnInit, OnDestroy {
       // Telemetry must not prevent the original reload or dispatches.
     }
     this.loadHearingsForCurrentCase();
-    this.hearingStore.dispatch(
-      new fromHearingStore.LoadHearingValues({
-        jurisdictionId: this.jurisdiction,
-        caseReference: this.caseId,
-        caseType: this.caseType,
-      })
-    );
+    this.hearingStore.dispatch(this.createHearingValuesLoad());
   }
 
   public ngOnInit(): void {
@@ -130,6 +126,7 @@ export class CaseHearingsComponent implements OnInit, OnDestroy {
       .subscribe((serviceHearingValuesModel) => {
         // Dispose the previous ref-data request before starting one for new hearing values.
         this.refDataSubscription?.unsubscribe();
+        this.hearingStageOptions = [];
         if (serviceHearingValuesModel && serviceHearingValuesModel.hmctsServiceID) {
           this.refDataSubscription = this.lovRefDataService
             .getListOfValues(HearingCategory.HearingType, serviceHearingValuesModel.hmctsServiceID, false)
@@ -138,9 +135,9 @@ export class CaseHearingsComponent implements OnInit, OnDestroy {
             });
         }
       });
-    this.lastErrorSubscription = combineLatest([this.hearingListLastErrorState$, this.hearingValuesLastErrorState$]).subscribe({
-      next: ([hearingListlastError, hearingValuesLastError]: [HttpError, HttpError]) => {
-        if (hearingListlastError || hearingValuesLastError) {
+    this.lastErrorSubscription = this.hearingListLastErrorState$.subscribe({
+      next: (hearingListlastError: HttpError) => {
+        if (hearingListlastError) {
           this.serverError = {
             id: 'backendError',
             message: HearingSummaryEnum.BackendError,
@@ -246,6 +243,60 @@ export class CaseHearingsComponent implements OnInit, OnDestroy {
   }
 
   public createHearingRequest(): void {
+    if (this.isRequestLoading) {
+      return;
+    }
+    this.runWithHearingValues(() => this.startHearingRequest());
+  }
+
+  // All tab journeys share this gate; selecting another action replaces pending navigation.
+  public runWithHearingValues = (action: () => void, refresh = false): void => {
+    this.requestValuesSubscription?.unsubscribe();
+    this.requestError = null;
+    this.isRequestLoading = true;
+    this.hearingStore.pipe(select(fromHearingStore.getHearingValues), take(1)).subscribe((values) => {
+      if (values.serviceHearingValuesModel && !values.isLoading && !refresh) {
+        this.isRequestLoading = false;
+        action();
+        return;
+      }
+
+      // Reuse an in-flight load, including the initial tab load, rather than restart its POST.
+      const load = values.isLoading ? null : this.createHearingValuesLoad();
+      const requestId = load ? load.options.requestId : values.requestId;
+      if (load) {
+        this.hearingStore.dispatch(load);
+      }
+      this.requestValuesSubscription = this.hearingStore
+        .pipe(
+          select(fromHearingStore.getHearingValues),
+          filter((state) => state.requestId !== requestId || !state.isLoading),
+          take(1)
+        )
+        .subscribe((state) => {
+          this.isRequestLoading = false;
+          // An unrelated load superseded the one this action was waiting for.
+          if (state.requestId !== requestId) {
+            return;
+          }
+          if (state.lastError || !state.serviceHearingValuesModel) {
+            this.requestError = HearingSummaryEnum.BackendError;
+            window.scrollTo({ left: 0, top: 0, behavior: 'smooth' });
+            return;
+          }
+          action();
+        });
+    });
+  };
+
+  private createHearingValuesLoad(): fromHearingStore.LoadHearingValues {
+    return new fromHearingStore.LoadHearingValues(
+      { jurisdictionId: this.jurisdiction, caseReference: this.caseId, caseType: this.caseType },
+      { requestId: `hearings-tab-${++CaseHearingsComponent.nextHearingValuesRequestId}`, redirectOnError: false }
+    );
+  }
+
+  private startHearingRequest(): void {
     const hearingCondition: HearingConditions = {
       mode: Mode.CREATE,
       isInit: true,
@@ -256,6 +307,7 @@ export class CaseHearingsComponent implements OnInit, OnDestroy {
   }
 
   public ngOnDestroy(): void {
+    this.requestValuesSubscription?.unsubscribe();
     if (this.lastErrorSubscription) {
       this.lastErrorSubscription.unsubscribe();
     }
@@ -302,13 +354,7 @@ export class CaseHearingsComponent implements OnInit, OnDestroy {
           })
         );
         this.hearingStore.dispatch(new fromHearingStore.ResetHearingValues());
-        this.hearingStore.dispatch(
-          new fromHearingStore.LoadHearingValues({
-            jurisdictionId: this.jurisdiction,
-            caseReference: this.caseId,
-            caseType: this.caseType,
-          })
-        );
+        this.hearingStore.dispatch(this.createHearingValuesLoad());
         this.endSpinnerOnCompleteLoad(loadingToken);
       });
   }

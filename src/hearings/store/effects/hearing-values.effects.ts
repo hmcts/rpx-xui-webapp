@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { Actions, createEffect, ofType } from '@ngrx/effects';
 import { Action, Store } from '@ngrx/store';
-import { Observable, of } from 'rxjs';
+import { EMPTY, Observable, of } from 'rxjs';
 import { catchError, map, switchMap, withLatestFrom } from 'rxjs/operators';
 import * as fromAppStoreActions from '../../../app/store/actions';
 import * as hearingValuesActions from '../../../hearings/store/actions/hearing-values.action';
@@ -34,9 +34,13 @@ export class HearingValuesEffects {
           caseReference: payload.caseReference?.trim() ? payload.caseReference : caseInfo?.caseReference,
         };
         return this.hearingsService.loadHearingValues(resolvedCaseInfo.jurisdictionId, resolvedCaseInfo.caseReference).pipe(
-          map((response) => new hearingValuesActions.LoadHearingValuesSuccess(response)),
+          map((response) => new hearingValuesActions.LoadHearingValuesSuccess(response, typedAction.options?.requestId)),
           catchError((error) => {
-            this.hearingStore.dispatch(new hearingValuesActions.LoadHearingValuesFailure(error));
+            const failure = new hearingValuesActions.LoadHearingValuesFailure(error, typedAction.options?.requestId);
+            if (typedAction.options?.redirectOnError === false) {
+              return of(failure);
+            }
+            this.hearingStore.dispatch(failure);
             return HearingValuesEffects.handleError(error, resolvedCaseInfo);
           })
         );
@@ -52,5 +56,6 @@ export class HearingValuesEffects {
         })
       );
     }
+    return EMPTY;
   }
 }

@@ -926,6 +926,22 @@ describe('CaseHearingsListComponent', () => {
     expect(loadHearingRequestAndRedirect).toHaveBeenCalledWith('h100000', '/hearings/request/hearing-view-edit-summary');
   });
 
+  it('defers every row journey until the tab has supplied SHV', () => {
+    const dispatchSpy = spyOn(mockStore, 'dispatch');
+    mockRouter.navigate.calls.reset();
+    const gate = jasmine.createSpy('runWithHearingValues');
+    component.runWithHearingValues = gate;
+    component.addAndEdit('h100000');
+    component.cancelHearing('h100000');
+    component.linkHearing('h100000');
+    component.manageLinks(UPCOMING_HEARING_LIST[0]);
+    component.viewAndEdit('h100000');
+    component.viewDetails(UPCOMING_HEARING_LIST[0]);
+    expect(gate).toHaveBeenCalledTimes(6);
+    expect(dispatchSpy).not.toHaveBeenCalled();
+    expect(mockRouter.navigate).not.toHaveBeenCalled();
+  });
+
   it('should cancelHearing', () => {
     component.cancelHearing('h100000');
     expect(mockRouter.navigate).toHaveBeenCalledWith(['/', 'hearings', 'cancel', 'h100000']);

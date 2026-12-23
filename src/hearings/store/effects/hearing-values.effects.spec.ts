@@ -1,9 +1,9 @@
 import { TestBed } from '@angular/core/testing';
 import { provideMockActions } from '@ngrx/effects/testing';
-import { provideMockStore } from '@ngrx/store/testing';
+import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { Action } from '@ngrx/store';
 import { cold, hot } from 'jasmine-marbles';
-import { firstValueFrom, of, Subject, take } from 'rxjs';
+import { firstValueFrom, of, Subject, take, throwError } from 'rxjs';
 import { Go } from '../../../app/store';
 import { initialState } from '../../hearing.test.data';
 import { CategoryType, MemberType, PartyType, RequirementType, UnavailabilityType } from '../../models/hearings.enum';
@@ -167,6 +167,69 @@ describe('Hearing Values Effects', () => {
       actions$ = hot('-a', { a: action });
       const expected = cold('-b', { b: completion });
       expect(effects.loadHearingValue$).toBeObservable(expected);
+    });
+
+    it('returns an inline failure with its request ID and never emits a redirect', () => {
+      const failure = { status: 500, message: 'SHV unavailable' };
+      const store = TestBed.inject(MockStore);
+      const dispatchSpy = spyOn(store, 'dispatch');
+      hearingsServiceMock.loadHearingValues.and.returnValue(throwError(() => failure));
+      actions$ = of(
+        new hearingValuesActions.LoadHearingValues(
+          { jurisdictionId: 'IA', caseReference: '1111222233334444' },
+          { requestId: 'tab-retry', redirectOnError: false }
+        )
+      );
+      const emitted: Action[] = [];
+      effects.loadHearingValue$.subscribe((action) => emitted.push(action));
+      expect(emitted).toEqual([new hearingValuesActions.LoadHearingValuesFailure(failure, 'tab-retry')]);
+      expect(dispatchSpy).not.toHaveBeenCalled();
+    });
+
+    it('preserves redirects for existing journeys that do not opt into inline errors', () => {
+      const failure = { status: 500, message: 'SHV unavailable' };
+      const dispatchSpy = spyOn(TestBed.inject(MockStore), 'dispatch');
+      hearingsServiceMock.loadHearingValues.and.returnValue(throwError(() => failure));
+      actions$ = of(
+        new hearingValuesActions.LoadHearingValues({
+          jurisdictionId: 'IA',
+          caseReference: '1111222233334444',
+          caseType: 'Asylum',
+        })
+      );
+      const emitted: Action[] = [];
+      effects.loadHearingValue$.subscribe((action) => emitted.push(action));
+      expect(dispatchSpy).toHaveBeenCalledOnceWith(new hearingValuesActions.LoadHearingValuesFailure(failure));
+      expect(emitted).toEqual([new Go({ path: ['/cases/case-details/IA/Asylum/1111222233334444/hearings'] })]);
+    });
+
+    it('retains the request ID on success and can recover after an inline failure', () => {
+      const subject = new Subject<hearingValuesActions.LoadHearingValues>();
+      actions$ = subject;
+      const failure = { status: 500, message: 'SHV unavailable' };
+      hearingsServiceMock.loadHearingValues.and.returnValues(
+        throwError(() => failure),
+        of(SERVICE_HEARING_VALUES)
+      );
+      const emitted: Action[] = [];
+      const subscription = effects.loadHearingValue$.subscribe((action) => emitted.push(action));
+      subject.next(
+        new hearingValuesActions.LoadHearingValues(
+          { jurisdictionId: 'IA', caseReference: '123' },
+          { requestId: 'first', redirectOnError: false }
+        )
+      );
+      subject.next(
+        new hearingValuesActions.LoadHearingValues(
+          { jurisdictionId: 'IA', caseReference: '123' },
+          { requestId: 'retry', redirectOnError: false }
+        )
+      );
+      expect(emitted).toEqual([
+        new hearingValuesActions.LoadHearingValuesFailure(failure, 'first'),
+        new hearingValuesActions.LoadHearingValuesSuccess(SERVICE_HEARING_VALUES, 'retry'),
+      ]);
+      subscription.unsubscribe();
     });
 
     it('should use payload to override caseInfo values', async () => {

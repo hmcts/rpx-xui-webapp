@@ -7,7 +7,22 @@ import {
   YesNo,
 } from '../../utils/hearing-model';
 
-export const HEARINGS_USER_IDENTIFIER = process.env.PW_HEARINGS_USER_IDENTIFIER || 'HEARING_MANAGER_CR84_ON';
+import type { HearingManagerUserIdentifier } from '../../../integration/helpers/hearingManagerUserPool.helper';
+
+const configuredHearingsUserIdentifier = process.env.PW_HEARINGS_USER_IDENTIFIER?.trim();
+const isHearingManagerUserIdentifier = (value: string): value is HearingManagerUserIdentifier =>
+  value === 'HEARING_MANAGER_CR84_ON' ||
+  value === 'HEARING_MANAGER_CR84_OFF' ||
+  /^HEARING_MANAGER_CR84_(?:ON|OFF)-\d+$/.test(value);
+
+if (configuredHearingsUserIdentifier && !isHearingManagerUserIdentifier(configuredHearingsUserIdentifier)) {
+  throw new Error('PW_HEARINGS_USER_IDENTIFIER must be a supported CR84 hearing-manager identity.');
+}
+
+export const HEARINGS_USER_IDENTIFIER: HearingManagerUserIdentifier =
+  configuredHearingsUserIdentifier && isHearingManagerUserIdentifier(configuredHearingsUserIdentifier)
+    ? configuredHearingsUserIdentifier
+    : 'HEARING_MANAGER_CR84_ON';
 export const HEARING_REQUEST_EXPECTED_STATUS = 'WAITING TO BE LISTED';
 
 export const prlHearingHappyPathScenario = {

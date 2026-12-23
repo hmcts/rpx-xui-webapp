@@ -80,7 +80,7 @@ export async function assertTargetEnvironmentAvailable(
   } catch {
     throw new TargetEnvironmentUnavailableError(`Target environment unavailable: base URL is not a valid URL`);
   }
-  const host = target.hostname;
+  const host = target.hostname.replace(/^\[|\]$/g, '');
   const prefix = `Target environment unavailable: ${host}`;
 
   const probeStartedAt = Date.now();

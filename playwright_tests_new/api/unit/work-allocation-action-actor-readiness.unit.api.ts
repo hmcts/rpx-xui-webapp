@@ -43,15 +43,15 @@ test.describe('Owned WA action fixture actor readiness', { tag: '@svc-internal' 
     expect(courtLookups).toEqual([[COURT]]);
   });
 
-  test('reports a missing court-admin role as a deterministic actor configuration error', async () => {
+  test('reports missing substantive AM access as a deterministic actor configuration error', async () => {
     const { deps, courtLookups } = readinessDeps({
-      readActorDetails: async () => ({ ...actorDetails, userInfo: { ...actorDetails.userInfo, roles: [] } }),
+      readActorDetails: async () => ({ ...actorDetails, roleAssignmentInfo: [] }),
     });
     const error = await resolveActionActorReadiness(deps).catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(FrameworkError);
     expect((error as FrameworkError).code).toBe(WA_FIXTURE_ACTOR_CONFIG_ERROR_CODE);
     expect((error as FrameworkError).phase).toBe('setup');
-    expect((error as Error).message).toContain('court-admin IDAM role');
+    expect((error as Error).message).toContain('no substantive PRL court-admin court');
     expect((error as Error).message).toContain('not a transient failure');
     expect(courtLookups).toEqual([]);
   });

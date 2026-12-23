@@ -10,6 +10,7 @@ import path from 'node:path';
 import { test, expect } from '@playwright/test';
 
 import { __test__ as authTest } from './utils/auth';
+import { withEnv } from './utils/testEnv';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -27,8 +28,9 @@ test.describe('Auth helper coverage - storage operations', { tag: '@svc-auth' },
     expect(first).not.toContain('solicitor.one@hmcts.net');
   });
 
-  test('tryReadState returns parsed state or undefined for invalid content', async () => {
-    const tmpDir = path.join(process.cwd(), 'test-results', 'tmp-auth-state');
+  test('tryReadState returns parsed state or undefined for invalid content', async ({ request }, testInfo) => {
+    void request;
+    const tmpDir = testInfo.outputPath('tmp-auth-state');
     await fs.mkdir(tmpDir, { recursive: true });
 
     const goodPath = path.join(tmpDir, 'good.json');
@@ -104,6 +106,39 @@ test.describe('Auth helper coverage - storage operations', { tag: '@svc-auth' },
     await expect(authTest.getStoredCookieWith('solicitor', 'XSRF-TOKEN', emptyDeps as any)).rejects.toThrow(
       'Unable to read storage state'
     );
+  });
+
+  test('API storage and locks stay inside each launcher target directory', async ({ request }, testInfo) => {
+    void request;
+    for (const target of ['first-target', 'second-target']) {
+      const directory = testInfo.outputPath(target);
+      await withEnv({ PW_SESSION_DIR: directory }, async () => {
+        const lockPaths: string[] = [];
+        const readPaths: string[] = [];
+        const stored = await authTest.ensureStorageStateWith('solicitor', {
+          createStorageState: () =>
+            authTest.createStorageStateWith('solicitor', {
+              getCredentials: () => mockCredentials,
+              isTokenBootstrapEnabled: () => true,
+              tryTokenBootstrap: async () => true,
+            }),
+          tryReadState: async (file) => {
+            readPaths.push(file);
+            return undefined;
+          },
+          unlink: async () => {},
+          lockfile: {
+            lock: async (file: string) => {
+              lockPaths.push(file);
+              return async () => {};
+            },
+          } as NonNullable<Parameters<typeof authTest.ensureStorageStateWith>[1]>['lockfile'],
+        });
+        expect(path.dirname(stored)).toBe(directory);
+        expect(readPaths).toEqual([stored]);
+        expect(lockPaths.map((file) => path.dirname(file))).toEqual([directory]);
+      });
+    }
   });
 
   test('createStorageStateWith honors token bootstrap and falls back to form login', async () => {

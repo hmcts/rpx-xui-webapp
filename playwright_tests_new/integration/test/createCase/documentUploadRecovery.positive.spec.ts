@@ -17,12 +17,15 @@ const cdamConfigurations = [
 
 test.describe('Create case document upload success', { tag: ['@integration', '@integration-create-case'] }, () => {
   for (const { name, exclusionList } of cdamConfigurations) {
-    test(`uploads, submits and displays evidence when ${name}`, async ({ page, createCasePage }) => {
-      const configResponse = page.waitForResponse('**/assets/config/config.json*');
-      const flagResponse = page.waitForResponse('**/*launchdarkly.com/sdk/eval**');
-      const requests = await openDocumentUploadRecoveryJourney(page, 'first-attempt-success', { value: exclusionList });
-      const config = await (await configResponse).json();
-      const flags = await (await flagResponse).json();
+    test(`uploads, submits and displays evidence when ${name}`, async ({ page, createCasePage, navigationTimeout }) => {
+      // Both requests start during app bootstrap, after the initial JavaScript bundles load.
+      const [configResponse, flagResponse, requests] = await Promise.all([
+        page.waitForResponse('**/assets/config/config.json*', { timeout: navigationTimeout }),
+        page.waitForResponse('**/*launchdarkly.com/sdk/eval**', { timeout: navigationTimeout }),
+        openDocumentUploadRecoveryJourney(page, 'first-attempt-success', { value: exclusionList }),
+      ]);
+      const config = await configResponse.json();
+      const flags = await flagResponse.json();
       if (exclusionList === undefined) {
         expect(config.caseEditorConfig).not.toHaveProperty('documentSecureModeCaseTypeExclusions');
         expect(config.caseEditorConfig).not.toHaveProperty('mc_cdam_exclusion_list');

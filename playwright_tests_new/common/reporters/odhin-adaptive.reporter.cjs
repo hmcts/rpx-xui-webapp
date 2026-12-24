@@ -3,6 +3,8 @@
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const odhinModule = require('odhin-reports-playwright');
 // eslint-disable-next-line @typescript-eslint/no-require-imports
+const path = require('node:path');
+// eslint-disable-next-line @typescript-eslint/no-require-imports
 const { createEmptyFeatureStat, deriveFeatureName, enhanceGeneratedReport } = require('./odhin-report-enhancer.cjs');
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { nextChecksFor, redactText, safeSourceFile } = require('./failure-context.cjs');
@@ -264,6 +266,9 @@ class OdhinAdaptiveReporter {
   }
 
   async onBegin(config, suite) {
+    const apiOutputDir = config?.projects?.find((project) => project.name === 'node-api')?.outputDir;
+    const outputDir = apiOutputDir ?? config?.outputDir;
+    this.testResultsFolder = outputDir ? path.resolve(config.rootDir ?? process.cwd(), outputDir) : undefined;
     if (typeof this.inner.onBegin === 'function') {
       await this.inner.onBegin(config, suite);
     }
@@ -320,7 +325,7 @@ class OdhinAdaptiveReporter {
       }
     }
     try {
-      enhanceGeneratedReport(this.outputFolder, this.featureStats, this.testMetadata);
+      enhanceGeneratedReport(this.outputFolder, this.featureStats, this.testMetadata, this.testResultsFolder);
     } catch (error) {
       process.stderr.write(`[odhin-profile] report enhancement failed: ${formatErrorMessage(error)}\n`);
     }

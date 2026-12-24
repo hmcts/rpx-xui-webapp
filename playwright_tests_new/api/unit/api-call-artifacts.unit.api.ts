@@ -18,7 +18,7 @@ const apiEntries: ApiLogEntry[] = [
     ok: true,
     timestamp: '2026-12-24T10:00:00.000Z',
     durationMs: 12,
-    request: {},
+    request: { headers: { 'X-XSRF-TOKEN': 'synthetic-secret' } },
     response: {},
   },
   {
@@ -56,7 +56,13 @@ test.describe('API call artifact emission', { tag: '@svc-internal' }, () => {
 
     const inventoryPath = testInfo.outputPath('node-api-calls.json');
     expect(existsSync(inventoryPath)).toBe(true);
-    expect(JSON.parse(await readFile(inventoryPath, 'utf8'))).toEqual(apiEntries);
+    const inventory = await readFile(inventoryPath, 'utf8');
+    expect(JSON.parse(inventory)).toEqual([
+      { method: 'GET', url: '/api/cases/{id}', status: 200, durationMs: 12 },
+      { method: 'POST', url: '/api/tasks', status: 201, durationMs: 34 },
+    ]);
+    expect(inventory).not.toContain('synthetic-secret');
+    expect(inventory).not.toContain('1234567890123456');
 
     expect(existsSync(testInfo.outputPath('node-api-calls.pretty.txt'))).toBe(false);
     expect(attachments).toEqual([]);

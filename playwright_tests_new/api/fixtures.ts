@@ -449,7 +449,14 @@ async function writeApiCallArtifacts(testInfo: TestInfo, entries: ApiLogEntry[],
     return;
   }
 
-  const serialized = JSON.stringify(entries, null, 2);
+  // Passing-test inventory needs routes and outcomes, never request or response data.
+  const inventory = entries.map((entry) => ({
+    method: entry.method,
+    url: inventoryRoute(entry.url),
+    status: entry.status,
+    durationMs: entry.durationMs,
+  }));
+  const serialized = JSON.stringify(needsDiagnostics ? entries : inventory, null, 2);
   // The report's API inventory is built from node-api-calls.json, so it must be
   // written for passing tests too, not only for the ones being diagnosed.
   await fs.writeFile(testInfo.outputPath('node-api-calls.json'), serialized, 'utf8');
@@ -470,6 +477,25 @@ async function writeApiCallArtifacts(testInfo: TestInfo, entries: ApiLogEntry[],
   });
 }
 
+function inventoryRoute(rawUrl: string): string {
+  try {
+    return new URL(rawUrl, 'https://inventory.invalid').pathname
+      .split('/')
+      .map((segment) => {
+        let decoded: string;
+        try {
+          decoded = decodeURIComponent(segment);
+        } catch {
+          decoded = segment;
+        }
+        return /@|\d{4,}|^[0-9a-f]{16,}$/i.test(decoded) || decoded === '{id}' ? '{id}' : segment;
+      })
+      .join('/');
+  } catch {
+    return '/unknown';
+  }
+}
+
 export const __test__ = {
   annotateApiIdentity,
   attachApiServiceFailures,
@@ -485,4 +511,5 @@ export const __test__ = {
   shouldAutoInjectXsrf,
   stripTrailingSlash,
   writeApiCallArtifacts,
+  inventoryRoute,
 };

@@ -18,7 +18,8 @@ export class CaseFlagsComponent {
 
   public isUnnamedFlagGroup(caseFlags: CaseFlagGroup): boolean {
     const groupName = caseFlags.name?.trim();
-    return !groupName || groupName === 'undefined';
+    const hasCaseLevelFlag = caseFlags.partyFlags?.some((flag) => flag.displayPath?.includes(CaseFlagType.CASE_FLAG)) ?? false;
+    return !groupName || groupName === 'undefined' || (groupName === 'null' && hasCaseLevelFlag);
   }
 
   public isUnnamedCaseLevelFlagGroup(caseFlags: CaseFlagGroup): boolean {

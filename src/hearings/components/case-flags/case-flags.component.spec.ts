@@ -137,7 +137,9 @@ describe('CaseFlagsComponent', () => {
       { name: 'Existing case name', partyFlags: [caseLevelFlag] },
       { name: 'undefined', partyFlags: [caseLevelFlag] },
       { name: '   ', partyFlags: [caseLevelFlag] },
+      { name: 'null', partyFlags: [caseLevelFlag] },
       { name: 'undefined', partyFlags: [caseLevelFlag, partyLevelFlag] },
+      { name: 'null', partyFlags: [caseLevelFlag, partyLevelFlag] },
       { name: 'undefined', partyFlags: [partyLevelFlag] },
       { name: 'undefined', partyFlags: [otherFlag] },
     ];
@@ -147,10 +149,16 @@ describe('CaseFlagsComponent', () => {
     expect(headerElements[0].textContent).toContain('Existing case name');
     expect(headerElements[1].textContent).toContain('Case level flags');
     expect(headerElements[2].textContent).toContain('Case level flags');
-    expect(headerElements[3].textContent.trim()).toBe('');
+    expect(headerElements[3].textContent).toContain('Case level flags');
     expect(headerElements[4].textContent.trim()).toBe('');
     expect(headerElements[5].textContent.trim()).toBe('');
-    expect(Array.from(headerElements).every((header: any) => !header.textContent.includes('undefined'))).toBeTruthy();
+    expect(headerElements[6].textContent.trim()).toBe('');
+    expect(headerElements[7].textContent.trim()).toBe('');
+    expect(
+      Array.from(headerElements).every(
+        (header: any) => !header.textContent.includes('undefined') && !header.textContent.includes('null')
+      )
+    ).toBeTruthy();
   });
 
   it('should not render the party labels', () => {

@@ -13,9 +13,13 @@ function inventoryRoute(rawUrl) {
         try {
           decoded = decodeURIComponent(segment);
         } catch {
-          decoded = segment;
+          return '{id}';
         }
-        return /@|\d{4,}|^[0-9a-f]{16,}$/i.test(decoded) || decoded === '{id}' ? '{id}' : segment;
+        return /@|\d{4,}|^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$|^[0-9a-f]{16,}$|^(?=.*\d)[a-z0-9_-]{6,}$/i.test(
+          decoded
+        ) || decoded === '{id}'
+          ? '{id}'
+          : segment;
       })
       .join('/');
   } catch {

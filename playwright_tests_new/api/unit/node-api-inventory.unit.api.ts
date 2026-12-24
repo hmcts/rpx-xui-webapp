@@ -35,6 +35,12 @@ test(
         { method: 'GET', url: 'https://aat.example/api/cases/AB123456?token=secret', status: 200, durationMs: 42 },
         {
           method: 'GET',
+          url: 'https://aat.example/workallocation/hearings/aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee',
+          status: 200,
+          durationMs: 17,
+        },
+        {
+          method: 'GET',
           url: 'https://aat.example/api/users/person%40example.invalid?name=secret',
           status: 401,
           request: { headers: { 'X-XSRF-TOKEN': 'synthetic-secret' } },
@@ -50,21 +56,25 @@ test(
     const html = readFileSync(join(report, 'xui-playwright-api.html'), 'utf8');
     expect(html).toContain('Tested Node API endpoints');
     expect(html).toContain('GET /api/cases/{id}');
+    expect(html).toContain('GET /workallocation/hearings/{id}');
     expect(html).toContain('View calls');
     expect(html).toContain('>1</td>');
     expect(html).not.toContain('durationMs');
     expect(html).not.toContain('X-XSRF-TOKEN');
     expect(html).not.toContain('AB123456');
+    expect(html).not.toContain('aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee');
     expect(html).not.toContain('secret');
     expect(html).not.toContain('/fake/nested');
 
     const files = readdirSync(join(report, 'api-calls'));
-    expect(files).toHaveLength(2);
+    expect(files).toHaveLength(3);
     for (const file of files) {
       const href = `./api-calls/${file}`;
       expect(html).toContain(`href="${href}"`);
       const details = readFileSync(join(report, 'api-calls', file), 'utf8');
-      expect(details).not.toMatch(/X-XSRF-TOKEN|synthetic-secret|AB123456|person%40|name=secret/);
+      expect(details).not.toMatch(
+        /X-XSRF-TOKEN|synthetic-secret|AB123456|person%40|name=secret|aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee/
+      );
       expect(JSON.parse(details).calls).toHaveLength(1);
     }
 

@@ -33,6 +33,18 @@ const apiEntries: ApiLogEntry[] = [
     request: {},
     response: {},
   },
+  {
+    id: 'call-3',
+    name: 'get hearing',
+    method: 'GET',
+    url: 'https://xui.example/workallocation/hearings/aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee',
+    status: 200,
+    ok: true,
+    timestamp: '2026-12-24T10:00:02.000Z',
+    durationMs: 56,
+    request: {},
+    response: {},
+  },
 ];
 
 function buildTestInfo(playwrightTestInfo: TestInfo, scope: string) {
@@ -60,9 +72,11 @@ test.describe('API call artifact emission', { tag: '@svc-internal' }, () => {
     expect(JSON.parse(inventory)).toEqual([
       { method: 'GET', url: '/api/cases/{id}', status: 200, durationMs: 12 },
       { method: 'POST', url: '/api/tasks', status: 201, durationMs: 34 },
+      { method: 'GET', url: '/workallocation/hearings/{id}', status: 200, durationMs: 56 },
     ]);
     expect(inventory).not.toContain('synthetic-secret');
     expect(inventory).not.toContain('1234567890123456');
+    expect(inventory).not.toContain('aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee');
 
     expect(existsSync(testInfo.outputPath('node-api-calls.pretty.txt'))).toBe(false);
     expect(attachments).toEqual([]);

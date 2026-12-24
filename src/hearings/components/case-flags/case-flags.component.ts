@@ -2,7 +2,7 @@ import { Component, Input } from '@angular/core';
 import { CaseFlagGroup } from '../../models/caseFlagGroup.model';
 import { CaseFlagType } from '../../models/hearings.enum';
 import { AmendmentLabelStatus } from '../../models/hearingsUpdateMode.enum';
-import { PartyFlagsDisplayModel } from 'src/hearings/models/partyFlags.model';
+import { PartyFlagsDisplayModel } from '../../models/partyFlags.model';
 
 @Component({
   standalone: false,

@@ -3292,35 +3292,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@hmcts/media-viewer@npm:4.2.50-innerhtml-security-update-1":
-  version: 4.2.50-innerhtml-security-update-1
-  resolution: "@hmcts/media-viewer@npm:4.2.50-innerhtml-security-update-1"
-  dependencies:
-    "@swimlane/ngx-datatable": "npm:23.0.1"
-    moment-timezone: "npm:^0.6.2"
-    mutable-div: "npm:^2.0.0"
-    pdfjs-dist: "npm:^4.10.38"
-    socket.io-client: "npm:^4.8.0"
-    tslib: "npm:^2.3.0"
-    uuid: "npm:^11.1.1"
-  peerDependencies:
-    "@angular/animations": ^20.0.0
-    "@angular/cdk": ^20.0.0
-    "@angular/common": ^20.0.0
-    "@angular/core": ^20.0.0
-    "@angular/forms": ^20.0.0
-    "@angular/platform-browser": ^20.0.0
-    "@angular/router": ^20.0.0
-    "@ngrx/effects": ^20
-    "@ngrx/store": ^20
-    "@ngrx/store-devtools": ^20
-    ngx-chips: 3.0.0
-    rpx-xui-translation: 1.2.18
-    rxjs: ^7.8.2
-  checksum: 10/a4ef1c33ae61e69b6ee20f0fe4526ed8cbe875c2f465beae39e91294bdd67b8517153480e8c93463207c85b7fc4cfa2da8c9c1dad91c73c66c9353f50d2a5fda
-  languageName: node
-  linkType: hard
-
 "@hmcts/nodejs-healthcheck@npm:^1.8.6":
   version: 1.8.6
   resolution: "@hmcts/nodejs-healthcheck@npm:1.8.6"
@@ -16790,19 +16761,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"mutable-div@npm:^2.0.0":
-  version: 2.0.0
-  resolution: "mutable-div@npm:2.0.0"
-  dependencies:
-    tslib: "npm:^2.0.0"
-  peerDependencies:
-    "@angular/common": ^16.2.12
-    "@angular/core": ^16.2.12
-    hammerjs: ^2.0.8
-  checksum: 10/d1d30ef2a2413d7a30b73e71391d5d344e246b0fed96a14d97a478dcf13b5cbabc9f79d7cdf47766374c75c939c8b82b68e37ff55f796c1652b042ddfd973494
-  languageName: node
-  linkType: hard
-
 "mutation-server-protocol@npm:~0.4.0":
   version: 0.4.1
   resolution: "mutation-server-protocol@npm:0.4.1"
@@ -19758,7 +19716,7 @@ __metadata:
     "@faker-js/faker": "npm:^9.2.0"
     "@hmcts/ccd-case-ui-toolkit": "npm:7.4.34-v4"
     "@hmcts/ccpay-web-component": "npm:6.5.28-v6"
-    "@hmcts/media-viewer": "npm:4.2.50-innerhtml-security-update-1"
+    "@hmcts/media-viewer": "npm:4.2.50"
     "@hmcts/nodejs-healthcheck": "npm:^1.8.6"
     "@hmcts/playwright-common": "npm:1.1.8"
     "@hmcts/properties-volume": "npm:^1.4.1"

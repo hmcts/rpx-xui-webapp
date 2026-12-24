@@ -135,16 +135,18 @@ test.describe('search case session helper', { tag: '@svc-internal' }, () => {
     ).toThrow('Integration session mappings missing for: @integration-unmapped');
   });
 
-  test('declares route-mocked platform services as requiring no captured identities', () => {
-    expect(
-      resolveIntegrationSessionUsers({} as NodeJS.ProcessEnv, {
-        includeTags: ['@integration-platform-services'],
-        excludedTags: [],
-        availableTags: ['@integration', '@integration-platform-services'],
-        suiteTag: '@integration',
-      })
-    ).toEqual([]);
-  });
+  for (const tag of ['@integration-platform-services', '@integration-notice-of-change']) {
+    test(`declares route-mocked ${tag} as requiring no captured identities`, () => {
+      expect(
+        resolveIntegrationSessionUsers({} as NodeJS.ProcessEnv, {
+          includeTags: [tag],
+          excludedTags: [],
+          availableTags: ['@integration', tag],
+          suiteTag: '@integration',
+        })
+      ).toEqual([]);
+    });
+  }
 
   test('declares the Case File View mock-session tag without captured identities', () => {
     expect(

@@ -100,6 +100,26 @@ export class CaseFlagsUtils {
     return this.getAllNonRAFsWithGroup(allNonRAFs);
   }
 
+  public static displayActiveCaseFlagsGroup(
+    partyFlags: PartyFlagsModel[],
+    caseFlagsRefDataModels: CaseFlagReferenceModel[],
+    caseFlagType: CaseFlagType,
+    partiesInSHV: PartyDetailsModel[] = []
+  ): CaseFlagGroup[] {
+    const flagsWithPartyNames = partyFlags?.map((flag) => {
+      if (flag.partyName) {
+        return flag;
+      }
+      const party = partiesInSHV.find((partyInSHV) => partyInSHV.partyID === flag.partyId);
+      const individualName = `${party?.individualDetails?.firstName || ''} ${party?.individualDetails?.lastName || ''}`.trim();
+      return {
+        ...flag,
+        partyName: party?.partyName || individualName || party?.organisationDetails?.name || '',
+      };
+    });
+    return this.displayCaseFlagsGroup(flagsWithPartyNames, caseFlagsRefDataModels, caseFlagType);
+  }
+
   private static getAllActiveDisplayFlags(
     partyFlags: PartyFlagsModel[],
     caseFlagsRefDataModels: CaseFlagReferenceModel[]

@@ -1,3 +1,22 @@
 #!/bin/sh
+#
+# Check formatting of staged files only.
+#
+# This previously ran `yarn lint` across the whole working copy and, on
+# failure, rewrote every file it flagged. That touched files nobody had edited
+# - including build output inside nested worktrees - and it could never pass,
+# because master carries Prettier debt in src/**/*.html that is unrelated to
+# whatever is being committed.
 
-yarn lint || (yarn lint:prettier:fix && yarn lint:src:fix && yarn lint:api:fix && yarn lint)
+if git diff --cached --quiet --diff-filter=ACMR; then
+  exit 0
+fi
+
+if ! git diff --cached --name-only --diff-filter=ACMR -z \
+  | xargs -0 node ./node_modules/prettier/bin/prettier.cjs --ignore-unknown --check; then
+  echo
+  echo "Prettier found formatting issues in the files you staged."
+  echo "Fix them with:  yarn lint:staged:fix"
+  echo "then re-stage and commit again."
+  exit 1
+fi

@@ -1,2 +1,19 @@
 .cache/
 .playwright-cli/
+
+# Build and run output
+dist/
+functional-output/
+reports/
+coverage/
+test-results/
+playwright-report/
+allure-results/
+
+# Nested local worktrees carry their own checkouts, dependencies and build
+# output. Without these, a lint run walks minified bundles that belong to
+# another branch entirely.
+.worktrees/
+.pr-worktrees/
+.local-worktrees/
+**/worktrees/

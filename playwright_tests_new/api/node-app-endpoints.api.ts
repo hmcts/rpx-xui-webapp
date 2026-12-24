@@ -181,8 +181,29 @@ test.describe('Node app helper coverage', { tag: '@svc-node-app' }, () => {
 
   test('assertUserDetailsKeys handles role assignments when present', () => {
     const expected = nodeAppDataModels.getUserDetails_oidc();
-    assertUserDetailsKeys({ ...expected, roleAssignmentInfo: expected.roleAssignmentInfo }, expected);
+    const assignment = { ...expected.roleAssignmentInfo[0], caseId: 'test-case' };
+    assertUserDetailsKeys({ ...expected, roleAssignmentInfo: [assignment] }, expected);
     assertUserDetailsKeys({ ...expected, roleAssignmentInfo: [] }, expected);
+  });
+
+  test('only organisation assignments may identify a case access group instead of a case', () => {
+    const expected = nodeAppDataModels.getUserDetails_oidc();
+    const group: Record<string, unknown> = { ...expected.roleAssignmentInfo[0], caseAccessGroupId: 'test-group' };
+    delete group.caseId;
+    const caseRole = { ...expected.roleAssignmentInfo[0], roleType: 'CASE', caseId: 'test-case' };
+    const ordinary = { roleType: 'ORGANISATION', jurisdiction: 'IA', baseLocation: '123456', isCaseAllocator: true };
+    assertUserDetailsKeys({ ...expected, roleAssignmentInfo: [group, ordinary, caseRole] }, expected);
+    for (const invalid of [
+      { ...group, roleType: 'CASE' },
+      { ...caseRole, caseId: '' },
+      { ...caseRole, caseId: undefined },
+      { ...group, caseAccessGroupId: ' ' },
+      { ...group, caseAccessGroupId: undefined },
+    ]) {
+      expect(() => assertUserDetailsKeys({ ...expected, roleAssignmentInfo: [caseRole, invalid] }, expected)).toThrow();
+    }
+    delete group.caseType;
+    expect(() => assertUserDetailsKeys({ ...expected, roleAssignmentInfo: [group] }, expected)).toThrow();
   });
 
   test('assertSecurityHeaders tolerates missing headers', () => {

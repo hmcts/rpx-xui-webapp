@@ -3,6 +3,7 @@ import type { APIRequestContext } from '@playwright/test';
 
 import { __test__ as resolverTest } from '../../E2E/utils/test-setup/hearingsCaseResolver';
 import { __test__, PrlHearingsCaseSetupConfig } from '../../E2E/utils/test-setup/prlHearingsCaseSetup';
+import { withEnv } from '../utils/testEnv';
 
 test.describe('PRL hearings case setup', () => {
   test('resolves required setup config with redirect fallback', () => {
@@ -295,30 +296,33 @@ test.describe('PRL hearings case setup', () => {
     ).toThrow(/unambiguous substantive PRIVATELAW access location/i);
   });
 
-  test('rejects a hearing manager location when the signed-in identity lacks the PRL court-admin role', () => {
+  test('accepts an ordinary Staff Reference Data identity with matching substantive PRL hearing access', () => {
+    const resolvePrimaryLocation = resolverTest.resolveHearingManagerPrimaryLocation;
+    const userDetails = {
+      userInfo: { roles: ['caseworker', 'caseworker-privatelaw', 'cwd-user'] },
+      roleAssignmentInfo: [
+        { jurisdiction: 'PRIVATELAW', roleName: 'hearing-manager', primaryLocation: '234946', substantive: 'N' },
+        { jurisdiction: 'PRIVATELAW', roleName: 'hearing-centre-admin', primaryLocation: '234946', substantive: 'Y' },
+      ],
+    };
+
+    expect(resolvePrimaryLocation(userDetails, 'PRIVATELAW')).toBe('234946');
+  });
+
+  test('rejects an ordinary staff identity without substantive access at its hearing-manager court', () => {
     const resolvePrimaryLocation = resolverTest.resolveHearingManagerPrimaryLocation;
 
     expect(() =>
       resolvePrimaryLocation(
         {
-          userInfo: { roles: ['caseworker', 'hearing-manager'] },
+          userInfo: { roles: ['caseworker', 'caseworker-privatelaw', 'cwd-user'] },
           roleAssignmentInfo: [
             { jurisdiction: 'PRIVATELAW', roleName: 'hearing-manager', primaryLocation: '234946', substantive: 'N' },
           ],
         },
         'PRIVATELAW'
       )
-    ).toThrow(/caseworker-privatelaw-courtadmin/i);
-    expect(() =>
-      resolvePrimaryLocation(
-        {
-          roleAssignmentInfo: [
-            { jurisdiction: 'PRIVATELAW', roleName: 'hearing-manager', primaryLocation: '234946', substantive: 'N' },
-          ],
-        },
-        'PRIVATELAW'
-      )
-    ).toThrow(/caseworker-privatelaw-courtadmin/i);
+    ).toThrow(/substantive PRIVATELAW access location/i);
   });
 
   test('reads one refreshed user-details response before resolving the access profile', async () => {
@@ -502,6 +506,35 @@ test.describe('PRL hearings case setup', () => {
       'PRL hearings setup found no seeded Work Allocation court for role locations: 111111, 222222. Preflight failures: 111111: preflight failed for 111111 | 222222: preflight failed for 222222.'
     );
   });
+
+  for (const [environment, expectedTimeout] of [
+    ['demo', 60_000],
+    ['aat', undefined],
+  ] as const) {
+    test(`does not repeat an uncertain PRL case submission in ${environment}`, async () => {
+      const timeouts: Array<number | undefined> = [];
+      const apiContext = {
+        get: async () => ({ ok: () => true, json: async () => ({ token: 'ccd-create-token' }) }),
+        post: async (_url: string, options: { timeout?: number }) => {
+          timeouts.push(options.timeout);
+          throw new Error('Case submission timed out');
+        },
+      } as unknown as APIRequestContext;
+
+      await withEnv({ TEST_ENV: environment }, async () => {
+        await expect(
+          __test__.createTestingSupportAdminCase(
+            apiContext,
+            { ccdDataStoreUrl: 'https://ccd.example.test/' } as Required<PrlHearingsCaseSetupConfig>,
+            'court-admin-token',
+            's2s-token',
+            'user-123'
+          )
+        ).rejects.toThrow('Case submission timed out');
+      });
+      expect(timeouts).toEqual([expectedTimeout]);
+    });
+  }
 
   test('creates the PRL case through the CCD testing-support admin event', async () => {
     const requests: Array<{ method: string; url: string; data?: unknown; headers?: unknown }> = [];

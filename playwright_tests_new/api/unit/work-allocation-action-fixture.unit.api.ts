@@ -2,16 +2,16 @@ import { expect, test } from '@playwright/test';
 import {
   cleanupOwnedActionTask,
   provisionOwnedActionTask,
+  requireActionServiceUrl,
+  requireExuiUrl,
   requireAuthenticatedUser,
   requireAssignmentTarget,
   listSharedActionCourts,
   requireOwnedActionTask,
   resolveActionWorkflowUrl,
+  resolveActionActorReadiness,
 } from '../utils/workAllocationActionFixture';
 import type { Task } from '../utils/types';
-import workAllocationTarget from '../../../playwright-work-allocation-target.cjs';
-
-const { requireAatUrl, requireExuiUrl } = workAllocationTarget;
 
 const caseReference = '1234567890123456';
 function ownedTask(name: string): Task {
@@ -27,6 +27,206 @@ function ownedTask(name: string): Task {
 }
 
 test.describe('Owned WA action fixture', { tag: '@svc-internal' }, () => {
+  test.describe('profile-selected environment', () => {
+    let originalEnvironment: string | undefined;
+    test.beforeEach(() => {
+      originalEnvironment = process.env.TEST_ENV;
+      process.env.TEST_ENV = 'demo';
+    });
+    test.afterEach(() => {
+      if (originalEnvironment === undefined) delete process.env.TEST_ENV;
+      else process.env.TEST_ENV = originalEnvironment;
+    });
+
+    test('allows only same-environment public and internal service origins', () => {
+      for (const environment of ['aat', 'demo'] as const) {
+        const otherEnvironment = environment === 'aat' ? 'demo' : 'aat';
+        for (const service of ['ccd-data-store-api', 'prl-cos-api', 'rpe-service-auth-provider', 'wa-workflow-api']) {
+          for (const origin of [
+            `https://${service}.${environment}.platform.hmcts.net`,
+            `http://${service}-${environment}.service.core-compute-${environment}.internal`,
+          ])
+            expect(requireActionServiceUrl(`${origin}/path`, service, environment)).toBe(origin);
+        }
+        for (const origin of [
+          `https://wa-workflow-api.${otherEnvironment}.platform.hmcts.net`,
+          `http://wa-workflow-api-${otherEnvironment}.service.core-compute-${otherEnvironment}.internal`,
+          `http://wa-workflow-api-${environment}.service.core-compute-${otherEnvironment}.internal`,
+          `https://wa-workflow-api.${environment}.platform.hmcts.net.example.test`,
+          `http://wa-workflow-api.${environment}.platform.hmcts.net`,
+          `https://wa-workflow-api.${environment}.platform.hmcts.net:8443`,
+          `http://wa-workflow-api-${environment}.service.core-compute-${environment}.internal:8080`,
+          `https://user:password@wa-workflow-api.${environment}.platform.hmcts.net`,
+          `http://user:password@wa-workflow-api-${environment}.service.core-compute-${environment}.internal`,
+          'https://manage-case.platform.hmcts.net',
+          'https://example.test',
+        ])
+          expect(() => requireActionServiceUrl(origin, 'service URL', environment)).toThrow(
+            `approved ${environment.toUpperCase()}`
+          );
+      }
+    });
+
+    test('preserves default AAT and explicit AAT preview while rejecting nonstandard ports', () => {
+      delete process.env.TEST_ENV;
+      expect(requireExuiUrl('https://manage-case.aat.platform.hmcts.net')).toBe('https://manage-case.aat.platform.hmcts.net');
+      process.env.TEST_ENV = 'aat';
+      expect(requireExuiUrl('https://xui-webapp-pr-5491.preview.platform.hmcts.net')).toBe(
+        'https://xui-webapp-pr-5491.preview.platform.hmcts.net'
+      );
+      for (const origin of [
+        'https://manage-case.demo.platform.hmcts.net',
+        'https://manage-case.aat.platform.hmcts.net:8443',
+        'https://xui-webapp-pr-5491.preview.platform.hmcts.net:8443',
+      ])
+        expect(() => requireExuiUrl(origin)).toThrow('approved AAT');
+    });
+
+    test('rejects unsupported or empty environment selections', () => {
+      for (const environment of ['prod', 'local', 'preview', 'demo.*', '']) {
+        process.env.TEST_ENV = environment;
+        expect(() => requireExuiUrl('https://manage-case.aat.platform.hmcts.net')).toThrow('requires TEST_ENV=aat');
+      }
+    });
+
+    test('rejects an explicit cross-environment workflow URL', async () => {
+      await expect(
+        resolveActionWorkflowUrl({ SERVICES_WA_WORKFLOW_API_URL: 'https://wa-workflow-api.aat.platform.hmcts.net' })
+      ).rejects.toThrow('approved DEMO');
+    });
+
+    test('requires private workflow configuration for Demo', async () => {
+      for (const missing of [undefined, '', ' ']) {
+        await expect(resolveActionWorkflowUrl({ SERVICES_WA_WORKFLOW_API_URL: missing })).rejects.toThrow(
+          'private workflow runtime configuration'
+        );
+      }
+    });
+
+    test('accepts the Demo EXUI target selected by the runner profile', () => {
+      expect(requireExuiUrl('https://manage-case.demo.platform.hmcts.net/cases')).toBe(
+        'https://manage-case.demo.platform.hmcts.net'
+      );
+    });
+
+    test('accepts explicit public and internal Demo workflow origins', async () => {
+      const explicit = 'https://wa-workflow-api.demo.platform.hmcts.net';
+      const internal = 'http://wa-workflow-api-demo.service.core-compute-demo.internal';
+      await expect(resolveActionWorkflowUrl({ SERVICES_WA_WORKFLOW_API_URL: explicit })).resolves.toBe(explicit);
+      await expect(resolveActionWorkflowUrl({ SERVICES_WA_WORKFLOW_API_URL: internal })).resolves.toBe(internal);
+    });
+
+    test('rejects AAT and preview targets for a Demo profile', async () => {
+      for (const target of [
+        'https://manage-case.aat.platform.hmcts.net',
+        'https://xui-webapp-pr-5491.preview.platform.hmcts.net',
+      ])
+        expect(() => requireExuiUrl(target)).toThrow('approved DEMO');
+      await expect(
+        resolveActionWorkflowUrl({ SERVICES_WA_WORKFLOW_API_URL: 'http://wa-workflow-api-aat.service.core-compute-aat.internal' })
+      ).rejects.toThrow('approved DEMO');
+    });
+  });
+  test('accepts a modern staff actor with substantive PRL AM access without the legacy IDAM role', async () => {
+    const candidateCourts: string[][] = [];
+    await expect(
+      resolveActionActorReadiness({
+        actorIdentifier: 'WA_TASK_ADMIN',
+        expectedEmail: 'modern@example.test',
+        readActorDetails: async () => ({
+          userInfo: {
+            uid: 'modern-actor',
+            email: 'modern@example.test',
+            roles: ['caseworker', 'caseworker-privatelaw', 'cwd-user'],
+          },
+          roleAssignmentInfo: [
+            { jurisdiction: 'PRIVATELAW', roleName: 'hearing-centre-admin', primaryLocation: '234946', substantive: 'Y' },
+          ],
+        }),
+        findCourt: async (courts) => {
+          candidateCourts.push(courts);
+          return courts[0];
+        },
+      })
+    ).resolves.toEqual({ actorId: 'modern-actor', assigneeId: 'modern-actor', primaryLocation: '234946' });
+    expect(candidateCourts).toEqual([['234946']]);
+  });
+
+  test('rejects missing or ineligible AM court access for modern staff before court lookup', async () => {
+    const validAssignment = {
+      jurisdiction: 'PRIVATELAW',
+      roleName: 'hearing-centre-admin',
+      primaryLocation: '234946',
+      substantive: 'Y',
+    };
+    for (const roleAssignmentInfo of [
+      [],
+      [{ ...validAssignment, substantive: 'N' }],
+      [{ ...validAssignment, jurisdiction: 'IA' }],
+      [{ ...validAssignment, roleName: 'task-supervisor' }],
+      [{ ...validAssignment, primaryLocation: '   ' }],
+      [{ ...validAssignment, primaryLocation: undefined }],
+    ]) {
+      let courtLookups = 0;
+      await expect(
+        resolveActionActorReadiness({
+          actorIdentifier: 'WA_TASK_ADMIN',
+          expectedEmail: 'modern@example.test',
+          readActorDetails: async () => ({
+            userInfo: {
+              uid: 'modern-actor',
+              email: 'modern@example.test',
+              roles: ['caseworker', 'caseworker-privatelaw', 'cwd-user'],
+            },
+            roleAssignmentInfo,
+          }),
+          findCourt: async () => {
+            courtLookups++;
+            return '234946';
+          },
+        })
+      ).rejects.toThrow('WA_TASK_ADMIN has no substantive PRL court-admin court');
+      expect(courtLookups).toBe(0);
+    }
+  });
+
+  test('preserves court access failure after modern AM eligibility', async () => {
+    await expect(
+      resolveActionActorReadiness({
+        actorIdentifier: 'WA_TASK_ADMIN',
+        expectedEmail: 'modern@example.test',
+        readActorDetails: async () => ({
+          userInfo: {
+            uid: 'modern-actor',
+            email: 'modern@example.test',
+            roles: ['caseworker', 'caseworker-privatelaw', 'cwd-user'],
+          },
+          roleAssignmentInfo: [
+            { jurisdiction: 'PRIVATELAW', roleName: 'hearing-centre-admin', primaryLocation: '234946', substantive: 'Y' },
+          ],
+        }),
+        findCourt: async () => {
+          throw new Error('Court event access failed (HTTP 403).');
+        },
+      })
+    ).rejects.toThrow('Court event access failed (HTTP 403)');
+  });
+
+  test('accepts a distinct modern assignee only at the same substantive PRL court', () => {
+    const details = {
+      userInfo: { uid: 'modern-assignee', roles: ['caseworker', 'caseworker-privatelaw', 'cwd-user'] },
+      roleAssignmentInfo: [
+        { jurisdiction: 'PRIVATELAW', roleName: 'hearing-centre-admin', primaryLocation: '234946', substantive: 'Y' },
+      ],
+    };
+    expect(requireAssignmentTarget(details, '234946', 'modern-actor')).toBe('modern-assignee');
+    expect(() => requireAssignmentTarget(details, '234947', 'modern-actor')).toThrow('same PRL court');
+    expect(() => requireAssignmentTarget(details, '234946', 'modern-assignee')).toThrow('different');
+    expect(() => requireAssignmentTarget({ ...details, roleAssignmentInfo: [] }, '234946', 'modern-actor')).toThrow(
+      'same PRL court'
+    );
+  });
+
   test('selects only courts shared by the operator and optional assignee', () => {
     const operator = {
       userInfo: { roles: ['caseworker-privatelaw-courtadmin'] },
@@ -64,30 +264,39 @@ test.describe('Owned WA action fixture', { tag: '@svc-internal' }, () => {
       requireAssignmentTarget({ ...details, userInfo: { roles: details.userInfo.roles } }, '234946', 'operator')
     ).toThrow('identified');
   });
-  test('uses the private AAT workflow URL without a configured override', () => {
+  test('defaults to the private workflow URL for AAT when neither override is set', async () => {
     const privateAatUrl = 'http://wa-workflow-api-aat.service.core-compute-aat.internal';
-    expect(resolveActionWorkflowUrl({})).toBe(privateAatUrl);
-    expect(resolveActionWorkflowUrl({ SERVICES_WA_WORKFLOW_API_URL: '', WA_WORKFLOW_API_URL: ' ' })).toBe(privateAatUrl);
+    await expect(resolveActionWorkflowUrl({}, 'aat')).resolves.toBe(privateAatUrl);
+    await expect(resolveActionWorkflowUrl({ SERVICES_WA_WORKFLOW_API_URL: '', WA_WORKFLOW_API_URL: ' ' }, 'aat')).resolves.toBe(
+      privateAatUrl
+    );
   });
 
-  test('prefers the service workflow URL and accepts the legacy alias on its own', () => {
+  test('prefers the service workflow URL and accepts the legacy alias on its own', async () => {
     const primary = 'https://wa-workflow-api.aat.platform.hmcts.net';
     const alias = 'http://wa-workflow-api-aat.service.core-compute-aat.internal';
-    expect(resolveActionWorkflowUrl({ SERVICES_WA_WORKFLOW_API_URL: primary })).toBe(primary);
-    expect(resolveActionWorkflowUrl({ WA_WORKFLOW_API_URL: alias })).toBe(alias);
-    expect(resolveActionWorkflowUrl({ SERVICES_WA_WORKFLOW_API_URL: primary, WA_WORKFLOW_API_URL: alias })).toBe(primary);
-    expect(resolveActionWorkflowUrl({ SERVICES_WA_WORKFLOW_API_URL: ' ', WA_WORKFLOW_API_URL: alias })).toBe(alias);
+    await expect(resolveActionWorkflowUrl({ SERVICES_WA_WORKFLOW_API_URL: primary }, 'aat')).resolves.toBe(primary);
+    await expect(resolveActionWorkflowUrl({ WA_WORKFLOW_API_URL: alias }, 'aat')).resolves.toBe(alias);
+    await expect(
+      resolveActionWorkflowUrl({ SERVICES_WA_WORKFLOW_API_URL: primary, WA_WORKFLOW_API_URL: alias }, 'aat')
+    ).resolves.toBe(primary);
+    await expect(
+      resolveActionWorkflowUrl({ SERVICES_WA_WORKFLOW_API_URL: ' ', WA_WORKFLOW_API_URL: alias }, 'aat')
+    ).resolves.toBe(alias);
   });
 
-  test('rejects invalid overrides even when the other setting is valid', () => {
+  test('rejects invalid overrides even when the legacy alias is valid', async () => {
     const invalid = 'https://manage-case.platform.hmcts.net';
-    expect(() =>
-      resolveActionWorkflowUrl({
-        SERVICES_WA_WORKFLOW_API_URL: invalid,
-        WA_WORKFLOW_API_URL: 'https://wa-workflow-api.aat.platform.hmcts.net',
-      })
-    ).toThrow('approved AAT');
-    expect(() => resolveActionWorkflowUrl({ WA_WORKFLOW_API_URL: invalid })).toThrow('approved AAT');
+    await expect(
+      resolveActionWorkflowUrl(
+        {
+          SERVICES_WA_WORKFLOW_API_URL: invalid,
+          WA_WORKFLOW_API_URL: 'https://wa-workflow-api.aat.platform.hmcts.net',
+        },
+        'aat'
+      )
+    ).rejects.toThrow('approved AAT');
+    await expect(resolveActionWorkflowUrl({ WA_WORKFLOW_API_URL: invalid }, 'aat')).rejects.toThrow('approved AAT');
   });
   test('cleanup completes only its verified owned task and proves the final state', async () => {
     for (const initialState of ['unassigned', 'assigned', 'completed', 'cancelled', 'terminated', 'wrong-case']) {
@@ -117,10 +326,10 @@ test.describe('Owned WA action fixture', { tag: '@svc-internal' }, () => {
     }
   });
   test('allows public HTTPS AAT and internal HTTP AAT service hosts only', () => {
-    expect(requireAatUrl('https://manage-case.aat.platform.hmcts.net/', 'EXUI')).toBe(
+    expect(requireActionServiceUrl('https://manage-case.aat.platform.hmcts.net/', 'EXUI', 'aat')).toBe(
       'https://manage-case.aat.platform.hmcts.net'
     );
-    expect(requireAatUrl('http://ccd-data-store-api-aat.service.core-compute-aat.internal/cases', 'CCD')).toBe(
+    expect(requireActionServiceUrl('http://ccd-data-store-api-aat.service.core-compute-aat.internal/cases', 'CCD', 'aat')).toBe(
       'http://ccd-data-store-api-aat.service.core-compute-aat.internal'
     );
     for (const url of [
@@ -133,21 +342,21 @@ test.describe('Owned WA action fixture', { tag: '@svc-internal' }, () => {
       'https://user:password@manage-case.aat.platform.hmcts.net',
       'http://user:password@ccd-data-store-api-aat.service.core-compute-aat.internal',
     ]) {
-      expect(() => requireAatUrl(url, 'EXUI')).toThrow('approved AAT');
+      expect(() => requireActionServiceUrl(url, 'EXUI', 'aat')).toThrow('approved AAT');
     }
   });
 
   test('allows only approved HTTPS EXUI preview targets while upstream services remain AAT', () => {
     const preview = 'https://xui-webapp-pr-5491.preview.platform.hmcts.net';
-    expect(requireExuiUrl(preview)).toBe(preview);
-    expect(() => requireAatUrl(preview, 'workflow')).toThrow('approved AAT');
+    expect(requireExuiUrl(preview, 'aat')).toBe(preview);
+    expect(() => requireActionServiceUrl(preview, 'workflow', 'aat')).toThrow('approved AAT');
     for (const url of [
       'http://xui-webapp-pr-5491.preview.platform.hmcts.net',
       'https://other.preview.platform.hmcts.net',
       'https://xui-webapp-pr-5491.preview.platform.hmcts.net.example.com',
       'https://user:password@xui-webapp-pr-5491.preview.platform.hmcts.net',
     ])
-      expect(() => requireExuiUrl(url)).toThrow('approved AAT');
+      expect(() => requireExuiUrl(url, 'aat')).toThrow('approved AAT');
   });
 
   test('fails closed when the authenticated session is for another user', () => {
@@ -168,6 +377,7 @@ test.describe('Owned WA action fixture', { tag: '@svc-internal' }, () => {
       { task_state: 'assigned' },
       { assignee: 'another-actor' },
       { permissions: { values: ['Read'] } },
+      { permissions: { values: ['Read', 'Own', 'Claim', 'Unclaim', 'UnclaimAssign', 'UnassignClaim'] } },
     ]) {
       expect(() => requireOwnedActionTask({ ...ownedTask('owned'), ...change }, caseReference, 'owned')).toThrow();
     }
@@ -227,24 +437,29 @@ test.describe('Owned WA action fixture', { tag: '@svc-internal' }, () => {
     expect(waits).toBe(8);
   });
 
-  test('does not retry non-transient case provisioning failures', async () => {
-    let creates = 0;
-    await expect(
-      provisionOwnedActionTask({
-        createCase: async () => {
-          creates++;
-          throw new Error('PRL hearings setup could not start the testing-support admin create event (HTTP 403).');
-        },
-        sendMessage: async () => {
-          throw new Error('Unexpected workflow call');
-        },
-        readTasks: async () => [],
-        wait: async () => {},
-        now: () => 0,
-      })
-    ).rejects.toThrow('HTTP 403');
-    expect(creates).toBe(1);
-  });
+  for (const failure of [
+    'PRL hearings setup could not start the testing-support admin create event (HTTP 403).',
+    'apiRequestContext.post: Timeout 60000ms exceeded.',
+  ]) {
+    test(`does not resubmit a case after ${failure}`, async () => {
+      let creates = 0;
+      await expect(
+        provisionOwnedActionTask({
+          createCase: async () => {
+            creates++;
+            throw new Error(failure);
+          },
+          sendMessage: async () => {
+            throw new Error('Unexpected workflow call');
+          },
+          readTasks: async () => [],
+          wait: async () => {},
+          now: () => 0,
+        })
+      ).rejects.toThrow(failure);
+      expect(creates).toBe(1);
+    });
+  }
 
   test('workflow errors fail without retrying or searching tasks', async () => {
     let sends = 0;

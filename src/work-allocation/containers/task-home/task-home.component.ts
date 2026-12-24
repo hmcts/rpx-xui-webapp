@@ -8,10 +8,12 @@ import { AppUtils } from '../../../app/app-utils';
 import { ErrorMessage } from '../../../app/models';
 import { AllocateRoleService } from '../../../role-access/services';
 import { SortField } from '../../models/common';
+import { MyWorkFilterReadiness } from '../../services/my-work-filter-readiness.service';
 
 @Component({
   standalone: false,
   selector: 'exui-task-home',
+  providers: [MyWorkFilterReadiness],
   templateUrl: 'task-home.component.html',
   styleUrls: ['task-home.component.scss'],
 })

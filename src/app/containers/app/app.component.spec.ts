@@ -1,5 +1,5 @@
 import { fakeAsync, tick } from '@angular/core/testing';
-import { RoutesRecognized } from '@angular/router';
+import { NavigationEnd } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { AppComponent } from './app.component';
 
@@ -15,7 +15,7 @@ describe('AppComponent', () => {
   let cookieService: any;
   let router: any;
   let title: any;
-  let testRoute: RoutesRecognized;
+  let testRoute: any;
   let sessionStorageService;
   let initialisationSyncService;
 
@@ -38,7 +38,7 @@ describe('AppComponent', () => {
       'waitForInialisation',
       'initialisationComplete',
     ]);
-    testRoute = new RoutesRecognized(1, 'test', 'test', {
+    testRoute = {
       url: 'test',
       root: {
         firstChild: {
@@ -75,9 +75,9 @@ describe('AppComponent', () => {
         paramMap: null,
         queryParamMap: null,
       },
-    });
-    router = { events: of(testRoute) };
-    title = jasmine.createSpyObj('Title', ['setTitle']);
+    };
+    router = { events: of(new NavigationEnd(1, 'test', 'test')), routerState: { snapshot: testRoute } };
+    title = jasmine.createSpyObj('ErrorTitleService', ['setRouteTitle']);
     appComponent = new AppComponent(
       store,
       googleTagManagerService,
@@ -103,7 +103,7 @@ describe('AppComponent', () => {
   });
 
   it('Calls title service', () => {
-    expect(title.setTitle).toHaveBeenCalled();
+    expect(title.setRouteTitle).toHaveBeenCalledWith('Test');
   });
 
   it('signOutHandler', () => {

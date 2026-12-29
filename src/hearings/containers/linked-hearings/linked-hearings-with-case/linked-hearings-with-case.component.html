@@ -172,49 +172,50 @@
 <<<<<<< HEAD
 <div class="govuk-!-margin-top-9" *ngIf="linkedCasesWithNoAccessToLoggedInUser && linkedCasesWithNoAccessToLoggedInUser.length">
   <h2 class="govuk-heading-m">{{ 'Other cases' | rpxTranslate }}</h2>
-=======
-<div class="govuk-!-margin-top-9" *ngIf="!showSpinner && linkedCasesWithNoAccessToLoggedInUser?.length">
-  <h3 class="govuk-heading-m">{{ 'Other cases' | rpxTranslate }}</h3>
->>>>>>> 0e51f8c7938e7e799f902b23070b395eef461ff5
-  {{ 'You do not have access to the following cases.' | rpxTranslate }}
-  <div class="govuk-form-group govuk-!-margin-top-3">
-    <table class="govuk-table">
-      <thead class="govuk-table__head govuk-visually-hidden">
-        <tr class="govuk-table__row">
-          <th scope="col" class="govuk-table__header">{{ 'Case' | rpxTranslate }}</th>
-        </tr>
-      </thead>
-      <tbody class="govuk-table__body">
-        <tr class="govuk-table__row" *ngFor="let case of linkedCasesWithNoAccessToLoggedInUser">
-          <td class="govuk-table__cell">{{ case.caseName }} &nbsp;{{ case.caseReference | caseReference }}</td>
-        </tr>
-      </tbody>
-    </table>
+  =======
+  <div class="govuk-!-margin-top-9" *ngIf="!showSpinner && linkedCasesWithNoAccessToLoggedInUser?.length">
+    <h3 class="govuk-heading-m">{{ 'Other cases' | rpxTranslate }}</h3>
+    >>>>>>> 0e51f8c7938e7e799f902b23070b395eef461ff5
+    {{ 'You do not have access to the following cases.' | rpxTranslate }}
+    <div class="govuk-form-group govuk-!-margin-top-3">
+      <table class="govuk-table">
+        <thead class="govuk-table__head govuk-visually-hidden">
+          <tr class="govuk-table__row">
+            <th scope="col" class="govuk-table__header">{{ 'Case' | rpxTranslate }}</th>
+          </tr>
+        </thead>
+        <tbody class="govuk-table__body">
+          <tr class="govuk-table__row" *ngFor="let case of linkedCasesWithNoAccessToLoggedInUser">
+            <td class="govuk-table__cell">{{ case.caseName }} &nbsp;{{ case.caseReference | caseReference }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   </div>
-</div>
-<br />
+  <br />
 
-<div
-  *ngIf="!showSpinner && (showIncorrectLinkReasonMessage || !linkedCases?.length || !isHearingsAvailable)"
-  class="no-linked-cases"
->
-  <p *ngIf="showIncorrectLinkReasonMessage">
-    {{
-      "There are linked cases, but none have the 'Linked for a hearing' reason. Check the reasons for these cases in the 'Linked cases' tab."
-        | rpxTranslate
-    }}
-  </p>
-  <p *ngIf="!showIncorrectLinkReasonMessage">
-    {{ 'You can only link to hearings from other linked cases.' | rpxTranslate }} <br />{{
-      "Case links can be created from the 'Linked cases' tab, any cases linked for a hearing must have the 'Linked for a hearing' reason."
-    }}
-  </p>
-  <div class="govuk-button-group">
-    <a href="#" class="govuk-link" (click)="onBack(); $event.preventDefault()">{{ 'Return to hearings' | rpxTranslate }}</a>
+  <div
+    *ngIf="!showSpinner && (showIncorrectLinkReasonMessage || !linkedCases?.length || !isHearingsAvailable)"
+    class="no-linked-cases"
+  >
+    <p *ngIf="showIncorrectLinkReasonMessage">
+      {{
+        "There are linked cases, but none have the 'Linked for a hearing' reason. Check the reasons for these cases in the 'Linked cases' tab."
+          | rpxTranslate
+      }}
+    </p>
+    <p *ngIf="!showIncorrectLinkReasonMessage">
+      {{ 'You can only link to hearings from other linked cases.' | rpxTranslate }} <br />{{
+        "Case links can be created from the 'Linked cases' tab, any cases linked for a hearing must have the 'Linked for a hearing' reason."
+      }}
+    </p>
+    <div class="govuk-button-group">
+      <a href="#" class="govuk-link" (click)="onBack(); $event.preventDefault()">{{ 'Return to hearings' | rpxTranslate }}</a>
+    </div>
   </div>
-</div>
 
-<div *ngIf="!showSpinner && linkedCases?.length && isHearingsAvailable && !showIncorrectLinkReasonMessage">
-  <button class="govuk-button" data-module="govuk-button" (click)="onSubmit()">{{ 'Continue' | rpxTranslate }}</button>
-  <a href="#" class="link-cancel" (click)="onCancel(); $event.preventDefault()">{{ 'Cancel' | rpxTranslate }}</a>
+  <div *ngIf="!showSpinner && linkedCases?.length && isHearingsAvailable && !showIncorrectLinkReasonMessage">
+    <button class="govuk-button" data-module="govuk-button" (click)="onSubmit()">{{ 'Continue' | rpxTranslate }}</button>
+    <a href="#" class="link-cancel" (click)="onCancel(); $event.preventDefault()">{{ 'Cancel' | rpxTranslate }}</a>
+  </div>
 </div>

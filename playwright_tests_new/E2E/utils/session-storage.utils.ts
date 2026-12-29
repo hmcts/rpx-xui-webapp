@@ -5,6 +5,7 @@ import { IdamPage } from '@hmcts/playwright-common';
 import { chromium, request, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import * as lockfile from 'proper-lockfile';
 
+import { completeIdamCredentialFlow } from '../../common/sessionCapture.js';
 import config from './config.utils.js';
 import { readUiStorageMetadata, resolveUiStoragePathForUser, writeUiStorageMetadata } from './storage-state.utils.js';
 import { UserUtils } from './user.utils.js';
@@ -198,19 +199,16 @@ const shouldRefreshStorageState = async (
 };
 
 const waitForIdamLogin = async (page: Page) => {
-  const usernameInput = page.locator(
-    'input#username, input[name="username"], input[type="email"], input#email, input[name="email"], input[name="emailAddress"], input[autocomplete="email"]'
-  );
-  const passwordInput = page.locator('input#password, input[name="password"], input[type="password"]');
-  const submitButton = page.locator('[name="save"], button[type="submit"]');
+  const usernameInput = page
+    .locator(
+      'input#username, input[name="username"], input[type="email"], input#email, input[name="email"], input[name="emailAddress"], input[autocomplete="email"]'
+    )
+    .first();
   const appReady = page.locator('exui-header, exui-case-home');
   const timeoutMs = resolveLoginTimeoutMs();
 
   const outcome = await Promise.race([
-    usernameInput
-      .first()
-      .waitFor({ state: 'visible', timeout: timeoutMs })
-      .then(() => 'login'),
+    usernameInput.waitFor({ state: 'visible', timeout: timeoutMs }).then(() => 'login'),
     appReady
       .first()
       .waitFor({ state: 'visible', timeout: timeoutMs })
@@ -222,10 +220,11 @@ const waitForIdamLogin = async (page: Page) => {
   }
 
   if (outcome !== 'login') {
-    throw new Error(`Login page did not render. URL=${page.url()}`);
+    const location = new URL(page.url());
+    throw new Error(`Login page did not render at ${location.origin}${location.pathname}`);
   }
 
-  return { usernameInput, passwordInput, submitButton };
+  return usernameInput;
 };
 
 const waitForAuthCookies = async (
@@ -326,16 +325,26 @@ export async function ensureUiStorageStateForIdentity(
     const browser = await chromium.launch();
     const context = await browser.newContext({ ignoreHTTPSErrors: true });
     const page = await context.newPage();
+    page.setDefaultTimeout(resolveLoginTimeoutMs());
+    const loginUrl = new URL('/auth/login', baseUrl);
+    let rejectedCallbackStatus: number | undefined;
+    page.on('response', (response) => {
+      const url = new URL(response.url());
+      if (url.origin === loginUrl.origin && url.pathname === '/oauth2/callback' && response.status() >= 400) {
+        rejectedCallbackStatus = response.status();
+      }
+    });
 
     try {
-      await page.goto(baseUrl, { waitUntil: 'domcontentloaded' });
+      const loginResponse = await page.goto(loginUrl.href, { waitUntil: 'domcontentloaded' });
+      if (loginResponse && loginResponse.status() >= 400) {
+        throw new Error(`UI sign-in entry returned HTTP ${loginResponse.status()} at ${loginUrl.origin}`);
+      }
 
-      const loginLocators = await waitForIdamLogin(page);
-      if (loginLocators) {
-        await loginLocators.usernameInput.fill(identity.email);
-        await loginLocators.passwordInput.fill(identity.password);
-        await loginLocators.submitButton.first().click();
+      const usernameInput = await waitForIdamLogin(page);
+      if (usernameInput) {
         const idamPage = new IdamPage(page);
+        await completeIdamCredentialFlow(page, idamPage, usernameInput, identity.email, identity.password);
         if (typeof (idamPage as unknown as { waitForSpinner?: () => Promise<void> }).waitForSpinner === 'function') {
           await (idamPage as unknown as { waitForSpinner: () => Promise<void> }).waitForSpinner();
         } else {
@@ -343,6 +352,9 @@ export async function ensureUiStorageStateForIdentity(
         }
       }
 
+      if (rejectedCallbackStatus !== undefined) {
+        throw new Error(`UI sign-in callback returned HTTP ${rejectedCallbackStatus} at ${loginUrl.origin}`);
+      }
       const authCookies = await waitForAuthCookies(context);
       if (!authCookies.ok) {
         throw new Error(`UI login failed for ${identity.userIdentifier}: ${authCookies.reason ?? 'unknown reason'}`);

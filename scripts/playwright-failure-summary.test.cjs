@@ -43,6 +43,43 @@ test('final outcomes count executions, not attempts; expected failures and skips
   assert.equal(summarize([['E2E', file]], root), '');
 });
 
+test('reports the final live postcode failure with a passing API lane', (t) => {
+  const root = workspace(t);
+  const api = report(root, 'api.json', [execution('expected', [result('passed')])]);
+  const rejection = evidence([{ url: 'https://preview.example.test/api/addresses', status: 403 }], 'node-api-calls.json');
+  const postcode = report(root, 'postcode.json', [execution('unexpected', [result('failed', [rejection])])]);
+  const suites = [
+    ['API', api],
+    ['Postcode', postcode],
+  ];
+  const text = summarize(suites, root);
+  assert.match(text, /Postcode: 1 failed/);
+  assert.match(text, /HTTP 403 observed; cause unconfirmed/);
+  assert.doesNotMatch(text, /mocked|example.test|SECRET/);
+
+  report(root, postcode, [execution('flaky', [result('failed', [rejection]), result('passed')])]);
+  assert.equal(summarize(suites, root), '');
+});
+
+test('reports final API and postcode skips without treating recovered skips as failures', (t) => {
+  const root = workspace(t);
+  const file = report(root, 'report.json', [execution('skipped', [result('skipped')], 'skipped')]);
+  for (const label of ['API', 'Postcode']) {
+    const text = summarize([[label, file]], root);
+    assert.ok(text.includes(`${label}: 1 skipped`));
+    assert.doesNotMatch(text, /SECRET|channel|123/);
+  }
+  for (const label of ['E2E', 'Integration']) {
+    assert.equal(summarize([[label, file]], root), '');
+  }
+
+  report(root, file, [execution('flaky', [result('failed'), result('skipped')], 'skipped')]);
+  assert.match(summarize([['API', file]], root), /API: 1 skipped/);
+
+  report(root, file, [execution('expected', [result('skipped'), result('passed')])]);
+  assert.equal(summarize([['API', file]], root), '');
+});
+
 test('only final attempt request evidence names allowlisted direct E2E services', (t) => {
   const root = workspace(t);
   const ccd = evidence({
@@ -229,6 +266,7 @@ test('real Playwright JSON preserves failures and flakes and becomes silent afte
   const fixed = run();
   assert.equal(fixed.status, 0, fixed.stderr);
   assert.equal(summarize([['E2E', 'report.json']], root), '');
+  assert.match(summarize([['API', 'report.json']], root), /API: 1 skipped/);
 });
 
 test('API status-zero transport errors use the installed error field without leaking raw messages', (t) => {

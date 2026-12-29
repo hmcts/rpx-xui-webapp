@@ -9,6 +9,9 @@ export const welshTranslationsSmall = {
     'Case list': {
       translation: 'Rhestr achosion',
     },
+    'Skip to main content': {
+      translation: 'Neidio i’r prif gynnwys',
+    },
     'Create case': {
       translation: 'Creu achos',
     },
@@ -17,3 +20,9 @@ export const welshTranslationsSmall = {
     },
   },
 };
+
+export const welshTranslationsForPhrases = (phrases: string[]) => ({
+  translations: Object.fromEntries(
+    Object.entries(welshTranslationsSmall.translations).filter(([phrase]) => phrases.includes(phrase))
+  ),
+});

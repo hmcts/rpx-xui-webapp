@@ -52,6 +52,14 @@ const buildSmokePlaywrightArgs = (env = process.env, extraArgs = process.argv.sl
 
 const buildSmokeEnvironment = (env = process.env) => ({
   ...env,
+  ...(env.PW_PREVIEW_SMOKE_DEMO === 'true' && {
+    TEST_ENV: 'demo',
+    TEST_TYPE: 'DEMO',
+    TEST_URL: 'https://manage-case.demo.platform.hmcts.net',
+    EXUI_BASE_URL: 'https://manage-case.demo.platform.hmcts.net',
+    MANAGE_CASES_BASE_URL: 'https://manage-case.demo.platform.hmcts.net/cases',
+    CITIZEN_FRONTEND_BASE_URL: 'https://privatelaw.demo.platform.hmcts.net/',
+  }),
   PLAYWRIGHT_REPORT_INDEX_FILENAME: env.PLAYWRIGHT_REPORT_INDEX_FILENAME || 'xui-playwright-smoke.html',
   PLAYWRIGHT_REPORT_FOLDER:
     env.PLAYWRIGHT_SMOKE_REPORT_FOLDER ||
@@ -63,6 +71,14 @@ const buildSmokeEnvironment = (env = process.env) => ({
 });
 
 const run = () => {
+  if (process.env.PW_SKIP_PREVIEW_SMOKE === 'true') {
+    const smokeEnvironment = buildSmokeEnvironment();
+    fs.rmSync(smokeEnvironment.PLAYWRIGHT_REPORT_FOLDER, { recursive: true, force: true });
+    fs.rmSync(smokeEnvironment.PLAYWRIGHT_OUTPUT_DIR, { recursive: true, force: true });
+    process.stdout.write('Skipping Playwright smoke for the Accessibility only preview mode.\n');
+    return;
+  }
+
   const smokeEnvironment = buildSmokeEnvironment();
   const reportDir = smokeEnvironment.PLAYWRIGHT_REPORT_FOLDER;
   fs.rmSync(reportDir, { recursive: true, force: true });

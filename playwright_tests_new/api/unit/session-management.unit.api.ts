@@ -2,8 +2,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { expect, request, test } from '@playwright/test';
+import { expect, request } from '@playwright/test';
+import { test } from '../utils/legacy-session-test.js';
 
+import config from '../../E2E/utils/config.utils.js';
 import { __test__ as sessionStorageTest } from '../../E2E/utils/session-storage.utils.js';
 import { __test__ as sessionCaptureTest, loadSessionCookies, refreshRejectedSession } from '../../common/sessionCapture.js';
 import { __test__ as sessionReuseValidationTest } from '../../common/sessionReuseValidation.js';
@@ -13,12 +15,15 @@ import { SERVICE_DOWN_SESSION_CAPTURE_FAILURE } from '../../common/sessionCaptur
 import { resolveSessionStorageKey, type SessionIdentity } from '../../common/sessionIdentity.js';
 import { resolveUiStoragePathForUser, writeUiStorageMetadata } from '../../E2E/utils/storage-state.utils.js';
 import { SessionCaptureError } from '../utils/errors.js';
+import { withEnv } from '../utils/testEnv.js';
+import { createSessionRefreshHarness } from './session-refresh.mock.js';
 
 test.describe.configure({ mode: 'serial' });
 
 function fakeSessionPage() {
   const locator = {
     first: () => locator,
+    filter: () => locator,
     textContent: async () => '',
   };
 
@@ -32,6 +37,7 @@ function fakeSessionPage() {
 function hiddenLocator() {
   const locator = {
     first: () => locator,
+    filter: () => locator,
     click: async () => undefined,
     fill: async () => undefined,
     isVisible: async () => false,
@@ -43,6 +49,7 @@ function hiddenLocator() {
 function visibleLocator(actions: string[], name: string, visible: () => boolean = () => true, onClick?: () => void) {
   const locator = {
     first: () => locator,
+    filter: () => locator,
     click: async () => {
       actions.push(`${name}:click`);
       onClick?.();
@@ -766,8 +773,10 @@ test.describe('Session management hardening unit tests', { tag: '@svc-internal' 
         '/login?state=secret',
         1,
         {
-          acceptCookies: async () => undefined,
-          waitForShell: async () => null,
+          acceptCookies: async () => false,
+          waitForShell: async () => {
+            throw new Error('App shell not detected within 1ms');
+          },
           waitForAuthCookies: async () => true,
           info: (_message, meta) => {
             infoCalls.push(meta);
@@ -800,8 +809,10 @@ test.describe('Session management hardening unit tests', { tag: '@svc-internal' 
         '/login',
         1,
         {
-          acceptCookies: async () => undefined,
-          waitForShell: async () => null,
+          acceptCookies: async () => false,
+          waitForShell: async () => {
+            throw new Error('App shell not detected within 1ms');
+          },
           waitForAuthCookies: async () => false,
           info: () => undefined,
         }
@@ -819,10 +830,12 @@ test.describe('Session management hardening unit tests', { tag: '@svc-internal' 
   test('confirmAuthenticatedLogin includes accessible IDAM rejection evidence', async () => {
     const emptyLocator = {
       first: () => emptyLocator,
+      filter: () => emptyLocator,
       textContent: async () => '',
     };
     const alertLocator = {
       first: () => alertLocator,
+      filter: () => alertLocator,
       textContent: async () => 'Incorrect email or password',
     };
     const page = {
@@ -839,8 +852,10 @@ test.describe('Session management hardening unit tests', { tag: '@svc-internal' 
         'https://manage-case.example.test',
         1,
         {
-          acceptCookies: async () => undefined,
-          waitForShell: async () => null,
+          acceptCookies: async () => false,
+          waitForShell: async () => {
+            throw new Error('App shell not detected within 1ms');
+          },
           waitForAuthCookies: async () => false,
           info: () => undefined,
         }
@@ -942,12 +957,14 @@ test.describe('Session management hardening unit tests', { tag: '@svc-internal' 
       const visible = selector === 'exui-header' || selector === 'exui-service-down';
       const locator = {
         first: () => locator,
+        filter: () => locator,
         isVisible: async () => visible,
       };
       return locator;
     };
     const hiddenRoleLocator = {
       first: () => hiddenRoleLocator,
+      filter: () => hiddenRoleLocator,
       isVisible: async () => false,
     };
     const page = {
@@ -980,12 +997,14 @@ test.describe('Session management hardening unit tests', { tag: '@svc-internal' 
       const visible = selector === 'exui-header';
       const locator = {
         first: () => locator,
+        filter: () => locator,
         isVisible: async () => visible,
       };
       return locator;
     };
     const errorHeading = {
       first: () => errorHeading,
+      filter: () => errorHeading,
       isVisible: async () => true,
     };
     const page = {
@@ -1757,7 +1776,7 @@ test.describe('Session management hardening unit tests', { tag: '@svc-internal' 
           },
           resolveSessionIdentity: () => identity,
         })
-      ).rejects.toThrow('Recent session capture failed for UNIT_AFTER_LOCK_CAUSAL_USER');
+      ).rejects.toThrow(/^\[cooldown-suppressed\] Recent session capture failed for UNIT_AFTER_LOCK_CAUSAL_USER/);
 
       expect(loginCalled).toBe(false);
       expect(fs.existsSync(failurePath)).toBe(true);
@@ -2148,7 +2167,11 @@ test.describe('Session management hardening unit tests', { tag: '@svc-internal' 
             password: 'not-used',
           }),
         })
-      ).rejects.toThrow('Recent session capture failed for IAC_Judge_WA_R1');
+      ).rejects.toMatchObject({
+        message: expect.stringMatching(/^\[cooldown-suppressed\] Recent session capture failed for IAC_Judge_WA_R1/),
+        // Machine-readable so CI intelligence can attribute cascades to the first failure, not each suppressed test.
+        context: expect.objectContaining({ cooldownSuppressed: true }),
+      });
 
       expect(lockCalled).toBe(false);
       expect(loginCalled).toBe(false);
@@ -2157,6 +2180,55 @@ test.describe('Session management hardening unit tests', { tag: '@svc-internal' 
       fs.rmSync(tempDir, { recursive: true, force: true });
     }
   });
+
+  // Jenkins E2E sets PW_SESSION_CAPTURE_FAILURE_TTL_MS=60000; 0 (the old value) made every test re-attempt login.
+  for (const { ttlMs, expectLogin } of [
+    { ttlMs: '60000', expectLogin: false },
+    { ttlMs: '0', expectLogin: true },
+  ]) {
+    test(`a deterministic failure marker from another worker ${expectLogin ? 'is ignored' : 'suppresses login'} with PW_SESSION_CAPTURE_FAILURE_TTL_MS=${ttlMs}`, async () => {
+      const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'session-capture-ttl-env-'));
+      const previousCwd = process.cwd();
+      const sessionsDir = path.join(tempDir, '.sessions');
+      const identity = { userIdentifier: 'IAC_Judge_WA_R1', email: 'judge@example.test', password: 'not-used' };
+      const failurePath = path.join(sessionsDir, `${resolveSessionStorageKey(identity)}.capture-failed.json`);
+      let loginCalls = 0;
+
+      try {
+        process.chdir(tempDir);
+        fs.mkdirSync(sessionsDir, { recursive: true });
+        fs.writeFileSync(
+          failurePath,
+          JSON.stringify({ timestamp: Date.now() - 30_000, message: 'IDAM rejected the credentials', retryable: false })
+        );
+
+        const capture = sessionCaptureTest.sessionCaptureWith(['IAC_Judge_WA_R1'], {
+          chromiumLauncher: {} as never,
+          config: { urls: { exuiDefaultUrl: 'https://manage-case.example.test' } } as never,
+          env: { PW_SESSION_CAPTURE_FAILURE_TTL_MS: ttlMs },
+          isSessionFresh: () => false,
+          lockfile: { lock: async () => async () => undefined } as never,
+          loginAndPersistSession: async () => {
+            loginCalls += 1;
+          },
+          resolveSessionIdentity: () => identity,
+        });
+
+        if (expectLogin) {
+          await capture;
+          expect(loginCalls).toBe(1);
+        } else {
+          await expect(capture).rejects.toThrow(
+            /^\[cooldown-suppressed\] Recent session capture failed for IAC_Judge_WA_R1; .*IDAM rejected the credentials$/
+          );
+          expect(loginCalls).toBe(0);
+        }
+      } finally {
+        process.chdir(previousCwd);
+        fs.rmSync(tempDir, { recursive: true, force: true });
+      }
+    });
+  }
 
   test('retries after a recent transient capture failure while retaining deterministic cooldowns', async () => {
     const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'session-capture-transient-cooldown-retry-unit-'));
@@ -2432,49 +2504,24 @@ test.describe('Session management hardening unit tests', { tag: '@svc-internal' 
     }
   });
 
-  test('ensureAuthenticatedPage does not retry navigation when the app shell is missing', async () => {
-    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'session-shell-unit-'));
-    const previousCwd = process.cwd();
-    const previousTestUrl = process.env.TEST_URL;
-    const previousSessionReuseValidationMode = process.env.PW_SESSION_REUSE_VALIDATION_MODE;
+  test('ensureAuthenticatedPage marks auth failures and clears the phase after recovery without retrying navigation', async ({
+    request,
+  }, testInfo) => {
+    void request;
+    const initialAnnotations = [...testInfo.annotations];
+    const navigationPhases: Array<string | undefined> = [];
     const identity: SessionIdentity = {
       userIdentifier: 'UNIT_SHELL_USER',
       email: 'unit-shell-user@example.test',
       password: 'not-used',
       sessionKey: 'unit-shell-user',
     };
-    const sessionPath = path.join(tempDir, '.sessions', `${resolveSessionStorageKey(identity)}.storage.json`);
+    const refresh = createSessionRefreshHarness();
     let gotoCount = 0;
 
     try {
-      fs.mkdirSync(path.dirname(sessionPath), { recursive: true });
-      fs.writeFileSync(
-        sessionPath,
-        JSON.stringify({
-          cookies: [
-            {
-              name: 'Idam.Session',
-              value: 'session',
-              domain: 'idam-web-public.aat.platform.hmcts.net',
-              path: '/',
-              expires: Math.floor(Date.now() / 1_000) + 600,
-            },
-            {
-              name: '__auth__',
-              value: 'auth',
-              domain: 'manage-case.aat.platform.hmcts.net',
-              path: '/',
-              expires: Math.floor(Date.now() / 1_000) + 600,
-            },
-          ],
-        })
-      );
-      process.chdir(tempDir);
-      process.env.TEST_URL = '';
-      // The contract under test starts after cached-session validation. Avoid a
-      // CI-only network validation failure masking the missing-shell assertion.
-      process.env.PW_SESSION_REUSE_VALIDATION_MODE = 'best-effort';
-
+      fs.writeFileSync(refresh.storagePath(identity), refresh.state('valid'));
+      refresh.get.resolves({ status: () => 200, text: async () => 'true' });
       const page = {
         context: () => ({
           addCookies: async () => undefined,
@@ -2482,31 +2529,30 @@ test.describe('Session management hardening unit tests', { tag: '@svc-internal' 
         getByRole: () => hiddenLocator(),
         goto: async () => {
           gotoCount += 1;
+          navigationPhases.push(testInfo.annotations.find((annotation) => annotation.type === 'phase')?.description);
         },
         locator: () => hiddenLocator(),
-        url: () => 'https://manage-case.aat.platform.hmcts.net',
+        url: () => config.urls.exuiDefaultUrl,
         waitForLoadState: async () => undefined,
         waitForTimeout: async () => undefined,
       };
 
-      await expect(sessionCaptureTest.ensureAuthenticatedPage(page as never, identity, { timeoutMs: 1 })).rejects.toThrow(
-        /App shell not detected within 1ms/
-      );
+      await withEnv({ TEST_URL: undefined, PW_SESSION_REUSE_VALIDATION_MODE: 'strict' }, async () => {
+        await expect(sessionCaptureTest.ensureAuthenticatedPage(page as never, identity, { timeoutMs: 1 })).rejects.toThrow(
+          /App shell not detected within 1ms/
+        );
 
-      expect(gotoCount).toBe(1);
+        expect(gotoCount).toBe(1);
+        expect(testInfo.annotations.find((annotation) => annotation.type === 'phase')?.description).toBe('auth');
+        await sessionCaptureTest.ensureAuthenticatedPage(page as never, identity, { waitForSelector: false });
+        expect(gotoCount).toBe(2);
+        expect(navigationPhases).toEqual(['auth', 'auth']);
+        expect(testInfo.annotations).toEqual(initialAnnotations);
+      });
+      expect(refresh.get.called).toBe(true);
+      expect(refresh.launch.called).toBe(false);
     } finally {
-      process.chdir(previousCwd);
-      if (previousTestUrl === undefined) {
-        delete process.env.TEST_URL;
-      } else {
-        process.env.TEST_URL = previousTestUrl;
-      }
-      if (previousSessionReuseValidationMode === undefined) {
-        delete process.env.PW_SESSION_REUSE_VALIDATION_MODE;
-      } else {
-        process.env.PW_SESSION_REUSE_VALIDATION_MODE = previousSessionReuseValidationMode;
-      }
-      fs.rmSync(tempDir, { recursive: true, force: true });
+      refresh.restore();
     }
   });
 });

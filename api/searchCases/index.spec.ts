@@ -152,6 +152,95 @@ describe('Search Cases Elastic Search', () => {
       expect(searchCases.prepareElasticQuery(queryParams, body, userInfo)).to.deep.equal(expected);
     });
 
+    it('should map one state to the existing metadata match query', () => {
+      const userInfo: UserInfo = { forename: 'Thomas', roles: ['case'], surname: 'Jones' };
+
+      const result = searchCases.prepareElasticQuery({ state: 'CaseCreated', page: 1 }, {}, userInfo);
+
+      expect(result.native_es_query.query).to.deep.equal({
+        bool: {
+          must: [
+            {
+              match: {
+                state: {
+                  operator: 'and',
+                  query: 'CaseCreated',
+                },
+              },
+            },
+          ],
+        },
+      });
+    });
+
+    it('should map multiple states to an Elasticsearch terms query', () => {
+      const userInfo: UserInfo = { forename: 'Thomas', roles: ['case'], surname: 'Jones' };
+
+      const result = searchCases.prepareElasticQuery({ state: 'CaseCreated,Submitted', page: 1 }, {}, userInfo);
+
+      expect(result.native_es_query.query).to.deep.equal({
+        bool: {
+          must: [{ terms: { 'state.keyword': ['CaseCreated', 'Submitted'] } }],
+        },
+      });
+    });
+
+    it('should combine a state clause with metadata and case-field criteria', () => {
+      const userInfo: UserInfo = { forename: 'Thomas', roles: ['case'], surname: 'Jones' };
+
+      const result = searchCases.prepareElasticQuery(
+        { state: 'CaseCreated,Submitted', param: 'dummy', 'case.param2': 'dummy2', page: 1 },
+        {},
+        userInfo
+      );
+
+      expect(result.native_es_query.query).to.deep.equal({
+        bool: {
+          must: [
+            { terms: { 'state.keyword': ['CaseCreated', 'Submitted'] } },
+            { match: { param: { operator: 'and', query: 'dummy' } } },
+            { match: { 'data.param2': { operator: 'and', query: 'dummy2' } } },
+          ],
+        },
+      });
+    });
+
+    it('should omit an empty state clause while retaining other criteria', () => {
+      const userInfo: UserInfo = { forename: 'Thomas', roles: ['case'], surname: 'Jones' };
+
+      const result = searchCases.prepareElasticQuery(
+        { state: '', param: 'dummy', 'case.param2': 'dummy2', page: 1 },
+        {},
+        userInfo
+      );
+
+      expect(result.native_es_query.query).to.deep.equal({
+        bool: {
+          must: [
+            { match: { param: { operator: 'and', query: 'dummy' } } },
+            { match: { 'data.param2': { operator: 'and', query: 'dummy2' } } },
+          ],
+        },
+      });
+    });
+
+    it('should not mutate the supplied query parameters', () => {
+      const userInfo: UserInfo = { forename: 'Thomas', roles: ['case'], surname: 'Jones' };
+      const queryParams = {
+        'case.param2': 'dummy2',
+        ctid: 'PCS',
+        page: 1,
+        state: 'CaseCreated,Submitted',
+        use_case: 'WORKBASKET',
+        view: 'WORKBASKET',
+      };
+      const originalQueryParams = { ...queryParams };
+
+      searchCases.prepareElasticQuery(queryParams, {}, userInfo);
+
+      expect(queryParams).to.deep.equal(originalQueryParams);
+    });
+
     it('should perform a wildcard search on "generatedSurname" field ', async () => {
       const queryParams = {
         'case.generatedSurname': 'Beckham',
@@ -225,6 +314,87 @@ describe('Search Cases Elastic Search', () => {
       expect(result.native_es_query.size).to.equal(10);
       expect(result.native_es_query.from).to.equal(0);
       expect(result.native_es_query.sort).to.deep.equal([]);
+    });
+
+    it('should create an inclusive last-modified date range from datetime filters', () => {
+      const queryParams = {
+        'case.dateFrom': '2026-11-18T00:00:00.000',
+        'case.dateTo': '2026-11-20T00:00:00.000',
+        page: 1,
+      };
+      const userInfo: UserInfo = {
+        forename: 'Thomas',
+        roles: ['case'],
+        surname: 'Jones',
+      };
+
+      const result = searchCases.prepareElasticQuery(queryParams, undefined, userInfo);
+
+      expect(result.native_es_query.query).to.deep.equal({
+        bool: {
+          filter: [
+            {
+              range: {
+                last_modified: {
+                  gte: '2026-11-18T00:00:00.000Z',
+                  lt: '2026-11-21T00:00:00.000Z',
+                },
+              },
+            },
+          ],
+        },
+      });
+    });
+
+    it('should continue to accept date-only last-modified filters', () => {
+      const queryParams = {
+        'case.dateFrom': '2026-11-18',
+        'case.dateTo': '2026-11-18',
+      };
+      const userInfo: UserInfo = {
+        forename: 'Thomas',
+        roles: ['case'],
+        surname: 'Jones',
+      };
+
+      const result = searchCases.prepareElasticQuery(queryParams, undefined, userInfo);
+      const filter = result.native_es_query.query.bool.filter[0] as {
+        range: { last_modified: { gte: string; lt: string } };
+      };
+
+      expect(filter.range.last_modified).to.deep.equal({
+        gte: '2026-11-18T00:00:00.000Z',
+        lt: '2026-11-19T00:00:00.000Z',
+      });
+    });
+
+    it('should reject invalid last-modified datetimes', () => {
+      const queryParams = { 'case.dateFrom': '2026-11-18T24:00:00.000' };
+      const userInfo: UserInfo = {
+        forename: 'Thomas',
+        roles: ['case'],
+        surname: 'Jones',
+      };
+
+      expect(() => searchCases.prepareElasticQuery(queryParams, undefined, userInfo)).to.throw(
+        'case.dateFrom must be a valid ISO date or datetime'
+      );
+    });
+
+    it('should reject a last-modified range whose from date is after its to date', () => {
+      const queryParams = {
+        'case.dateFrom': '2026-11-20T00:00:00.000',
+        'case.dateTo': '2026-11-18T00:00:00.000',
+      };
+      const userInfo: UserInfo = {
+        forename: 'Thomas',
+        roles: ['case'],
+        surname: 'Jones',
+      };
+
+      expect(() => searchCases.prepareElasticQuery(queryParams, undefined, userInfo)).to.throw(
+        'case.dateFrom must be on or before case.dateTo'
+      );
     });
   });
 

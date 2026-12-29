@@ -15,6 +15,7 @@ import { ScreenNavigationModel } from '../../models/screenNavigation.model';
 import { HearingsService } from '../../services/hearings.service';
 import * as fromHearingReducers from '../../store/reducers';
 import * as fromHearingSelectors from '../../store/selectors';
+import * as fromHearingStore from '../../store';
 import { AbstractPageFlow } from '../../utils/abstract-page-flow';
 import * as hearingRequestToCompareActions from '../actions/hearing-request-to-compare.action';
 import * as hearingRequestActions from '../actions/hearing-request.action';
@@ -88,9 +89,7 @@ export class HearingRequestEffects {
           switch (this.mode) {
             case Mode.CREATE:
               if (nextPage) {
-                this.router
-                  .navigate(['hearings', 'request', nextPage])
-                  .catch((err) => this.loggerService.error(`Error navigating to hearings/request/${nextPage} `, err));
+                this.router.navigate(['hearings', 'request', nextPage]).catch(this.hearingsService.errorReporter('navigate'));
               } else {
                 throw new Error('Next page not found');
               }
@@ -98,44 +97,31 @@ export class HearingRequestEffects {
 
             case Mode.CREATE_EDIT:
               if (nextPage === HearingRequestEffects.WELSH_PAGE) {
-                this.router
-                  .navigate(['hearings', 'request', nextPage])
-                  .catch((err) => this.loggerService.error(`Error navigating to hearings/request/${nextPage} `, err));
+                this.router.navigate(['hearings', 'request', nextPage]).catch(this.hearingsService.errorReporter('navigate'));
               } else {
                 this.router
                   .navigate(['hearings', 'request', 'hearing-create-edit-summary'], { fragment: this.fragmentId })
-                  .catch((err) =>
-                    this.loggerService.error(
-                      `Error navigating to hearings/request/hearing-create-edit-summary#${this.fragmentId} `,
-                      err
-                    )
-                  );
+                  .catch(this.hearingsService.errorReporter('navigate'));
               }
               break;
 
             case Mode.VIEW_EDIT:
               if (nextPage === HearingRequestEffects.WELSH_PAGE) {
-                this.router
-                  .navigate(['hearings', 'request', nextPage])
-                  .catch((err) => this.loggerService.error(`Error navigating to hearings/request/${nextPage} `, err));
+                this.router.navigate(['hearings', 'request', nextPage]).catch(this.hearingsService.errorReporter('navigate'));
               } else {
                 const pageRouteName = this.isHearingAmendmentsEnabled
                   ? HearingRequestPageRouteNames.HEARING_EDIT_SUMMARY
                   : HearingRequestPageRouteNames.HEARING_VIEW_EDIT_SUMMARY;
                 this.router
                   .navigate(['hearings', 'request', pageRouteName], { fragment: this.fragmentId })
-                  .catch((err) =>
-                    this.loggerService.error(`Error navigating to hearings/request/${pageRouteName}#${this.fragmentId} `, err)
-                  );
+                  .catch(this.hearingsService.errorReporter('navigate'));
               }
               break;
 
             default:
               this.router
                 .navigate(['cases', 'case-details', this.jurisdiction, this.caseType, this.caseId, 'hearings'])
-                .catch((err) =>
-                  this.loggerService.error('Error navigating to cases/case-details/jurisdiction/caseType/caseId/hearings ', err)
-                );
+                .catch(this.hearingsService.errorReporter('navigate'));
               break;
           }
         })
@@ -157,8 +143,14 @@ export class HearingRequestEffects {
               this.hearingStore.dispatch(new hearingRequestActions.InitializeHearingRequest(hearingRequestMainModel));
               if (payload.targetURL) {
                 this.router
-                  .navigateByUrl(payload.targetURL, { state: { hearingId: payload.hearingID, caseRef: payload.caseRef } })
-                  .catch((err) => this.loggerService.error(`Error navigating to ${payload.targetURL}`, err));
+                  .navigateByUrl(payload.targetURL, {
+                    state: {
+                      hearingId: payload.hearingID,
+                      caseRef: payload.caseRef,
+                      showEditButton: payload.showEditButton,
+                    },
+                  })
+                  .catch(this.hearingsService.errorReporter('navigate'));
               }
             }),
             catchError((error) => {
@@ -179,11 +171,14 @@ export class HearingRequestEffects {
         switchMap((payload) => {
           return this.hearingsService.submitHearingRequest(payload).pipe(
             tap(() => {
-              this.router
-                .navigate(['hearings', 'request', 'hearing-confirmation'])
-                .catch((err) => this.loggerService.error('Error navigating to /hearings/request/hearing-confirmation', err));
+              this.router.navigate(['hearings', 'request', 'hearing-confirmation']).catch((err) => {
+                this.hearingsService.errorReporter('navigate')(err);
+                this.loggerService.error('Error navigating to /hearings/request/hearing-confirmation', err);
+              });
+              this.resetHearingRequestState();
             }),
             catchError((error) => {
+              this.hearingsService.hearingRequestForSubmitValid = false;
               this.hearingStore.dispatch(new hearingRequestActions.SubmitHearingRequestFailure(error));
               return of(error);
             })
@@ -200,7 +195,7 @@ export class HearingRequestEffects {
         tap(() => {
           this.router
             .navigate(['hearings', 'request', 'hearing-change-reason'])
-            .catch((err) => this.loggerService.error('Error navigating to /hearings/request/hearing-change-reason', err));
+            .catch(this.hearingsService.errorReporter('navigate'));
         })
       ),
     { dispatch: false }
@@ -214,11 +209,14 @@ export class HearingRequestEffects {
         switchMap((payload) => {
           return this.hearingsService.updateHearingRequest(payload).pipe(
             tap(() => {
-              this.router
-                .navigate(['hearings', 'request', 'hearing-confirmation'])
-                .catch((err) => this.loggerService.error('Error navigating to /hearings/request/hearing-confirmation', err));
+              this.router.navigate(['hearings', 'request', 'hearing-confirmation']).catch((err) => {
+                this.hearingsService.errorReporter('navigate')(err);
+                this.loggerService.error('Error navigating to /hearings/request/hearing-confirmation', err);
+              });
+              this.resetHearingRequestState();
             }),
             catchError((error) => {
+              this.hearingsService.hearingRequestForSubmitValid = false;
               this.hearingStore.dispatch(new hearingRequestActions.UpdateHearingRequestFailure(error));
               return of(error);
             })
@@ -232,5 +230,13 @@ export class HearingRequestEffects {
     if (error && error.status) {
       return of(new fromAppStoreActions.Go({ path: ['/hearings/error'] }));
     }
+  }
+
+  private resetHearingRequestState(): void {
+    this.hearingStore.dispatch(new hearingRequestActions.ResetHearingRequest());
+    this.hearingStore.dispatch(new fromHearingStore.ResetHearingValues());
+    this.hearingStore.dispatch(new fromHearingStore.ResetHearingConditions());
+    this.hearingsService.propertiesUpdatedAutomatically = { pageless: {}, withinPage: {} };
+    this.hearingsService.propertiesUpdatedOnPageVisit = null;
   }
 }

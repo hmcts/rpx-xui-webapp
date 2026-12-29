@@ -4,6 +4,7 @@ import {
   __test__ as civilCaseJourneyTestHelpers,
   type CcdCaseDetails,
 } from '../../E2E/utils/test-setup/journeys/civilCaseJourneys.js';
+import { civilDependencyError } from '../../E2E/utils/test-setup/journeys/civilDiagnostics.js';
 
 const ENV_KEYS = [
   'CCD_DATA_STORE_URL',
@@ -20,6 +21,7 @@ const ENV_KEYS = [
   'PW_CIVIL_COURT_STAFF_PASSWORD',
   'PW_CIVIL_DEFENDANT_EMAIL',
   'PW_CIVIL_API_REQUEST_TIMEOUT_MS',
+  'PW_CIVIL_DEBUG_DEPENDENCY_BODIES',
   'PW_CIVIL_SERVICE_URL',
   'PW_CIVIL_S2S_TOKEN',
   'PW_CIVIL_ROLE_ASSIGNMENT_WAIT_TIMEOUT_MS',
@@ -61,6 +63,18 @@ test.describe('Civil journey helpers', { tag: '@svc-internal' }, () => {
         delete process.env[key];
       }
     }
+  });
+
+  test('identifies the failed CCD role lookup before the Civil citizen event can start', () => {
+    const failure = 'Civil API failed to create LiP claim (HTTP 500).';
+    const response =
+      '[400 Bad Request] during [GET] [CoreCaseDataApi#startForCitizen]: ' +
+      '[Client error when getting Role Assignments from Role Assignment Service]';
+
+    expect(civilDependencyError(failure, response)).toBe(
+      `${failure} CCD could not read role assignments while requesting the citizen event token.`
+    );
+    expect(civilDependencyError(failure, 'Timeout during submitForCitizen')).toBe(failure);
   });
 
   test('resolveCivilApiConfig resolves the configured endpoints and generated citizen placeholders', () => {

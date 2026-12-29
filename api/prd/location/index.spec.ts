@@ -36,7 +36,7 @@ describe('prd Locations', () => {
       const req = mockReq({
         query: {
           searchTerm: 'Gla',
-          serviceIds: 'IA,CIVIL,SSCS,BHA1,ABA1,AAA1',
+          serviceIds: 'BFA1,AAA6,BBA3,BHA1,ABA1',
           locationType: 'hearing',
         },
       });
@@ -47,12 +47,45 @@ describe('prd Locations', () => {
 
       try {
         await getLocations(req, response, next);
+        expect(spy.firstCall.args[0]).to.contain(
+          '/refdata/location/court-venues/venue-search?search-string=Gla&service_code=BFA1,AAA6,BBA3,BHA1,ABA1'
+        );
+        expect(spy.firstCall.args[0]).not.to.contain('court-type-id=');
         expect(response.data.length).to.equal(5);
       } catch (err) {
         console.log(err.stack);
         throw new Error(err);
       }
     });
+
+    for (const locationType of ['hearing', 'case_management']) {
+      it(`keeps a service-code venue with a different court type when it is a ${locationType} location`, async () => {
+        const allowed = {
+          ...mockLocations[0],
+          court_type_id: '99',
+          service_code: 'BFA1',
+          is_hearing_location: 'Y',
+          is_case_management_location: 'Y',
+        };
+        const excluded = {
+          ...mockLocations[1],
+          service_code: 'BFA1',
+          is_hearing_location: 'N',
+          is_case_management_location: 'N',
+        };
+        spy = sandbox.stub(http, GET).resolves(mockRes({ status: 200, data: [allowed, excluded] }));
+        const response = mockRes();
+
+        await getLocations(mockReq({ query: { searchTerm: 'Gla', serviceIds: 'BFA1', locationType } }), response, next);
+
+        expect(next).not.to.have.been.called;
+        expect(spy.firstCall.args[0]).to.contain(
+          '/refdata/location/court-venues/venue-search?search-string=Gla&service_code=BFA1'
+        );
+        expect(spy.firstCall.args[0]).not.to.contain('court-type-id=');
+        expect(response.send).to.have.been.calledWith([toEpimmsLocation(allowed)]);
+      });
+    }
   });
 
   describe('getLocationById', () => {

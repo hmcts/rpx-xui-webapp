@@ -7,10 +7,14 @@ import {
   parseNonNegativeInt,
   resolveLocalWorktreeTestIgnorePatterns,
   resolveApiProjectWorkerCount,
+  resolveActionTimeouts,
   resolveDefaultReporter,
   resolveTagFilters,
   resolveWorkerCount,
 } from './playwright-config-utils';
+import workAllocationTarget from './playwright-work-allocation-target.cjs';
+
+const { resolveWorkAllocationExuiOrigin, resolveWorkAllocationTargetUrl } = workAllocationTarget;
 type EnvMap = NodeJS.ProcessEnv;
 
 const withPlaywrightTagsAlias = (env: EnvMap): EnvMap =>
@@ -19,6 +23,7 @@ const withPlaywrightTagsAlias = (env: EnvMap): EnvMap =>
 const defaultBaseUrl = 'https://manage-case.aat.platform.hmcts.net';
 const defaultApiTagFilterConfigPath = 'playwright_tests_new/api/service-tag-filter.json';
 const defaultE2eTagFilterConfigPath = 'playwright_tests_new/E2E/tag-filter.json';
+const ownedWorkAllocationSpec = 'playwright_tests_new/api/action-work-allocation.api.ts';
 
 export const axeTestEnabled = process.env.ENABLE_AXE_TESTS === 'true';
 
@@ -80,8 +85,9 @@ const resolveBranchName = (env: EnvMap = process.env): string => {
   return 'local';
 };
 
-const resolveApiRetries = (env: EnvMap = process.env) =>
-  parseNonNegativeInt(env.PW_API_RETRIES) ?? parseNonNegativeInt(env.PW_E2E_RETRIES) ?? 2;
+const resolveE2eRetries = (env: EnvMap = process.env) => parseNonNegativeInt(env.PW_E2E_RETRIES) ?? 2;
+
+const resolveApiRetries = (env: EnvMap = process.env) => parseNonNegativeInt(env.PW_API_RETRIES) ?? resolveE2eRetries(env);
 
 const resolveEnvironmentFromUrl = (baseUrl: string): string => {
   try {
@@ -112,7 +118,7 @@ const resolveTestEnvironmentLabel = (env: EnvMap, workerCount: number): string =
   const runContext = env.CI ? 'ci' : 'local-run';
   const cpuCores = cpus()?.length ?? 'unknown';
   const totalRamGiB = Math.round((totalmem() / 1024 ** 3) * 10) / 10;
-  return `${targetEnv} | ${runContext} | workers=${workerCount} | agent_cpu_cores=${cpuCores} | agent_ram_gib=${totalRamGiB}`;
+  return `${targetEnv} | ${runContext} | configured_workers=${workerCount} | agent_cpu_cores=${cpuCores} | agent_ram_gib=${totalRamGiB}`;
 };
 
 const resolveApiTagFilters = (env: EnvMap = process.env) =>
@@ -122,6 +128,7 @@ const resolveApiTagFilters = (env: EnvMap = process.env) =>
     excludedTagsEnvVar: 'API_PW_EXCLUDED_TAGS_OVERRIDE',
     configPathEnvVar: 'API_PW_TAG_FILTER_CONFIG',
     defaultConfigPath: defaultApiTagFilterConfigPath,
+    requiredExcludedTags: env.PREVIEW_SEPARATE_LIVE_POSTCODE === 'true' ? ['@svc-postcode-lookup'] : [],
     globalExcludedTagsEnvVar: 'PLAYWRIGHT_GLOBAL_EXCLUDED_TAGS',
     ignoreGlobalExcludesEnvVar: 'PLAYWRIGHT_IGNORE_GLOBAL_EXCLUDES',
     globalExcludedTagsPattern: /^(@svc-.+|@wa-action)$/,
@@ -144,6 +151,8 @@ const buildConfig = (env: EnvMap = process.env) => {
   const e2eEnv = withPlaywrightTagsAlias(env);
   const temporaryProbePattern = '**/_tmp_*.spec.ts';
   const localWorktreeTestIgnorePatterns = resolveLocalWorktreeTestIgnorePatterns();
+  const testIgnore = [temporaryProbePattern, ...localWorktreeTestIgnorePatterns];
+  const ownedWorkAllocationTarget = resolveWorkAllocationTargetUrl(env, defaultBaseUrl);
   const workerCount = resolveWorkerCount(env);
   const headlessMode = resolveHeadlessMode(env);
   const odhinOutputFolder = resolveOdhinOutputFolder(env);
@@ -156,6 +165,14 @@ const buildConfig = (env: EnvMap = process.env) => {
   const reporter: [string, Record<string, unknown> | undefined][] = [
     [resolveDefaultReporter(env), undefined],
     ['./playwright_tests_new/common/reporters/flake-gate.reporter.cjs', undefined],
+    [
+      './playwright_tests_new/common/reporters/test-ledger.reporter.cjs',
+      { outputFolder: odhinOutputFolder, repository: 'rpx-xui-webapp' },
+    ],
+    [
+      './playwright_tests_new/common/reporters/events.reporter.cjs',
+      { outputFolder: odhinOutputFolder, repository: 'rpx-xui-webapp', suite: 'api' },
+    ],
     ...(env.PW_ENABLE_PERFETTO !== 'false'
       ? [['perfetto', { outputFile: resolvePerfettoOutputFile(env) }] as [string, Record<string, unknown>]]
       : []),
@@ -178,10 +195,13 @@ const buildConfig = (env: EnvMap = process.env) => {
   if (env.CI && env.PLAYWRIGHT_INCLUDE_A11Y !== 'true' && env.PLAYWRIGHT_INCLUDE_WAVE_A11Y !== 'true') {
     reporter.push(['json', { outputFile: env.PLAYWRIGHT_JSON_OUTPUT ?? `${odhinOutputFolder}/ci-evidence/playwright.json` }]);
   }
-  if (env.PLAYWRIGHT_JUNIT_OUTPUT?.trim()) reporter.push(['junit', { outputFile: env.PLAYWRIGHT_JUNIT_OUTPUT.trim() }]);
+  if (env.PLAYWRIGHT_JUNIT_OUTPUT?.trim()) {
+    reporter.push(['junit', { outputFile: env.PLAYWRIGHT_JUNIT_OUTPUT.trim(), addFileAttribute: true, fileRoot: '.' }]);
+  }
   return defineConfig({
     use: {
       baseURL: resolveBaseUrl(env),
+      ...resolveActionTimeouts(env),
     },
     testDir: '.',
     testMatch: [
@@ -189,10 +209,10 @@ const buildConfig = (env: EnvMap = process.env) => {
       'playwright_tests_new/E2E/**/*.spec.ts',
       'playwright_tests_new/integration/**/*.spec.ts',
     ],
-    testIgnore: [temporaryProbePattern, ...localWorktreeTestIgnorePatterns],
+    testIgnore,
     fullyParallel: true,
-    forbidOnly: !!env.CI,
-    retries: 2,
+    forbidOnly: true,
+    retries: resolveE2eRetries(env),
     timeout: 180_000,
     expect: {
       timeout: 60_000,
@@ -254,6 +274,9 @@ const buildConfig = (env: EnvMap = process.env) => {
       {
         name: 'node-api',
         testMatch: ['playwright_tests_new/api/**/*.api.ts'],
+        testIgnore: resolveWorkAllocationExuiOrigin(ownedWorkAllocationTarget)
+          ? testIgnore
+          : [...testIgnore, ownedWorkAllocationSpec],
         grep: apiTagFilters.grep,
         grepInvert: apiTagFilters.grepInvert,
         fullyParallel: true,
@@ -289,6 +312,7 @@ const config = buildConfig(process.env);
   resolveApiTagFilters,
   resolveE2eTagFilters,
   resolveApiRetries,
+  resolveE2eRetries,
   resolveDefaultReporter,
   buildConfig,
 };

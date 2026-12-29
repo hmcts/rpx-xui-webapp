@@ -102,7 +102,7 @@ test('preserves incomplete-only axe evidence without inventing violations', { ta
 test('keeps clean, incomplete, known and unexpected axe outcomes distinct', { tag: '@svc-internal' }, () => {
   const violation = { id: 'label', description: 'Missing label', nodes: [{}] } as Result;
   const incomplete = { id: 'color-contrast', nodes: [{}, {}] } as Result;
-  const known = [{ id: 'label', description: 'Missing label', maxNodes: 1 }];
+  const known = [{ id: 'label', description: 'Missing label', maxNodes: 1, reason: 'Unit fixture', reviewBy: '2999-12-31' }];
   for (const [violations, pending, allowlist, status, count] of [
     [[], [], [], 'passed', 0],
     [[], [incomplete], [], 'needs-review', 0],

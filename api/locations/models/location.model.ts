@@ -1,4 +1,5 @@
 export interface LocationModel {
+  service_code?: string;
   court_venue_id: string;
   site_name: string;
   court_name?: string;

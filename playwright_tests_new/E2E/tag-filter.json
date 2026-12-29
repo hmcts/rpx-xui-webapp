@@ -24,6 +24,7 @@
     "@e2e-update-case",
     "@e2e-hearings",
     "@e2e-reliability",
-    "@e2e-translation"
+    "@e2e-translation",
+    "@e2e-booking-live"
   ]
 }

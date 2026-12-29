@@ -55,6 +55,8 @@ api/.nyc_output
 # Do not commit local files
 /config/local*.*
 .env
+.env.aat
+.env.demo
 .env_copy
 .tool-versions
 /.agent
@@ -133,7 +135,6 @@ Fortify Scan/
 
 # Local agent review artefacts
 /.agents/
-/AGENTS.md
 /DECISIONS.md
 /PLAN.md
 /RESULT.md
@@ -143,3 +144,10 @@ Fortify Scan/
 /docs/RESULT.md
 /docs/TODO.md
 /test/java/.gradle
+/.env.aat
+/.env.aat.*
+/.env.demo
+/.env.demo.*
+/.env.local
+/.env.local.*
+!/.env.local.example

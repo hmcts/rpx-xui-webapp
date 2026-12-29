@@ -2,9 +2,12 @@ import { createLogger, IdamUtils } from '@hmcts/playwright-common';
 import { request } from '@playwright/test';
 import type { APIRequestContext } from '@playwright/test';
 import * as dotenv from 'dotenv';
+import { redactText } from '../../../common/reporters/failure-context.cjs';
 
-dotenv.config({ path: process.env.DOTENV_CONFIG_PATH ?? '.env' });
-dotenv.config();
+if (!process.env.PW_ENV_FILE) {
+  dotenv.config({ path: process.env.DOTENV_CONFIG_PATH ?? '.env' });
+  dotenv.config();
+}
 
 type UserCredentials = {
   username: string;
@@ -34,8 +37,14 @@ export type PrlCourtLocation = {
   label: string;
 };
 
+export type PrlCaseManagementLocation = {
+  baseLocation: string;
+  region?: string;
+};
+
 export type PrlHearingsCaseSetupResult = {
   caseReference: string;
+  caseManagementLocation?: PrlCaseManagementLocation;
 };
 
 type CaseCreateResponse = {
@@ -68,6 +77,7 @@ const CASE_REFERENCE_REGEX = /^\d{16}$/;
 const PRL_JURISDICTION = 'PRIVATELAW';
 const PRL_CASE_TYPE = 'PRLAPPS';
 const TESTING_SUPPORT_ADMIN_CREATE_EVENT_ID = 'testingSupportDummyAdminCreateNoc';
+const DEMO_CASE_CREATE_TIMEOUT_MS = 60_000;
 const TRANSFER_TO_ANOTHER_COURT_EVENT_ID = 'transferToAnotherCourt';
 const JUDICIAL_REVIEW_STATE = 'JUDICIAL_REVIEW';
 const DEFAULT_SERVICE_MICROSERVICE = 'ccd_data';
@@ -409,6 +419,8 @@ async function createTestingSupportAdminCase(
   const createResponse = await apiContext.post(
     `${ccdBaseUrl}/caseworkers/${encodeURIComponent(userId)}/jurisdictions/${PRL_JURISDICTION}/case-types/${PRL_CASE_TYPE}/cases?ignore-warning=true`,
     {
+      // Demo CCD can finish after the 20s action timeout. Wait for this single write, never resubmit it.
+      timeout: process.env.TEST_ENV?.trim().toLowerCase() === 'demo' ? DEMO_CASE_CREATE_TIMEOUT_MS : undefined,
       headers: {
         Authorization: `Bearer ${bearerToken}`,
         ServiceAuthorization: `Bearer ${serviceToken}`,
@@ -458,7 +470,7 @@ async function getCaseInfo(
   return (await response.json()) as CcdCaseResponse;
 }
 
-function validateCreatedCase(caseInfo: CcdCaseResponse, primaryLocation: string): void {
+function validateCreatedCase(caseInfo: CcdCaseResponse, primaryLocation: string): PrlCaseManagementLocation {
   if (caseInfo.state !== JUDICIAL_REVIEW_STATE) {
     throw new Error(
       `PRL hearings setup expected state ${JUDICIAL_REVIEW_STATE} after creating the case, found ${caseInfo.state ?? 'missing'}.`
@@ -467,13 +479,15 @@ function validateCreatedCase(caseInfo: CcdCaseResponse, primaryLocation: string)
 
   const caseData = caseInfo.data ?? caseInfo.case_data ?? {};
 
-  const caseManagementLocation = caseData.caseManagementLocation as { baseLocation?: unknown } | undefined;
+  const caseManagementLocation = caseData.caseManagementLocation as { baseLocation?: unknown; region?: unknown } | undefined;
   const actualLocation = String(caseManagementLocation?.baseLocation ?? '').trim();
   if (actualLocation !== primaryLocation) {
     throw new Error(
       `PRL hearings setup expected case location ${primaryLocation} after creating the case, found ${actualLocation || 'missing'}.`
     );
   }
+  const region = String(caseManagementLocation?.region ?? '').trim();
+  return region ? { baseLocation: actualLocation, region } : { baseLocation: actualLocation };
 }
 
 export async function createPrlHearingsCase(
@@ -503,8 +517,10 @@ export async function createPrlHearingsCase(
     const createdCase = await createTestingSupportAdminCase(apiContext, config, courtAdminToken, serviceToken, userId);
     const caseReference = extractCaseReference(createdCase);
     const caseInfo = await getCaseInfo(apiContext, config, courtAdminToken, serviceToken, caseReference);
-    validateCreatedCase(caseInfo, primaryLocation);
-    return { caseReference };
+    const caseManagementLocation = validateCreatedCase(caseInfo, primaryLocation);
+    return { caseReference, caseManagementLocation };
+  } catch (error) {
+    throw new Error(redactText(error instanceof Error ? error.message : 'PRL hearings setup failed'));
   } finally {
     await apiContext.dispose();
   }
@@ -554,6 +570,8 @@ export async function findPrlWorkAllocationCourt(
       (await getBearerToken({ username: config.courtAdminUsername, password: config.courtAdminPassword }, config));
     const serviceToken = await getServiceToken(apiContext, config, config.serviceMicroservice);
     return await findFirstPassingPrlWorkAllocationCourt(apiContext, config, bearerToken, serviceToken, primaryLocations);
+  } catch (error) {
+    throw new Error(redactText(error instanceof Error ? error.message : 'PRL hearings setup failed'));
   } finally {
     await apiContext.dispose();
   }

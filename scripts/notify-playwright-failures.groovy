@@ -4,8 +4,10 @@ import uk.gov.hmcts.contino.slack.SlackChannelRetriever
 // Companion notification only: the shared library still owns the build notification.
 def reportArguments(List reports) {
     reports.collect { report ->
-        if (!(report.suite in ['API', 'E2E', 'Integration']) ||
-            !(report.path ==~ /functional-output\/tests\/playwright-(api|e2e|integration)\/odhin-report\/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*\/)?ci-evidence\/playwright\.json/)) {
+        def postcodeReport = report.suite == 'Postcode' &&
+            report.path == 'functional-output/tests/playwright-postcode-preview/odhin-report/ci-evidence/playwright.json'
+        if (!postcodeReport && (!(report.suite in ['API', 'E2E', 'Integration']) ||
+            !(report.path ==~ /functional-output\/tests\/playwright-(api|e2e|integration)\/odhin-report\/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*\/)?ci-evidence\/playwright\.json/))) {
             throw new IllegalArgumentException('Unexpected Playwright summary report path')
         }
         "--suite '${report.suite}' '${report.path}'"

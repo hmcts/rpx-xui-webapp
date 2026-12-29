@@ -22,6 +22,7 @@ export const HEARINGS_LOCATION_NAME = 'Aberystwyth Justice Centre';
 export const HEARINGS_USER_ID = 'hearing-cr84-user';
 const HEARING_LINK_REASON_CODE = 'CLRC017';
 const HEARING_LINK_REASON_LABEL = 'Linked for a hearing';
+export const HEARINGS_WA_SUPPORTED_JURISDICTIONS = ['IA', 'CIVIL', 'PRIVATELAW', 'PUBLICLAW', 'EMPLOYMENT', 'ST_CIC', 'PCS'];
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -448,6 +449,11 @@ export function buildLovRefDataMock(
         active_flag: true,
         child_nodes: [],
       },
+    ],
+    CaseManagementCancellationReasons: [
+      { key: 'reasonOne', value_en: 'Reason 1', lov_order: 1, active_flag: 'Y' },
+      { key: 'reasonTwo', value_en: 'Reason 2', lov_order: 2, active_flag: 'Y' },
+      { key: 'reasonThree', value_en: 'Reason 3', lov_order: 3, active_flag: 'Y' },
     ],
     Facilities: [],
     HearingChannel: [

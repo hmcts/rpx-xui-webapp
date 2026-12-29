@@ -39,7 +39,7 @@ test.describe('Node app endpoints', { tag: '@svc-node-app' }, () => {
 
   test('auth/isAuthenticated returns session status', async ({ apiClient }) => {
     const response = await apiClient.get<boolean>('auth/isAuthenticated', { throwOnError: false });
-    expectStatus(response.status, StatusSets.guardedBasic);
+    expectStatus(response.status, StatusSets.guardedBasic, { primary: 200 });
     if (response.status === 200) {
       expect(typeof response.data).toBe('boolean');
     }
@@ -53,7 +53,11 @@ test.describe('Node app endpoints', { tag: '@svc-node-app' }, () => {
 
   test('auth/login responds', async ({ anonymousClient }) => {
     const response = await anonymousClient.get('auth/login', { throwOnError: false });
-    expectStatus(response.status, [200, 302, 401, 403, 500, 502, 504]);
+    // auth/login performs OIDC discovery against IDAM; an IDAM outage surfaces as 5xx and is reported as degraded.
+    expectStatus(response.status, [200, 302, 401, 403], {
+      route: 'GET auth/login',
+      tolerateDependencyUnavailable: [500, 502, 504],
+    });
   });
 
   test('returns enriched user details for dedicated work-allocation solicitor session', async ({ apiClientFor }, testInfo) => {
@@ -136,7 +140,8 @@ test.describe('Node app endpoints', { tag: '@svc-node-app' }, () => {
 
   test('healthCheck responds with healthState', async ({ anonymousClient }) => {
     const response = await anonymousClient.get<{ healthState?: boolean }>('api/healthCheck?path=', { throwOnError: false });
-    expectStatus(response.status, [200, 500, 502, 504]);
+    // An empty path makes no downstream health calls (api/healthCheck/index.ts), so only 200 is valid.
+    expectStatus(response.status, [200]);
     if (response.status === 200) {
       expect(typeof response.data?.healthState).toBe('boolean');
     }
@@ -176,8 +181,29 @@ test.describe('Node app helper coverage', { tag: '@svc-node-app' }, () => {
 
   test('assertUserDetailsKeys handles role assignments when present', () => {
     const expected = nodeAppDataModels.getUserDetails_oidc();
-    assertUserDetailsKeys({ ...expected, roleAssignmentInfo: expected.roleAssignmentInfo }, expected);
+    const assignment = { ...expected.roleAssignmentInfo[0], caseId: 'test-case' };
+    assertUserDetailsKeys({ ...expected, roleAssignmentInfo: [assignment] }, expected);
     assertUserDetailsKeys({ ...expected, roleAssignmentInfo: [] }, expected);
+  });
+
+  test('only organisation assignments may identify a case access group instead of a case', () => {
+    const expected = nodeAppDataModels.getUserDetails_oidc();
+    const group: Record<string, unknown> = { ...expected.roleAssignmentInfo[0], caseAccessGroupId: 'test-group' };
+    delete group.caseId;
+    const caseRole = { ...expected.roleAssignmentInfo[0], roleType: 'CASE', caseId: 'test-case' };
+    const ordinary = { roleType: 'ORGANISATION', jurisdiction: 'IA', baseLocation: '123456', isCaseAllocator: true };
+    assertUserDetailsKeys({ ...expected, roleAssignmentInfo: [group, ordinary, caseRole] }, expected);
+    for (const invalid of [
+      { ...group, roleType: 'CASE' },
+      { ...caseRole, caseId: '' },
+      { ...caseRole, caseId: undefined },
+      { ...group, caseAccessGroupId: ' ' },
+      { ...group, caseAccessGroupId: undefined },
+    ]) {
+      expect(() => assertUserDetailsKeys({ ...expected, roleAssignmentInfo: [caseRole, invalid] }, expected)).toThrow();
+    }
+    delete group.caseType;
+    expect(() => assertUserDetailsKeys({ ...expected, roleAssignmentInfo: [group] }, expected)).toThrow();
   });
 
   test('assertSecurityHeaders tolerates missing headers', () => {

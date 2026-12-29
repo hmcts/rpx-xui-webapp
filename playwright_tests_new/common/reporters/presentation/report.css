@@ -1,4 +1,45 @@
 /* Self-contained Odhín 1.1.8 presentation pilot. No external fonts or assets. */
+.a11y-handoff {
+  padding: 1.25rem;
+  margin: 1.5rem 0;
+  border: 1px solid var(--report-line);
+  border-left: 4px solid var(--report-accent);
+  border-radius: 12px;
+  background: var(--report-surface);
+}
+.a11y-downloads {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.5rem;
+}
+.a11y-workspace code {
+  color: var(--report-ink);
+  background: var(--report-soft);
+  overflow-wrap: anywhere;
+}
+.a11y-downloads a {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.a11y-source-locations {
+  margin: 1rem 0;
+}
+.a11y-source-list {
+  padding-left: 1.25rem;
+}
+.a11y-source-list > li {
+  padding: 0.75rem 0;
+}
+.a11y-source-list pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--report-soft);
+  padding: 0.75rem;
+  border-radius: 0.5rem;
+}
+.a11y-source-list code {
+  white-space: inherit;
+}
 :root[data-applied-mode] {
   --report-bg: #f3f5fa;
   --report-surface: #fff;
@@ -960,6 +1001,140 @@ body#body-content {
   z-index: 1030;
   opacity: 0.8;
   pointer-events: none;
+}
+/* Accessibility uses the same fluid surfaces and theme tokens as the dashboard. */
+#body-content .a11y-workspace {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: clamp(16px, 3vw, 40px);
+  color: var(--report-ink);
+  overflow-wrap: anywhere;
+}
+#body-content .a11y-workspace [hidden] {
+  display: none !important;
+}
+#body-content .a11y-intro {
+  margin-bottom: 24px;
+}
+#body-content .a11y-intro h1 {
+  font-size: clamp(26px, 3vw, 38px);
+  letter-spacing: -0.025em;
+}
+#body-content .a11y-eyebrow {
+  color: var(--report-accent);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+#body-content .a11y-intro nav,
+#body-content .a11y-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: 16px 0;
+}
+#body-content .a11y-workspace a {
+  color: var(--report-accent);
+}
+#body-content .a11y-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 16px;
+}
+#body-content .a11y-metrics > div,
+#body-content .a11y-controls,
+#body-content .a11y-problem-family,
+#body-content .a11y-source-grid > li {
+  background: var(--report-surface);
+  border: 1px solid var(--report-line);
+  border-radius: 12px;
+  padding: 20px;
+}
+#body-content .a11y-metrics strong {
+  display: block;
+  font-size: 30px;
+  line-height: 1.4;
+}
+#body-content .a11y-note,
+#body-content #a11y-results {
+  color: var(--report-muted);
+  margin: 20px 0;
+}
+#body-content .a11y-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 16px;
+}
+#body-content .a11y-controls label {
+  display: grid;
+  gap: 8px;
+  flex: 1 1 180px;
+  min-width: 0;
+}
+#body-content .a11y-controls input,
+#body-content .a11y-controls select,
+#body-content .a11y-controls button {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px;
+  border: 1px solid var(--report-muted);
+  border-radius: 8px;
+  background: var(--report-soft);
+  color: var(--report-ink);
+  box-sizing: border-box;
+}
+#body-content .a11y-controls button {
+  width: auto;
+  cursor: pointer;
+}
+#body-content .a11y-workspace summary {
+  cursor: pointer;
+  padding: 12px 0;
+}
+#body-content .a11y-problem-family {
+  margin: 12px 0;
+}
+#body-content .a11y-problem-family > summary {
+  font-size: 17px;
+}
+#body-content .a11y-issue-group,
+#body-content .a11y-evidence-card {
+  border-top: 1px solid var(--report-line);
+  padding: 8px 0;
+}
+#body-content .a11y-issue-group > summary span {
+  display: inline-block;
+  margin: 4px 12px;
+  color: var(--report-muted);
+  font-size: 13px;
+}
+#body-content .a11y-group-body {
+  padding: clamp(8px, 2vw, 24px);
+  background: var(--report-soft);
+  border-radius: 8px;
+}
+#body-content .a11y-fix-guidance {
+  border-left: 3px solid var(--report-accent);
+  padding: 4px 16px;
+}
+#body-content .a11y-status {
+  font-weight: 600;
+}
+#body-content .a11y-source-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 16px;
+  list-style: none;
+  padding: 0;
+}
+#body-content .a11y-source-grid span {
+  display: block;
+  color: var(--report-muted);
+}
+#body-content .a11y-workspace :focus-visible {
+  outline: 3px solid var(--report-accent);
+  outline-offset: 3px;
 }
 #body-content .panel-drop-target > .odhin-thin-border {
   outline: 3px dashed var(--report-accent);

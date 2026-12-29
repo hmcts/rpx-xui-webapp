@@ -1,9 +1,9 @@
+import { safeJsonParse } from '@hmcts/ccd-case-ui-toolkit/json-utils';
 import { HttpClient } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { Observable, of } from 'rxjs';
 import { map, tap } from 'rxjs/operators';
 import { SessionStorageService } from '../../app/services';
-import { safeJsonParse } from '@hmcts/ccd-case-ui-toolkit';
 import {
   Actions,
   AllocateRoleStateData,
@@ -129,6 +129,14 @@ export class AllocateRoleService {
   public getCaseRolesUserDetails(userIds: string[], services: string[]): Observable<CaseRoleDetails[]> {
     if (userIds && userIds.length > 0) {
       return this.http.post<CaseRoleDetails[]>(`${AllocateRoleService.roleUrl}/getJudicialUsers`, { userIds, services });
+    }
+    return of([]);
+  }
+
+  // gets all role categories for specific user
+  public getRoleCategoriesByUserId(userId: string): Observable<string[]> {
+    if (userId) {
+      return this.http.post<string[]>(`${AllocateRoleService.roleUrl}/getRoleCategoriesByUserId`, { userId });
     }
     return of([]);
   }

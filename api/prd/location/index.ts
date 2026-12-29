@@ -23,10 +23,7 @@ export async function getLocations(req: EnhancedRequest, res: Response, next: Ne
   const searchTerm = req.query.searchTerm as string;
   const serviceIds = req.query.serviceIds as string;
   const locationType = req.query.locationType as string;
-  const serviceIdArray = serviceIds.split(',');
-  const courtTypeIdsArray: string[] = getCourtTypeIdsByServices(serviceIdArray);
-  const strCourtTypeIds = courtTypeIdsArray ? courtTypeIdsArray.join(',') : '';
-  const markupPath: string = `${url}/refdata/location/court-venues/venue-search?search-string=${searchTerm}&court-type-id=${strCourtTypeIds}&service_code=${serviceIds}`;
+  const markupPath: string = `${url}/refdata/location/court-venues/venue-search?search-string=${searchTerm}&service_code=${serviceIds}`;
   trackTrace(`POFCC-138 - prd (hearings) getLocations, markupPath used -->: ${markupPath}`, { functionCall: 'getLocations' });
   logger.info(`POFCC-138 - prd (hearings) getLocations, markupPath used -->: ${markupPath}`);
   try {

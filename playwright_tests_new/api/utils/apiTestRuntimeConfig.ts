@@ -1,4 +1,8 @@
-import 'dotenv-extended/config';
+import { createRequire } from 'node:module';
+
+if (!process.env.PW_ENV_FILE) {
+  createRequire(import.meta.url)('dotenv-extended/config');
+}
 
 type TestEnvironment = 'aat' | 'demo' | 'ithc';
 
@@ -83,8 +87,6 @@ const sharedUiConfigKeys = [
   'ccdGatewayUrl',
   'substantiveEnabled',
   'accessManagementEnabled',
-  'judicialBookingApi',
-  'waWorkflowApi',
 ] as const;
 
 const solicitorUsername = resolveCredential(
@@ -100,6 +102,7 @@ const solicitorPassword = resolveCredential(
 
 const users = {
   aat: {
+    probateSolicitor: undefined,
     solicitor: resolveRequiredUser('solicitor', [solicitorUsername], [solicitorPassword]),
     waSolicitor: resolveRequiredUser(
       'WA solicitor',
@@ -116,6 +119,7 @@ const users = {
     ),
   },
   demo: {
+    probateSolicitor: resolveOptionalUser([process.env.PROBATE_SOLICITOR_USERNAME], [process.env.PROBATE_SOLICITOR_PASSWORD]),
     solicitor: resolveRequiredUser('solicitor', [solicitorUsername], [solicitorPassword]),
     waSolicitor: resolveRequiredUser(
       'WA solicitor',
@@ -132,6 +136,7 @@ const users = {
     ),
   },
   ithc: {
+    probateSolicitor: undefined,
     solicitor: resolveRequiredUser('solicitor', [solicitorUsername], [solicitorPassword]),
     waSolicitor: resolveRequiredUser(
       'WA solicitor',
@@ -159,9 +164,9 @@ export const config = {
       { id: 'PROBATE', caseTypeIds: [] },
     ],
     demo: [
-      { id: 'DIVORCE', caseTypeIds: ['DIVORCE', 'FinancialRemedyMVP2', 'FinancialRemedyMVP2'] },
-      { id: 'IA', caseTypeIds: ['Asylum'] },
-      { id: 'PROBATE', caseTypeIds: ['GrantOfRepresentation'] },
+      { id: 'DIVORCE', caseTypeIds: ['DIVORCE', 'FinancialRemedyMVP2'] },
+      { id: 'IA', caseTypeIds: ['Asylum'], workbasketRole: 'caseOfficer_r1' as const },
+      { id: 'PROBATE', caseTypeIds: ['GrantOfRepresentation'], workbasketRole: 'probateSolicitor' as const },
     ],
     ithc: [
       { id: 'DIVORCE', caseTypeIds: ['xuiTestCaseType'] },

@@ -1,5 +1,6 @@
 import { createLogger } from '@hmcts/playwright-common';
 import { request, type APIRequestContext } from '@playwright/test';
+import { traceHeaderOptions } from './analytics/attemptTelemetry';
 
 const logger = createLogger({ serviceName: 'api-session-bootstrap', format: 'pretty' });
 const REQUIRED_SESSION_COOKIES = ['Idam.Session', '__auth__'] as const;
@@ -98,6 +99,7 @@ export async function bootstrapApiSession(
           baseURL: stripTrailingSlash(targetUrl),
           maxRedirects: 20,
           timeout: requestTimeoutMs,
+          ...traceHeaderOptions(targetUrl),
         }),
       budget
     );

@@ -139,6 +139,27 @@ test.describe('Failure diagnosis unit tests', { tag: '@svc-internal' }, () => {
     expect(failureType).toBe('NETWORK_ERROR');
   });
 
+  test('classifies aggregated-jurisdictions preflight 404 as a downstream route failure', () => {
+    const error = "Direct CCD aggregated-jurisdictions preflight failed with HTTP 404 for 'case-flags-divorce-party-level'.";
+    const failureType = diagnosticsTest.classifyFailure({
+      error,
+      serverErrors: [],
+      clientErrors: [],
+      slowCalls: [],
+      failedRequests: [],
+      networkTimeout: false,
+      testStatus: 'failed',
+      executionSignals: baseExecutionSignals,
+      failureLocation: '/tmp/caseSetup.ts:328',
+      actionableErrorLine: error,
+    });
+
+    expect(failureType).toBe('DOWNSTREAM_API_4XX');
+    expect(diagnosticsTest.deriveFailureSource(failureType, error, 'XUI aggregated caseworker route')).toBe(
+      'XUI aggregated caseworker route'
+    );
+  });
+
   test('classifies a direct CCD case-create 504 with its owning route', () => {
     const error =
       "Error: Direct CCD case create failed with HTTP 504 for 'case-flags-employment-case-level'. Route='POST /data/caseworkers/:uid/jurisdictions/:jurisdiction/case-types/:caseType/cases?ignore-warning=false'.";

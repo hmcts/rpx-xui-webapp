@@ -21,6 +21,12 @@ test.describe('Case details Media Viewer helper', { tag: '@svc-internal' }, () =
     const caseDetailsPage = Object.assign(Object.create(CaseDetailsPage.prototype), {
       container: { waitFor: async () => Promise.reject(readinessError) },
       page: {
+        locator: () => ({
+          first() {
+            return this;
+          },
+          waitFor: async () => undefined,
+        }),
         url: () => 'https://xui.example/cases/case-details/DIVORCE/xuiTestCaseType/1234',
         goto: async () => {
           reloads += 1;

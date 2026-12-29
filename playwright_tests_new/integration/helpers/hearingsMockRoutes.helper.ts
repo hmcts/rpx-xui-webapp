@@ -4,6 +4,7 @@ import {
   type HearingsCaseConfig,
   type HearingsCaseVariation,
   type HearingScenario,
+  HEARINGS_WA_SUPPORTED_JURISDICTIONS,
   buildCaseFlagsMock,
   buildHearingsAppConfigMock,
   buildCourtLocationMock,
@@ -23,6 +24,7 @@ import {
 import { setupCaseworkerJurisdictionsRoute } from './caseworkerJurisdictionMockRoutes.helper';
 
 type HearingsEndpoint =
+  | 'cancelHearings'
   | 'getHearings'
   | 'loadServiceHearingValues'
   | 'getHearing'
@@ -161,6 +163,13 @@ export async function setupHearingsMockRoutes(page: Page, config: HearingsMockRo
     });
   });
 
+  await page.route(/\/api\/configuration\?configurationKey=termsAndConditionsEnabled(?:&|$)/, (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(false) })
+  );
+  await page.route('**/api/monitoring-tools*', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([]) })
+  );
+
   const jurisdictionId = String(caseDetails.case_type?.jurisdiction?.id ?? 'IA');
   const jurisdictionName = String(caseDetails.case_type?.jurisdiction?.name ?? jurisdictionId);
   await setupCaseworkerJurisdictionsRoute(page, [jurisdictionId], [{ serviceId: jurisdictionId, serviceName: jurisdictionName }]);
@@ -225,7 +234,7 @@ export async function setupHearingsMockRoutes(page: Page, config: HearingsMockRo
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify([]),
+      body: JSON.stringify(HEARINGS_WA_SUPPORTED_JURISDICTIONS),
     });
   });
 
@@ -265,6 +274,9 @@ export async function setupHearingsMockRoutes(page: Page, config: HearingsMockRo
     const path = requestPath(route);
 
     switch (path) {
+      case '/api/hearings/cancelHearings':
+        await fulfillHearingsEndpoint(route, hearingsApiOverrides.cancelHearings, {});
+        return;
       case '/api/hearings/getHearings':
         await fulfillHearingsEndpoint(route, hearingsApiOverrides.getHearings, hearingsList);
         return;

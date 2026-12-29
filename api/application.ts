@@ -7,7 +7,7 @@ import helmet from 'helmet';
 import * as path from 'path';
 import { csp, SECURITY_POLICY } from '@hmcts/rpx-xui-node-lib';
 import amRoutes from './accessManagement/routes';
-import { getXuiNodeMiddleware } from './auth';
+import { getXuiNodeMiddleware, requireAuthenticationReady } from './auth';
 import { getConfigValue, showFeature } from './configuration';
 import {
   DYNATRACE_CDN,
@@ -21,14 +21,15 @@ import {
 import * as health from './health';
 import * as log4jui from './lib/log4jui';
 import { JUILogger } from './lib/models';
+import { appInsights } from './lib/appInsights';
 import * as tunnel from './lib/tunnel';
 import csrf from '@dr.pogodin/csurf';
 import openRoutes from './openRoutes';
 import { initProxy } from './proxy.config';
 import routes from './routes';
 import workAllocationRouter from './workAllocation/routes';
-import { idamCheck } from './idamCheck';
 import { MC_CSP } from './interfaces/csp-config';
+import { hearingsTelemetryCorrelation } from './lib/hearings-telemetry-correlation';
 
 const PERMISSIONS_POLICY = 'geolocation=(), camera=(), microphone=()';
 
@@ -69,6 +70,8 @@ function injectTemplateValues(html: string, nonce: string): string {
 
 export async function createApp() {
   const app = express();
+  app.use(hearingsTelemetryCorrelation);
+  app.use(appInsights);
 
   const logger: JUILogger = log4jui.getLogger('Application');
   if (showFeature(FEATURE_HELMET_ENABLED)) {
@@ -123,6 +126,7 @@ export async function createApp() {
   health.addReformHealthCheck(app);
 
   const xuiNodeMiddleware = await getXuiNodeMiddleware();
+  app.use(requireAuthenticationReady);
   app.use(xuiNodeMiddleware as unknown as express.RequestHandler);
 
   // applyProxy needs to be used before bodyParser
@@ -155,8 +159,6 @@ export async function createApp() {
   });
 
   logger.info(`Started up using ${getConfigValue(PROTOCOL)}`);
-
-  new Promise(idamCheck).then(() => 'IDAM is up and running');
 
   return app;
 }

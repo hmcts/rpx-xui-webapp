@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import { CurrentUserService } from '@hmcts/ccd-case-ui-toolkit';
 import { RoleService } from '@hmcts/rpx-xui-common-lib';
 import { Actions, createEffect, ofType } from '@ngrx/effects';
 import { of } from 'rxjs';
@@ -12,6 +13,8 @@ import * as fromActions from '../actions';
 
 @Injectable()
 export class AppEffects {
+  private static readonly MAX_SESSION_ROLE_ASSIGNMENTS = 1000;
+
   constructor(
     private readonly actions$: Actions,
     private readonly configurationServices: AppConfigService,
@@ -99,9 +102,15 @@ export class AppEffects {
       ofType(fromActions.LOAD_USER_DETAILS),
       switchMap((action?: { payload: boolean; type: string }) => {
         return this.userService.getUserDetails(action.payload).pipe(
-          tap((userDetails) => this.sessionStorageService.setItem('userDetails', JSON.stringify(userDetails.userInfo))),
+          tap((userDetails) =>
+            CurrentUserService.setUserDetails(this.sessionStorageService, {
+              ...userDetails,
+              // Keep the complete assignments in memory; Web Storage has a small quota.
+              roleAssignmentInfo: userDetails.roleAssignmentInfo?.slice(0, AppEffects.MAX_SESSION_ROLE_ASSIGNMENTS),
+            })
+          ),
           tap((userDetails) => (this.roleService.roles = userDetails?.userInfo?.roles)),
-          map((userDetails) => new fromActions.LoadUserDetailsSuccess(userDetails)),
+          map((userDetails) => new fromActions.LoadUserDetailsSuccess(userDetails.roleAssignmentInfo)),
           catchError((err) => of(new fromActions.LoadUserDetailsFail(err)))
         );
       })

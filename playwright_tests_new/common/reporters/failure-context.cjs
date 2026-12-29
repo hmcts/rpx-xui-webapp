@@ -4,6 +4,8 @@
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const path = require('node:path');
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { stripVTControlCharacters } = require('node:util');
 
 const MAX_TEXT_LENGTH = 320;
 const MAX_ARRAY_ITEMS = 12;
@@ -65,7 +67,7 @@ function redactUrl(value) {
 }
 
 function redactText(value) {
-  let text = String(value ?? '');
+  let text = stripVTControlCharacters(String(value ?? ''));
   text = text.replace(QUOTED_SECRET_PATTERN, '$1[redacted]$3');
   text = text.replace(EMAIL_PATTERN, '[redacted-email]');
   text = text.replace(UUID_PATTERN, ':id');

@@ -33,7 +33,9 @@ nodejs:
     SERVICES_IDAM_ISS_URL: https://forgerock-am.service.core-compute-idam-aat2.internal:8443/openam/oauth2/realms/root/realms/hmcts
     FEATURE_OIDC_ENABLED: true
     FEATURE_DYNATRACE_ENABLED: false
+    HEARINGS_JURISDICTIONS: SSCS,PRIVATELAW,CIVIL,IA,EMPLOYMENT,ST_CIC,PCS
     SERVICES_HEARINGS_COMPONENT_API_PCS: http://pcs-api-aat.service.core-compute-aat.internal
+    SERVICES_HEARINGS_COMPONENT_API_SSCS: http://sscs-tribunals-api-aat.service.core-compute-aat.internal
   keyVaults:
     rpx:
       secrets:

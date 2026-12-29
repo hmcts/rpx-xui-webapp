@@ -18,9 +18,20 @@
     color: #003078;
   }
 
+  // The toolkit's component styles set a paler hover colour that fails the 4.5:1 contrast minimum
+  &:hover:not(:focus) {
+    color: #003078 !important;
+  }
+
   &:focus {
     @include govuk-focused-text;
   }
+}
+
+// These also extend .govuk-button, whose white hover text is unreadable on the grey secondary background
+.button-secondary:hover,
+.button-tertiary:hover {
+  color: govuk-colour('black');
 }
 
 ccd-money-gbp-input input {

@@ -307,7 +307,7 @@ export const caseJourneyAccessibilityStates: JourneyAccessibilityState[] = [
     interaction: async (fixtures, testInfo) => {
       const { page, createCasePage, caseDetailsPage } = fixtures;
       await recordAccessibilityCheck(testInfo, 'Create Case form', 'ATCE-16', 'title starts with H1', () =>
-        expect.soft(page).toHaveTitle(/^Create a case(?:\s|$)/i, { timeout: 3000 })
+        expectTitleStartsWithH1(page)
       );
       const formTitle = await page.title();
       const caseTitle = page.getByLabel('Case title');
@@ -342,7 +342,7 @@ export const caseJourneyAccessibilityStates: JourneyAccessibilityState[] = [
       await expect(createCasePage.checkYourAnswersHeading).toBeVisible();
       await expect(createCasePage.testSubmitButton).toBeVisible();
       await recordAccessibilityCheck(testInfo, 'Create Case review', 'ATCE-16', 'review title prefix', () =>
-        expect.soft(page).toHaveTitle(/^Check your answers(?:\s|$)/i, { timeout: 3000 })
+        expectTitleStartsWithH1(page)
       );
       await recordAccessibilityCheck(testInfo, 'Create Case review', 'ATCE-16', 'distinct from form', async () => {
         expect.soft(await page.title(), 'ATCE-16: form and review titles differ').not.toBe(formTitle);
@@ -394,12 +394,12 @@ export const caseJourneyAccessibilityStates: JourneyAccessibilityState[] = [
       await fixtures.page.locator('#CaseReference').fill('123');
       await fixtures.createCasePage.continueButton.click();
       await recordAccessibilityCheck(testInfo, 'Create Case validation', 'ATCE-16', 'error title prefix', () =>
-        expect.soft(fixtures.page).toHaveTitle(/^Error:\s*Create a case(?:\s|$)/i, { timeout: 3000 })
+        expectTitleStartsWithH1(fixtures.page, { errorPrefix: true })
       );
       return {
         url: createCaseUrl,
         ready: [
-          fixtures.page.locator('.govuk-error-message, .validation-error').filter({ hasText: /reason for urgent handling/i }),
+          fixtures.page.locator('.govuk-error-message').filter({ hasText: /reason for urgent handling/i }),
           fixtures.page.getByLabel('Reason for urgent handling'),
         ],
       };
@@ -618,3 +618,16 @@ export const caseJourneyAccessibilityStates: JourneyAccessibilityState[] = [
     },
   },
 ];
+
+/**
+ * ATCE-16 / GOV.UK: the browser title starts with the page's h1 (after "Error: " when the page shows errors).
+ * The CCD event h1 is the page or event name, with the journey ("Create a case") as its caption, so the
+ * expected text is read from the page rather than hard-coded.
+ */
+async function expectTitleStartsWithH1(page: Page, { errorPrefix = false }: { errorPrefix?: boolean } = {}): Promise<void> {
+  const heading = (await page.locator('h1:visible').first().innerText()).replaceAll(/\s+/g, ' ').trim();
+  const escaped = heading.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
+  await expect
+    .soft(page, `ATCE-16: the title should start with the h1 "${heading}"`)
+    .toHaveTitle(new RegExp(String.raw`^${errorPrefix ? String.raw`Error:\s*` : ''}${escaped}(?:\s|$)`, 'i'), { timeout: 3000 });
+}

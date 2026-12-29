@@ -9,6 +9,7 @@ test(
     const state = await openMigrationLinkedHearingReview(page, migrationOrigin);
     const review = page.locator('exui-check-your-answers');
     await expect(review.getByRole('heading', { name: 'Check your answers', exact: true })).toBeVisible();
+    await expect(page).toHaveTitle(/^Check your answers - /);
     const cleanTitle = await page.title();
     expect(cleanTitle).not.toMatch(/^Error:/);
     const dataRows = review.locator('tbody').getByRole('row');
@@ -47,7 +48,9 @@ test(
     }
     await review.getByRole('link', { name: 'Back', exact: true }).click();
     await expect(page.getByRole('heading', { name: /how should these linked hearings be heard/i })).toBeVisible();
-    await expect(page).toHaveTitle('HMCTS Hearings | Linked Hearings | Group Selection - HM Courts & Tribunals Service - GOV.UK');
+    await expect(page).toHaveTitle(
+      'How should these linked hearings be heard? - HMCTS Hearings | Linked Hearings | Group Selection - HM Courts & Tribunals Service - GOV.UK'
+    );
     await page.getByRole('button', { name: 'Continue', exact: true }).click();
     await expect(review.getByRole('heading', { name: 'Check your answers', exact: true })).toBeVisible();
     await expect(review.getByRole('heading', { name: 'There is a problem', exact: true })).toHaveCount(0);
@@ -66,7 +69,7 @@ test(
     expect(success.status()).toBe(200);
     await expect(page.getByRole('heading', { name: /hearings? (?:is|are) now linked/i })).toBeVisible();
     await expect(page).toHaveTitle(
-      'HMCTS Hearings | Linked Hearings | Final confirmation - HM Courts & Tribunals Service - GOV.UK'
+      /HMCTS Hearings \| Linked Hearings \| Final confirmation - HM Courts & Tribunals Service - GOV\.UK$/
     );
     expect(state.submissions).toHaveLength(3);
     expect(state.submissions[2].postDataJSON()).toEqual(state.submissions[0].postDataJSON());

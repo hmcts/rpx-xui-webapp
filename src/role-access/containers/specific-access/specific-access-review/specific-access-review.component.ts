@@ -123,6 +123,8 @@ export class SpecificAccessReviewComponent implements OnInit, OnDestroy {
       this.reviewOptionControl.setErrors({
         invalid: true,
       });
+      // A new object on every invalid submission lets the error summary move focus to itself again.
+      this.errorMessage = { ...this.errorMessage };
       setErrorTitle(this.titleService);
       return;
     }

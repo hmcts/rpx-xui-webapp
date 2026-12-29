@@ -103,7 +103,11 @@ test.describe(`Work filters as ${workFiltersUserIdentifier}`, { tag: ['@integrat
     await setupWorkFiltersUser(page, { roles, roleAssignments });
 
     await taskListPage.gotoAndWaitForTaskRow('checking Work Allocation supported services');
-    await expect(page.locator('.hmcts-primary-navigation__nav').getByRole('link', { name: 'My work' })).toBeVisible();
+    await expect(
+      page
+        .getByRole('navigation', { name: 'Primary navigation', exact: true })
+        .getByRole('link', { name: 'My work', exact: true })
+    ).toBeVisible();
     await expect(await taskListPage.waitForServiceFilterOptionVisible('Immigration and Asylum')).toBeVisible();
     await expect(taskListPage.filterPanel.getByRole('checkbox', { name: /^Social security and child support$/i })).toHaveCount(0);
   });

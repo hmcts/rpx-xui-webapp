@@ -14,12 +14,8 @@ test.describe('platform services header parity', { tag: ['@integration', '@integ
       await caseListPage.navigateTo();
       await expect(caseListPage.exuiHeader.header).toBeVisible();
 
-      const leftNavigationTexts = await visibleNavigationTexts(
-        page.locator('.exui-service-navigation__item--menu .govuk-service-navigation__link')
-      );
-      const rightNavigationTexts = await visibleNavigationTexts(
-        page.locator('.exui-service-navigation__item--search a.govuk-service-navigation__link')
-      );
+      const leftNavigationTexts = await visibleNavigationTexts(caseListPage.exuiHeader.primaryNavigationLinks);
+      const rightNavigationTexts = await visibleNavigationTexts(caseListPage.exuiHeader.searchNavigationLinks);
 
       expect(leftNavigationTexts).toEqual(scenario.expectedLeft);
       expect(rightNavigationTexts).toEqual(scenario.expectedRight);

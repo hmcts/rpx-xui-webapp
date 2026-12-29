@@ -1,5 +1,5 @@
 import { Component, Input, ViewChild } from '@angular/core';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { RouterTestingModule } from '@angular/router/testing';
 import { ErrorMessage } from '../../models';
 import { MockRpxTranslatePipe } from '../../shared/test/mock-rpx-translate.pipe';
@@ -84,6 +84,26 @@ describe('ErrorMessageComponent', () => {
     expect(document.activeElement).toBe(input);
     input.remove();
   });
+
+  it('should move focus to the error summary when an error is shown', fakeAsync(() => {
+    wrapper.error = { title: 'There is a problem', description: 'Select an option', fieldId: 'APPROVE_REQUEST' };
+    fixture.detectChanges();
+    tick();
+    expect(document.activeElement).toBe(fixture.debugElement.nativeElement.querySelector('.govuk-error-summary'));
+  }));
+
+  it('should move focus to the error summary again when a new error object is passed', fakeAsync(() => {
+    wrapper.error = { title: 'There is a problem', description: 'Select an option' };
+    fixture.detectChanges();
+    tick();
+    const summary: HTMLElement = fixture.debugElement.nativeElement.querySelector('.govuk-error-summary');
+    summary.blur();
+
+    wrapper.error = { ...wrapper.error };
+    fixture.detectChanges();
+    tick();
+    expect(document.activeElement).toBe(summary);
+  }));
 
   it('should stay on the page when the target field does not exist', () => {
     wrapper.error = { title: 'There is a problem', description: 'Select an option', fieldId: 'missing-field' };

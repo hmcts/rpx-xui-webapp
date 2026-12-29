@@ -545,6 +545,15 @@ On **Build with Parameters**, use these fields for the Playwright accessibility 
 
 Supported engines are `axe`, `wave-like`, `screen-reader`, `lighthouse`, `keyboard`, `visual-states`, and `reflow`. Each page runs the selected engines it supports. Scenario-level assertions, such as the case-list checkbox assertions, still run independently of the engine selection.
 
+### Selecting accessibility engines in Jenkins
+
+On **Build with Parameters**, use these fields for the Playwright accessibility pack:
+
+- `ACCESSIBILITY_PW_INCLUDE_ENGINES` accepts engine names separated by commas. Leave it blank for the default selection, or enter `all,reflow` to add reflow to the default scans. Reflow includes horizontal scrolling and the text-resize findings for shrunken text and missing controls.
+- `ACCESSIBILITY_PW_EXCLUDE_ENGINES` skips named engines, for example `keyboard,visual-states`. Exclusions win when an engine appears in both fields. Some scenarios add required engines to the include list. Name a required engine in the exclude field to skip it for that build.
+
+Supported engines are `axe`, `wave-like`, `screen-reader`, `lighthouse`, `keyboard`, `visual-states`, and `reflow`. Each page runs the selected engines it supports. Scenario-level assertions, such as the case-list checkbox assertions, still run independently of the engine selection.
+
 ### CNP Pipeline
 
 - Runs after Preview and AAT smoke stages.

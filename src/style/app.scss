@@ -387,6 +387,19 @@ ccd-event-log {
   overflow: hidden;
 }
 
+// Wide tables scroll on their own, so that the page doesn't scroll sideways on narrow or zoomed-in screens.
+.exui-table-scroll {
+  // Keeps visually hidden text inside the table from widening the page
+  position: relative;
+  overflow-x: auto;
+}
+
+// These toolkit rows sit straight in the page, so their right gutter would make it scroll sideways.
+ccd-query-check-your-answers .govuk-grid-row,
+ccd-query-confirmation .govuk-grid-row {
+  margin-right: 0;
+}
+
 .column-full {
   box-sizing: border-box;
   padding: 0 15px;

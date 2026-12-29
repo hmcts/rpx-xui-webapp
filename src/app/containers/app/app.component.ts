@@ -1,7 +1,6 @@
 import { CurrentUserService } from '@hmcts/ccd-case-ui-toolkit';
 import { Component, OnDestroy, OnInit, ViewEncapsulation } from '@angular/core';
-import { Title } from '@angular/platform-browser';
-import { NavigationStart, Router, RoutesRecognized } from '@angular/router';
+import { NavigationEnd, NavigationStart, Router } from '@angular/router';
 import {
   CookieService,
   FeatureToggleService,
@@ -16,6 +15,7 @@ import { SessionStorageService } from '../../services';
 import { environment as config } from '../../../environments/environment';
 import { UserDetails, UserInfo } from '../../models';
 import { AuthService } from '../../services/auth/auth.service';
+import { ErrorTitleService } from '../../services/error-title/error-title.service';
 import { LoggerService } from '../../services/logger/logger.service';
 import { EnvironmentService } from '../../shared/services/environment.service';
 import * as fromRoot from '../../store';
@@ -50,7 +50,7 @@ export class AppComponent implements OnInit, OnDestroy {
     private readonly googleTagManagerService: GoogleTagManagerService,
     private readonly timeoutNotificationsService: TimeoutNotificationsService,
     private readonly router: Router,
-    private readonly titleService: Title,
+    private readonly errorTitleService: ErrorTitleService,
     private readonly featureService: FeatureToggleService,
     private readonly loggerService: LoggerService,
     private readonly authService: AuthService,
@@ -60,14 +60,14 @@ export class AppComponent implements OnInit, OnDestroy {
     private readonly initialisationSyncService: InitialisationSyncService
   ) {
     this.router.events.subscribe((data) => {
-      if (data instanceof RoutesRecognized) {
-        let child = data.state.root;
+      if (data instanceof NavigationEnd) {
+        let child = this.router.routerState.snapshot.root;
         do {
           child = child.firstChild;
         } while (child.firstChild);
         const d = child.data;
         if (d.title) {
-          this.titleService.setTitle(`${d.title} - HM Courts & Tribunals Service - GOV.UK`);
+          this.errorTitleService.setRouteTitle(d.title);
         }
       }
     });

@@ -107,7 +107,7 @@ test(
     await expect(
       page.getByRole('combobox', { name: /^Case type/ }).getByRole('option', { name: 'Asylum', exact: true, selected: true })
     ).toHaveCount(1);
-    await expect(page.getByRole('button', { name: 'Apply filter', exact: true })).toBeEnabled();
+    await expect(page.getByRole('button', { name: /^Apply( filter)?$/ })).toBeEnabled();
   }
 );
 

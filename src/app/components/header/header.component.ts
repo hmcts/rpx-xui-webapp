@@ -48,6 +48,31 @@ export class HeaderComponent {
   }
 
   /**
+   * Moves focus into the main content when the skip link is activated, as GOV.UK Frontend's skip link does.
+   * <main id="content"> is not focusable by default, so without this, focus stays on the link and, on pages with
+   * nothing focusable in main (error and static pages), the next Tab lands in the footer.
+   */
+  public focusMainContent(): void {
+    const target = typeof document !== 'undefined' ? document.getElementById(HeaderComponent.contentHash.slice(1)) : null;
+    if (!target) {
+      return;
+    }
+    if (!target.hasAttribute('tabindex')) {
+      target.setAttribute('tabindex', '-1');
+      target.classList.add('govuk-skip-link-focused-element');
+      target.addEventListener(
+        'blur',
+        () => {
+          target.removeAttribute('tabindex');
+          target.classList.remove('govuk-skip-link-focused-element');
+        },
+        { once: true }
+      );
+    }
+    target.focus();
+  }
+
+  /**
    * @param url to test
    * @return true if the given url will navigate to the main content
    */

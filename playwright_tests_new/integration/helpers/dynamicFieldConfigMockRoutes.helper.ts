@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { applySessionCookies } from '../../common/sessionCapture';
+import { setupCcdProfileMockRoute } from './ccdProfileMockRoute.helper';
 import { buildHearingsUserDetailsMock } from '../mocks/hearings.mock';
 import { dynamicFieldConfigCaseData } from '../mocks/dynamicFieldConfig.mock';
 
@@ -13,6 +14,7 @@ export async function openDynamicFieldConfigJourney(
     await applySessionCookies(page, 'SOLICITOR');
   }
   const userDetails = buildHearingsUserDetailsMock(['caseworker-divorce', 'caseworker-divorce-solicitor']);
+  await setupCcdProfileMockRoute(page, userDetails.userInfo);
   await page.addInitScript((seededUserInfo) => {
     window.sessionStorage.setItem('userDetails', JSON.stringify(seededUserInfo));
   }, userDetails.userInfo);

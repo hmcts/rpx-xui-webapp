@@ -14,7 +14,11 @@ export function buildCreateCaseLocators(page: Page) {
     caseAlertSuccessMessage: page.locator('.hmcts-banner--success .alert-message, .exui-alert .alert-message').first(),
     createCaseButton: page
       .getByRole('link', { name: 'Create case' })
-      .or(page.locator('a[href="/cases/case-filter"].govuk-service-navigation__link')),
+      .or(
+        page.locator(
+          'a[href="/cases/case-filter"].govuk-service-navigation__link, a[href="/cases/case-filter"].hmcts-primary-navigation__link'
+        )
+      ),
     jurisdictionSelect: page.locator('#cc-jurisdiction'),
     caseTypeSelect: page.locator('#cc-case-type'),
     eventTypeSelect: page.locator('#cc-event'),
@@ -103,8 +107,13 @@ export function buildCreateCaseLocators(page: Page) {
 
     fileUploadComponent: primaryDocumentUploadComponent,
     fileUploadInput: page.locator('#DocumentUrl'),
-    fileUploadCancelButton: primaryDocumentUploadComponent.getByRole('button', { name: 'Cancel upload', exact: true }),
-    fileUploadStatusLabel: page.locator('ccd-write-document-field').getByRole('alert'),
+    fileUploadCancelButton: primaryDocumentUploadComponent
+      .locator('button.govuk-button--secondary, button.button-secondary')
+      .first(),
+    fileUploadStatusLabel: page
+      .locator('ccd-write-document-field .govuk-error-message, ccd-write-document-field .form-group-error .error-message')
+      .filter({ visible: true })
+      .first(),
     textField0Input: page.locator('#TextField0'),
     textField1Input: page.locator('#TextField1'),
     textField2Input: page.locator('#TextField2'),

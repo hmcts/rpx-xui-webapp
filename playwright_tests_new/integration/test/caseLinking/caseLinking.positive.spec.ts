@@ -109,7 +109,10 @@ test.describe('Case linking integration', { tag: ['@integration', '@integration-
     const secondLinkedCaseLink = linkedCasesPanel
       .getByRole('link', { name: formatCaseReferenceForDisplay(CASE_LINKING_SECOND_RELATED_CASE_REFERENCE) })
       .first();
-    const linkedCaseReferences = await linkedCasesPanel.getByRole('link').allInnerTexts();
+    // Case links carry visually hidden "(Opens in a new window)" text for screen readers; compare the visible reference only.
+    const linkedCaseReferences = (await linkedCasesPanel.getByRole('link').allInnerTexts()).map((text) =>
+      text.replace(/\s*\(Opens in a new window\)\s*$/i, '').trim()
+    );
 
     expect(linkedCaseReferences.slice(0, 2)).toEqual([
       formatCaseReferenceForDisplay(CASE_LINKING_RELATED_CASE_REFERENCE),

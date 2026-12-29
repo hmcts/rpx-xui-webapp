@@ -69,6 +69,33 @@ describe('Header Component', () => {
     expect(translatePipeSpy).toHaveBeenCalledWith('Skip to main content');
   });
 
+  it('should move focus into the main content when the skip link is used, then drop the temporary tabindex', () => {
+    const main = document.createElement('main');
+    main.id = 'content';
+    document.body.appendChild(main);
+
+    component.focusMainContent();
+
+    expect(document.activeElement).toBe(main);
+    expect(main.getAttribute('tabindex')).toBe('-1');
+    main.blur();
+    expect(main.hasAttribute('tabindex')).toBeFalse();
+    main.remove();
+  });
+
+  it('should keep an existing tabindex on the main content', () => {
+    const main = document.createElement('main');
+    main.id = 'content';
+    main.setAttribute('tabindex', '-1');
+    document.body.appendChild(main);
+
+    component.focusMainContent();
+    main.blur();
+
+    expect(main.getAttribute('tabindex')).toBe('-1');
+    main.remove();
+  });
+
   it('should point the skip link at the current path when currentUrl is not set', () => {
     fixture.componentInstance.currentUrl = undefined;
     const href = fixture.componentInstance.getSkipToMainContentUrl();

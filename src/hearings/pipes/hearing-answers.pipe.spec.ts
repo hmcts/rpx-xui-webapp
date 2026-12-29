@@ -132,8 +132,38 @@ describe('HearingAnswersPipe', () => {
   it('should transform case flag', () => {
     const result$ = hearingAnswersPipe.transform(AnswerSource.CASE_FLAGS, of(STATE), 0);
     const caseFlags =
-      "<strong class='bold'>Jane Smith</strong>\n<ul><li>Sign Language Interpreter</li><li>Hearing Loop</li><li>Larger font size</li><li>Reading documents for customer</li><li>Sign Language Interpreter</li><li>Language Interpreter</li></ul><br>" +
-      "<strong class='bold'>DWP</strong>\n<ul><li>Physical access and facilities</li></ul><br>";
+      "<strong class='bold'>Jane Smith</strong>\n<ul><li>Sign Language Interpreter</li><li>Hearing Loop</li><li>Larger font size</li><li>Reading documents for customer</li><li>Sign Language Interpreter</li></ul><br>";
+    const expected = cold('(b|)', { b: caseFlags });
+    expect(result$).toBeObservable(expected);
+  });
+
+  it('should include active reasonable adjustments for the CYA answer source', () => {
+    const state = _.cloneDeep(STATE) as State;
+    state.hearingConditions.isHearingAmendmentsEnabled = true;
+    const partyDetails = state.hearingRequestToCompare.hearingRequestMainModel.partyDetails[0];
+    partyDetails.individualDetails.reasonableAdjustments = [];
+    partyDetails.individualDetails.interpreterLanguage = 'spa';
+    const serviceParty = state.hearingValues.serviceHearingValuesModel.parties.find((party) => party.partyID === 'P1');
+    serviceParty.individualDetails.reasonableAdjustments = [];
+    state.hearingValues.serviceHearingValuesModel.caseFlags.flags = [
+      {
+        partyId: 'P1',
+        partyName: 'Jane Smith',
+        flagId: 'RA0042',
+        flagDescription: 'Sign language interpreter required',
+        flagStatus: 'ACTIVE',
+      },
+      {
+        partyId: 'P1',
+        partyName: 'Jane Smith',
+        flagId: 'RA0042',
+        flagDescription: 'Sign language interpreter required',
+        flagStatus: 'ACTIVE',
+      },
+    ];
+
+    const result$ = hearingAnswersPipe.transform(AnswerSource.CASE_FLAGS_WITH_ACTIVE_REASONABLE_ADJUSTMENTS, of(state), 0);
+    const caseFlags = "<strong class='bold'>Jane Rogers</strong>\n<ul><li>Sign Language Interpreter</li></ul><br>";
     const expected = cold('(b|)', { b: caseFlags });
     expect(result$).toBeObservable(expected);
   });

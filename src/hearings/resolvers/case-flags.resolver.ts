@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { inject, Injectable } from '@angular/core';
 import { Router } from '@angular/router';
 import { Store } from '@ngrx/store';
 import { Observable, of } from 'rxjs';
@@ -36,4 +36,11 @@ export class CaseFlagsResolver extends ServiceIdResolverResolve {
       })
     );
   }
+}
+
+export function resolveLegacyAmendmentCaseFlags(): Observable<CaseFlagReferenceModel[] | null> {
+  const resolver = inject(CaseFlagsResolver);
+  return inject(Store)
+    .select(fromHearingStore.getHearingConditions)
+    .pipe(switchMap((conditions) => (conditions?.isHearingAmendmentsEnabled ? of(null) : resolver.resolve())));
 }

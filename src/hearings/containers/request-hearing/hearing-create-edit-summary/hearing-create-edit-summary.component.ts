@@ -1,4 +1,5 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
 import { FeatureToggleService } from '@hmcts/rpx-xui-common-lib';
 import { Store } from '@ngrx/store';
 import { ACTION, Mode } from '../../../models/hearings.enum';
@@ -23,9 +24,10 @@ export class HearingCreateEditSummaryComponent extends RequestHearingPageFlow im
   constructor(
     protected readonly hearingStore: Store<fromHearingStore.State>,
     protected readonly hearingsService: HearingsService,
-    protected readonly featureToggleService: FeatureToggleService
+    protected readonly featureToggleService: FeatureToggleService,
+    protected readonly route: ActivatedRoute
   ) {
-    super(hearingStore, hearingsService, featureToggleService);
+    super(hearingStore, hearingsService, featureToggleService, route);
   }
 
   ngOnInit(): void {

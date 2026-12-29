@@ -1,4 +1,5 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
 import { FeatureToggleService } from '@hmcts/rpx-xui-common-lib';
 import { Store } from '@ngrx/store';
 import * as _ from 'lodash';
@@ -35,9 +36,10 @@ export class HearingViewEditSummaryComponent extends RequestHearingPageFlow impl
   constructor(
     protected readonly hearingStore: Store<fromHearingStore.State>,
     protected readonly hearingsService: HearingsService,
-    protected readonly featureToggleService: FeatureToggleService
+    protected readonly featureToggleService: FeatureToggleService,
+    protected readonly route: ActivatedRoute
   ) {
-    super(hearingStore, hearingsService, featureToggleService);
+    super(hearingStore, hearingsService, featureToggleService, route);
   }
 
   private getInitialAndCurrentState(): Observable<[HearingRequestStateData, HearingRequestStateData]> {
@@ -66,7 +68,9 @@ export class HearingViewEditSummaryComponent extends RequestHearingPageFlow impl
     if (action === ACTION.VIEW_EDIT_REASON) {
       this.initialAndCurrentStates$ = this.getInitialAndCurrentState();
       this.initialAndCurrentStatesSubscription = this.initialAndCurrentStates$.pipe(take(1)).subscribe((state) => {
-        const stateChanged = !_.isEqual(state[0], state[1]);
+        const stateChanged =
+          !_.isEqual(state[0], state[1]) ||
+          !_.isEqual(this.hearingRequestMainModel, this.getRequestWithEffectivePartyAdjustments());
         if (stateChanged) {
           super.navigateAction(action);
         } else {

@@ -4,6 +4,8 @@ import { cold } from 'jasmine-marbles';
 import * as _ from 'lodash';
 import { of } from 'rxjs';
 import { caseFlagsRefData, initialState } from '../hearing.test.data';
+import { PartyDetailsModel } from '../models/partyDetails.model';
+import { ServiceHearingValuesModel } from '../models/serviceHearingValues.model';
 import { State } from '../store/reducers';
 import { CaseFlagAnswerConverter } from './case-flag.answer.converter';
 
@@ -39,35 +41,84 @@ describe('CaseFlagAnswerConverter', () => {
     expect(result$).toBeObservable(expected);
   });
 
-  it('should merge active adjustments by party ID and apply the interpreter fallback after merging', () => {
-    const state = _.cloneDeep(initialState.hearings) as State;
-    state.hearingConditions.isHearingAmendmentsEnabled = true;
-    const partyDetails = state.hearingRequestToCompare.hearingRequestMainModel.partyDetails[0];
-    partyDetails.individualDetails.reasonableAdjustments = [];
-    partyDetails.individualDetails.interpreterLanguage = 'spa';
-    const serviceParty = state.hearingValues.serviceHearingValuesModel.parties.find((party) => party.partyID === 'P1');
-    serviceParty.individualDetails.reasonableAdjustments = [];
-    state.hearingValues.serviceHearingValuesModel.caseFlags.flags = [
-      {
-        partyId: 'P1',
-        partyName: 'Jane Smith',
-        flagId: 'RA0042',
-        flagDescription: 'Sign language interpreter required',
-        flagStatus: 'ACTIVE',
-      },
-      {
-        partyId: 'P1',
-        partyName: 'Jane Smith',
-        flagId: 'RA0042',
-        flagDescription: 'Sign language interpreter required',
-        flagStatus: 'ACTIVE',
-      },
-    ];
+  describe('Check Your Answers', () => {
+    let state: State;
+    let draftParties: PartyDetailsModel[];
+    let serviceValues: ServiceHearingValuesModel;
+    let converter: CaseFlagAnswerConverter;
 
-    const cyaCaseFlagConverter = new CaseFlagAnswerConverter(router, true);
-    const result$ = cyaCaseFlagConverter.transformAnswer(of(state));
-    const caseFlags = "<strong class='bold'>Jane Rogers</strong>\n<ul><li>Sign Language Interpreter</li></ul><br>";
-    const expected = cold('(b|)', { b: caseFlags });
-    expect(result$).toBeObservable(expected);
+    beforeEach(() => {
+      state = _.cloneDeep(initialState.hearings);
+      draftParties = state.hearingRequest.hearingRequestMainModel.partyDetails;
+      serviceValues = state.hearingValues.serviceHearingValuesModel;
+      draftParties[0].individualDetails.lastName = 'Rogers';
+      draftParties[0].individualDetails.reasonableAdjustments = [];
+      draftParties[0].individualDetails.interpreterLanguage = undefined;
+      serviceValues.parties[0].individualDetails.reasonableAdjustments = [];
+      converter = new CaseFlagAnswerConverter(router, true);
+    });
+
+    it('preserves service adjustments and adds active case flags by party ID once', () => {
+      serviceValues.parties[0].individualDetails.reasonableAdjustments = ['RA0053'];
+      serviceValues.caseFlags.flags = serviceValues.caseFlags.flags.filter((flag) => flag.flagId === 'RA0042');
+
+      const result$ = converter.transformAnswer(of(state));
+
+      const expected =
+        "<strong class='bold'>Jane Rogers</strong>\n<ul><li>Hearing Loop</li><li>Sign Language Interpreter</li></ul><br>";
+      expect(result$).toBeObservable(cold('(b|)', { b: expected }));
+    });
+
+    it('suppresses the spoken-language interpreter row when sign-language support is active', () => {
+      draftParties[0].individualDetails.interpreterLanguage = 'spa';
+      serviceValues.caseFlags.flags = serviceValues.caseFlags.flags.filter((flag) => ['PF0015', 'RA0042'].includes(flag.flagId));
+
+      const result$ = converter.transformAnswer(of(state));
+
+      const expected = "<strong class='bold'>Jane Rogers</strong>\n<ul><li>Sign Language Interpreter</li></ul><br>";
+      expect(result$).toBeObservable(cold('(b|)', { b: expected }));
+    });
+
+    it('derives the spoken-language interpreter row from the language on the draft party', () => {
+      draftParties[0].individualDetails.interpreterLanguage = 'spa';
+      serviceValues.caseFlags.flags = serviceValues.caseFlags.flags
+        .filter((flag) => flag.flagId === 'RA0042')
+        .map((flag) => ({ ...flag, flagStatus: 'INACTIVE' }));
+
+      const result$ = converter.transformAnswer(of(state));
+
+      const expected = "<strong class='bold'>Jane Rogers</strong>\n<ul><li>Language Interpreter</li></ul><br>";
+      expect(result$).toBeObservable(cold('(b|)', { b: expected }));
+    });
+
+    it('shows an active adjustment for an organisation party', () => {
+      serviceValues.caseFlags.flags = serviceValues.caseFlags.flags.filter((flag) => flag.partyId === 'P2');
+
+      const result$ = converter.transformAnswer(of(state));
+
+      const expected = "<strong class='bold'>DWP</strong>\n<ul><li>Physical access and facilities</li></ul><br>";
+      expect(result$).toBeObservable(cold('(b|)', { b: expected }));
+    });
+
+    it('keeps adjustment rows for distinct parties with the same name', () => {
+      const [originalParty] = draftParties;
+      originalParty.individualDetails.reasonableAdjustments = ['RA0053'];
+      const sameNamedParty = {
+        ...originalParty,
+        partyID: 'P4',
+        individualDetails: { ...originalParty.individualDetails, reasonableAdjustments: [] },
+      };
+      state.hearingRequest.hearingRequestMainModel.partyDetails = [originalParty, sameNamedParty];
+      serviceValues.caseFlags.flags = serviceValues.caseFlags.flags
+        .filter((flag) => flag.flagId === 'RA0042')
+        .map((flag) => ({ ...flag, partyId: sameNamedParty.partyID }));
+
+      const result$ = converter.transformAnswer(of(state));
+
+      const expected =
+        "<strong class='bold'>Jane Rogers</strong>\n<ul><li>Hearing Loop</li></ul><br>" +
+        "<strong class='bold'>Jane Rogers</strong>\n<ul><li>Sign Language Interpreter</li></ul><br>";
+      expect(result$).toBeObservable(cold('(b|)', { b: expected }));
+    });
   });
 });

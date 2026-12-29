@@ -9,6 +9,7 @@ import { ACTION } from '../../models/hearings.enum';
 import { ServiceHearingValuesModel } from '../../models/serviceHearingValues.model';
 import { HearingsService } from '../../services/hearings.service';
 import * as fromHearingStore from '../../store';
+import { CaseFlagsUtils } from '../../utils/case-flags.utils';
 
 export abstract class RequestHearingPageFlow {
   private actionNavigated: boolean;
@@ -77,17 +78,42 @@ export abstract class RequestHearingPageFlow {
         );
         break;
       case ACTION.SUBMIT:
-        this.hearingStore.dispatch(new fromHearingStore.SubmitHearingRequest(this.hearingRequestMainModel));
+        this.hearingStore.dispatch(new fromHearingStore.SubmitHearingRequest(this.getRequestWithEffectivePartyAdjustments()));
         break;
       case ACTION.VIEW_EDIT_REASON:
         this.hearingStore.dispatch(new fromHearingStore.ViewEditSubmitHearingReason(this.hearingRequestMainModel));
         break;
       case ACTION.VIEW_EDIT_SUBMIT:
-        this.hearingStore.dispatch(new fromHearingStore.ViewEditSubmitHearingRequest(this.hearingRequestMainModel));
+        this.hearingStore.dispatch(
+          new fromHearingStore.ViewEditSubmitHearingRequest(this.getRequestWithEffectivePartyAdjustments())
+        );
         break;
       default:
         throw new Error('Invalid navigate action');
     }
+  }
+
+  protected getRequestWithEffectivePartyAdjustments(): HearingRequestMainModel {
+    const request = this.hearingRequestMainModel;
+    const caseFlagsRefData = this.route?.snapshot?.data?.caseFlags;
+    if (!Array.isArray(caseFlagsRefData) || !request?.partyDetails) {
+      return request;
+    }
+    const partyDetails = CaseFlagsUtils.getEffectivePartyAdjustments(
+      caseFlagsRefData,
+      request,
+      this.serviceHearingValuesModel
+    ).map(({ party, flagIds }) => {
+      if (!party.individualDetails) {
+        return party;
+      }
+      const existingFlagIds = new Set(party.individualDetails.reasonableAdjustments);
+      if (existingFlagIds.size === flagIds.length && flagIds.every((flagId) => existingFlagIds.has(flagId))) {
+        return party;
+      }
+      return { ...party, individualDetails: { ...party.individualDetails, reasonableAdjustments: flagIds } };
+    });
+    return { ...request, partyDetails };
   }
 
   public unsubscribe(): void {

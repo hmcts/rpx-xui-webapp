@@ -138,32 +138,16 @@ describe('HearingAnswersPipe', () => {
   });
 
   it('should include active reasonable adjustments for the CYA answer source', () => {
-    const state = _.cloneDeep(STATE) as State;
+    const state = _.cloneDeep(STATE);
     state.hearingConditions.isHearingAmendmentsEnabled = true;
-    const partyDetails = state.hearingRequestToCompare.hearingRequestMainModel.partyDetails[0];
+    const partyDetails = state.hearingRequest.hearingRequestMainModel.partyDetails[0];
     partyDetails.individualDetails.reasonableAdjustments = [];
-    partyDetails.individualDetails.interpreterLanguage = 'spa';
-    const serviceParty = state.hearingValues.serviceHearingValuesModel.parties.find((party) => party.partyID === 'P1');
-    serviceParty.individualDetails.reasonableAdjustments = [];
-    state.hearingValues.serviceHearingValuesModel.caseFlags.flags = [
-      {
-        partyId: 'P1',
-        partyName: 'Jane Smith',
-        flagId: 'RA0042',
-        flagDescription: 'Sign language interpreter required',
-        flagStatus: 'ACTIVE',
-      },
-      {
-        partyId: 'P1',
-        partyName: 'Jane Smith',
-        flagId: 'RA0042',
-        flagDescription: 'Sign language interpreter required',
-        flagStatus: 'ACTIVE',
-      },
-    ];
+    const serviceValues = state.hearingValues.serviceHearingValuesModel;
+    serviceValues.parties[0].individualDetails.reasonableAdjustments = [];
+    serviceValues.caseFlags.flags = serviceValues.caseFlags.flags.filter((flag) => flag.flagId === 'RA0042');
 
     const result$ = hearingAnswersPipe.transform(AnswerSource.CASE_FLAGS_WITH_ACTIVE_REASONABLE_ADJUSTMENTS, of(state), 0);
-    const caseFlags = "<strong class='bold'>Jane Rogers</strong>\n<ul><li>Sign Language Interpreter</li></ul><br>";
+    const caseFlags = "<strong class='bold'>Jane Smith</strong>\n<ul><li>Sign Language Interpreter</li></ul><br>";
     const expected = cold('(b|)', { b: caseFlags });
     expect(result$).toBeObservable(expected);
   });

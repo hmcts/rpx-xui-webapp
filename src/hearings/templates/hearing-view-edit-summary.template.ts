@@ -60,7 +60,7 @@ export const HEARING_VIEW_EDIT_SUMMARY_TEMPLATE: Section[] = [
       {
         id: 'caseFlags',
         answerTitle: 'Reasonable adjustments',
-        answerSource: AnswerSource.CASE_FLAGS,
+        answerSource: AnswerSource.CASE_FLAGS_WITH_ACTIVE_REASONABLE_ADJUSTMENTS,
         changeLink: '/hearings/request/hearing-requirements#linkAmendFlags',
         isAmendedSource: AnswerSource.REASONABLE_ADJUSTMENTS,
       },

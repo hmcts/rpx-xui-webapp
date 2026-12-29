@@ -24,9 +24,9 @@ Component({
   standalone: true,
   imports: [ExuiCommonLibModule],
   template: `<div class="search-location"><xuilib-search-venue [control]="control" [selectedLocations]="selected" />
-    <a href="#" (click)="add(); $event.preventDefault()"> Add location </a></div>
+    <button type="button" (click)="add()"> Add location </button></div>
     @for (venue of selected; track venue.epimms_id) {
-      <a href="#" [attr.data-venue-id]="venue.epimms_id"><span class="sr-only">Click to remove:</span> {{venue.court_name}}</a>
+      <button type="button" [attr.data-venue-id]="venue.epimms_id"><span class="sr-only">Click to remove:</span> {{venue.court_name}}</button>
     }`,
 })(VenueFixture);
 bootstrapApplication(VenueFixture, {

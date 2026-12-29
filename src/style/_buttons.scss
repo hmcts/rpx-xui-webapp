@@ -14,3 +14,35 @@
     color: govuk-colour('black');
   }
 }
+
+// Button that looks like a GOV.UK link (no visited state). Use for in-page
+// actions that do not navigate, in place of <a href="#"> (EXUI-3416).
+.xui-link-button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: inherit;
+  color: $govuk-link-colour;
+  cursor: pointer;
+  @include govuk-link-decoration;
+
+  &:hover {
+    @include govuk-link-hover-decoration;
+    color: $govuk-link-hover-colour;
+  }
+
+  &:focus {
+    @include govuk-focused-text;
+  }
+
+  &:active {
+    color: $govuk-link-active-colour;
+  }
+}
+
+// Filter tags rendered as buttons keep the pointer cursor of the link version.
+button.hmcts-filter__tag {
+  cursor: pointer;
+}

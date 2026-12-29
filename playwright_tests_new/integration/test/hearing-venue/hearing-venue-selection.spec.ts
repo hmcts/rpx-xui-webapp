@@ -39,7 +39,7 @@ test.describe('real hearing venue Material selection', { tag: ['@integration', '
       }
       const result = await new HearingsJourneyPage(page).setHearingVenue(createHearingJourneyModel());
       expect(result).toBe('Basingstoke County Court');
-      await expect(page.getByRole('link', { name: /^Click to remove:/ })).toHaveCount(2);
+      await expect(page.getByRole('button', { name: /^Click to remove:/ })).toHaveCount(2);
       await expect(page.locator('[data-venue-id="seed"]')).toHaveText('Click to remove: Seeded Court');
       await expect(page.locator('[data-venue-id="target"]')).toHaveText('Click to remove: Basingstoke County Court');
       await expect(page.locator('[data-venue-id="other"]')).toHaveCount(0);
@@ -59,6 +59,6 @@ test.describe('real hearing venue Material selection', { tag: ['@integration', '
     await expect(new HearingsJourneyPage(page).setHearingVenue(createHearingJourneyModel())).rejects.toThrow(
       'aria-activedescendant'
     );
-    await expect(page.getByRole('link', { name: /^Click to remove:/ })).toHaveCount(1);
+    await expect(page.getByRole('button', { name: /^Click to remove:/ })).toHaveCount(1);
   });
 });

@@ -17,7 +17,7 @@
         <td class="govuk-table__cell govuk-body govuk-!-font-size-19">{{ item.end | date: 'd MMMM yyyy' }}</td>
         <td class="govuk-table__cell">
           <span (click)="openManageLink(items, item)" [hidden]="!showAllocateRoleLink">
-            <a href="#" class="right_m" (click)="$event.preventDefault()">Manage</a
+            <button type="button" class="xui-link-button right_m">Manage</button
             ><span class="govuk-accordion-wa__icon" [ngClass]="{ plus: !item.open, minus: item.open }"></span>
           </span>
         </td>

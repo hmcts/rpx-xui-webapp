@@ -21,8 +21,8 @@ export function hearingVenueSelectionMarkup(
   </style>
   ${options.stalePanel ? '<div class="cdk-overlay-pane" style="top: -400px"><div role="listbox" id="unrelated-options"><button role="option">Basingstoke stale court</button></div></div>' : ''}
   ${options.unrelatedNoResults ? '<div class="cdk-overlay-pane" style="top: 0"><div role="listbox" id="unrelated-empty"><div role="option">No results found</div></div></div>' : ''}
-  <div class="search-location"><input id="searchVenueLocation" role="combobox"><a href="#"> Add location </a></div>
-  <div id="selected"><a href="#"><span class="sr-only">Click to remove:</span> Existing court</a></div>
+  <div class="search-location"><input id="searchVenueLocation" role="combobox"><button type="button"> Add location </button></div>
+  <div id="selected"><button type="button"><span class="sr-only">Click to remove:</span> Existing court</button></div>
   <script>
     const input = document.querySelector('input');
     let selected = '';
@@ -45,10 +45,10 @@ export function hearingVenueSelectionMarkup(
       pane.querySelector('button').addEventListener('click', selectVenue);
       input.addEventListener('keydown', event => { if (event.key === 'Enter') selectVenue(); }, { once: true });
     });
-    document.querySelector('.search-location a').addEventListener('click', (event) => {
+    document.querySelector('.search-location button').addEventListener('click', (event) => {
       event.preventDefault();
       if (!selected) return;
-      const tag = document.createElement('a'); tag.href = '#';
+      const tag = document.createElement('button'); tag.type = 'button';
       tag.innerHTML = '<span class="sr-only">Click to remove:</span> ' + selected;
       document.querySelector('#selected').appendChild(tag);
     });

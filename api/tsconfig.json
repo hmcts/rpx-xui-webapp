@@ -10,6 +10,6 @@
     "baseUrl": ".",
     "lib": ["es2017", "ES2021.String", "dom"]
   },
-  "include": ["**/*.ts", "../*.ts"],
+  "include": ["**/*.ts"],
   "exclude": ["**/*.spec.ts", "test/**"]
 }

@@ -53,7 +53,6 @@ const ACCESS_GRANTED_FIELD_ID = '[ACCESS_GRANTED]';
 const BASIC_ACCESS_GRANT = 'BASIC';
 const NON_STANDARD_ACCESS_PROCESSES = ['CHALLENGED', 'SPECIFIC'];
 const CASE_ACCESS_DENIED_STATUSES = new Set([403, 404]);
-const REQUIRED_PRL_COURT_ADMIN_ROLE = 'caseworker-privatelaw-courtadmin';
 const REQUIRED_PRL_LOCATION_ROLES = [
   'hearing-centre-admin',
   'hearing-centre-team-leader',
@@ -63,11 +62,6 @@ const REQUIRED_PRL_LOCATION_ROLES = [
 ] as const;
 
 function resolveHearingManagerPrimaryLocation(userDetails: UserDetailsResponse, jurisdictionId: string): string {
-  const roles = Array.isArray(userDetails.userInfo?.roles) ? userDetails.userInfo.roles : [];
-  if (!roles.includes(REQUIRED_PRL_COURT_ADMIN_ROLE)) {
-    throw new Error(`PRL hearings setup requires the signed-in user to have the ${REQUIRED_PRL_COURT_ADMIN_ROLE} IDAM role.`);
-  }
-
   const assignments = userDetails.roleAssignmentInfo ?? [];
   const hearingManagerLocations = Array.from(
     new Set(

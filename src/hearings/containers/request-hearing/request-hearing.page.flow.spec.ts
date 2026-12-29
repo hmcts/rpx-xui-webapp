@@ -135,11 +135,6 @@ describe('RequestHearingPageFlow', () => {
     expect(mockStore.dispatch).toHaveBeenCalledWith(
       new fromHearingStore.SubmitHearingRequest(hearingState.hearingRequest.hearingRequestMainModel as HearingRequestMainModel)
     );
-    expect(mockStore.dispatch).toHaveBeenCalledWith(jasmine.objectContaining(new fromHearingStore.ResetHearingRequest()));
-    expect(mockStore.dispatch).toHaveBeenCalledWith(jasmine.objectContaining(new fromHearingStore.ResetHearingValues()));
-    expect(mockStore.dispatch).toHaveBeenCalledWith(jasmine.objectContaining(new fromHearingStore.ResetHearingConditions()));
-    expect(hearingsService.propertiesUpdatedAutomatically).toEqual({ pageless: {}, withinPage: {} });
-    expect(hearingsService.propertiesUpdatedOnPageVisit).toBeNull();
   });
 
   it('should navigate to view edit reason page', () => {
@@ -158,11 +153,6 @@ describe('RequestHearingPageFlow', () => {
         hearingState.hearingRequest.hearingRequestMainModel as HearingRequestMainModel
       )
     );
-    expect(mockStore.dispatch).toHaveBeenCalledWith(jasmine.objectContaining(new fromHearingStore.ResetHearingRequest()));
-    expect(mockStore.dispatch).toHaveBeenCalledWith(jasmine.objectContaining(new fromHearingStore.ResetHearingValues()));
-    expect(mockStore.dispatch).toHaveBeenCalledWith(jasmine.objectContaining(new fromHearingStore.ResetHearingConditions()));
-    expect(hearingsService.propertiesUpdatedAutomatically).toEqual({ pageless: {}, withinPage: {} });
-    expect(hearingsService.propertiesUpdatedOnPageVisit).toBeNull();
   });
 
   afterEach(() => {

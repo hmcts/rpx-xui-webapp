@@ -1,19 +1,13 @@
 import { test, expect } from './fixtures';
-import { expectStatus } from './utils/apiTestUtils';
 import { createWorkAllocationActionFixture } from './utils/workAllocationActionFixture';
-import { runSeededAction } from './utils/workAllocationUtils';
+import { assertCancellationDenied, fetchOwnedTask, runSeededAction } from './utils/workAllocationUtils';
 
 const OWNED_TASK_ACTION_TEST_TIMEOUT_MS = 10 * 60_000;
 
 test.describe('Work allocation owned task actions', { tag: ['@svc-work-allocation', '@wa-action'] }, () => {
-  test('supports the owned task action lifecycle for a newly provisioned task', async ({ browserName }, testInfo) => {
-    void browserName;
-    test.skip(
-      !process.env.SERVICES_WA_WORKFLOW_API_URL && !process.env.WA_WORKFLOW_API_URL,
-      'Requires private Work Allocation workflow runtime configuration.'
-    );
+  test('supports the owned task action lifecycle for a newly provisioned task', async ({}, testInfo) => {
     testInfo.setTimeout(OWNED_TASK_ACTION_TEST_TIMEOUT_MS);
-    const fixture = await createWorkAllocationActionFixture();
+    const fixture = await test.step('Provision a new case and its unassigned task', () => createWorkAllocationActionFixture());
     const errors: unknown[] = [];
     const deps = {
       apiClient: fixture.client,
@@ -21,22 +15,21 @@ test.describe('Work allocation owned task actions', { tag: ['@svc-work-allocatio
       withXsrfFn: async (_role: string, fn: (headers: Record<string, string>) => Promise<void>) => fn(fixture.headers),
     };
     try {
-      const cancelResponse = await fixture.client.post(`workallocation/task/${fixture.taskId}/cancel`, {
-        data: {},
-        headers: fixture.headers,
-        throwOnError: false,
+      await test.step('Reject cancellation and leave the task unassigned', async () => {
+        const cancelResponse = await fixture.client.post(`workallocation/task/${fixture.taskId}/cancel`, {
+          data: {},
+          headers: fixture.headers,
+          throwOnError: false,
+        });
+        assertCancellationDenied(cancelResponse);
+        const task = await fetchOwnedTask(fixture.client, fixture);
+        expect(task.task_state).toBe('unassigned');
+        expect([undefined, null, '']).toContain(task.assignee);
       });
-      expectStatus(cancelResponse.status, [403]);
-      const afterCancel = await fixture.client.get(`workallocation/task/${fixture.taskId}`, { throwOnError: false });
-      expectStatus(afterCancel.status, [200]);
-      expect(afterCancel.data.task?.task_state).toBe('unassigned');
 
-      await runSeededAction('claim', () => fixture.taskId, deps);
-      await runSeededAction('unclaim', () => fixture.taskId, deps);
-      await runSeededAction('assign', () => fixture.taskId, deps);
-      await runSeededAction('unassign', () => fixture.taskId, deps);
-      await runSeededAction('claim', () => fixture.taskId, deps);
-      await runSeededAction('complete', () => fixture.taskId, deps);
+      for (const action of ['claim', 'unclaim', 'assign', 'unassign', 'claim', 'complete']) {
+        await test.step(`${action} and verify the task state`, () => runSeededAction(action, fixture, deps));
+      }
     } catch (error) {
       errors.push(error);
     }

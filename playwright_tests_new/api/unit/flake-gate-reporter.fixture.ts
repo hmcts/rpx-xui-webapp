@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 type FlakeGateResult = { status: string } | undefined;
 type FlakeGateReporterInstance = {
   onTestEnd: (testCase: unknown, result: unknown) => void;
-  onEnd: () => FlakeGateResult;
+  onEnd: (result: { status: string }) => FlakeGateResult;
 };
 
 const require = createRequire(import.meta.url);
@@ -13,10 +13,14 @@ const GATE_ENV_KEYS = ['PW_FLAKE_GATE', 'PW_MAX_FLAKY_TESTS', 'PW_MAX_FLAKY_RATE
 
 type RunOutcome = { output: string; exitCode: typeof process.exitCode; result: FlakeGateResult };
 
+type SkipScenario = { project: string; retryPasses?: boolean };
+
 export const runGate = (
   env: Partial<Record<(typeof GATE_ENV_KEYS)[number], string>>,
   flakyTests: number,
-  totalTests: number
+  totalTests: number,
+  skipScenario?: SkipScenario,
+  runStatus = 'passed'
 ): RunOutcome => {
   const savedEnv = Object.fromEntries(GATE_ENV_KEYS.map((key) => [key, process.env[key]]));
   const savedExitCode = process.exitCode;
@@ -38,7 +42,18 @@ export const runGate = (
         { status: 'passed', retry: flaky ? 1 : 0 }
       );
     }
-    const result = reporter.onEnd();
+    if (skipScenario) {
+      const testCase = {
+        id: 'skipped-test',
+        title: 'required scenario',
+        parent: { project: () => ({ name: skipScenario.project }) },
+      };
+      reporter.onTestEnd(testCase, { status: 'skipped', retry: 0 });
+      if (skipScenario.retryPasses) {
+        reporter.onTestEnd(testCase, { status: 'passed', retry: 1 });
+      }
+    }
+    const result = reporter.onEnd({ status: runStatus });
     return { output, exitCode: process.exitCode, result };
   } finally {
     process.stdout.write = savedWrite;

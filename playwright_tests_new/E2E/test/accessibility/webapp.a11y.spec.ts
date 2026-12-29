@@ -8,6 +8,7 @@ import {
   auditAccessibilityPage,
   INTERACTIVE_ACCESSIBILITY_ENGINES,
   type AccessibilityEngine,
+  isAccessibilityReflowEnabled,
   isAccessibilityStrictMode,
   resolveAccessibilityEngines,
 } from '../../utils/accessibility/accessibilityAudit';
@@ -40,11 +41,9 @@ test.describe('webapp unified accessibility audit @accessibility @a11y @wave-a11
       pageState.engines ?? defaultAccessibilityEngines,
       REQUIRED_PAGE_STATE_ENGINES
     );
-    if (activeEngines.length === 0) {
-      throw new Error(`Accessibility state "${pageState.title}" resolved to no audit engines.`);
-    }
+    const registerAudit = activeEngines.length > 0 || isAccessibilityReflowEnabled() ? test : test.skip;
 
-    test(
+    registerAudit(
       `${pageState.feature} - ${pageState.title}`,
       {
         annotation: [

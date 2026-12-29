@@ -95,15 +95,14 @@ function resolveDynamicOrganisationCacheKey(): string {
   return resolveDynamicOrganisationRunId({ maxLength: 80 });
 }
 
-function resolveCacheDir(): string {
+export function resolveDynamicOrganisationCacheDirectory(env: NodeJS.ProcessEnv = process.env): string {
   return (
-    firstNonEmpty(process.env.PW_DYNAMIC_ORGANISATION_CACHE_DIR) ??
-    path.join(process.cwd(), 'test-results', 'dynamic-organisations')
+    firstNonEmpty(env.PW_DYNAMIC_ORGANISATION_CACHE_DIR) ?? path.join(process.cwd(), 'test-results', 'dynamic-organisations')
   );
 }
 
 function resolveCachePath(cacheKey: string): string {
-  return path.join(resolveCacheDir(), `${cacheKey}.json`);
+  return path.join(resolveDynamicOrganisationCacheDirectory(), `${cacheKey}.json`);
 }
 
 function resolveDynamicOrganisationOptions(cacheKey: string): DynamicOrganisationProvisioningOptions {

@@ -25,38 +25,34 @@ export class CaseFlagAnswerConverter implements AnswerConverter {
         const partyDetails = state.hearingConditions?.isHearingAmendmentsEnabled
           ? state.hearingRequestToCompare.hearingRequestMainModel.partyDetails
           : state.hearingRequest.hearingRequestMainModel.partyDetails;
-        const partyDetailsWithActiveFlags = this.includeActiveReasonableAdjustments
-          ? this.mergeActiveReasonableAdjustmentsByPartyId(
-              partyDetails,
-              CaseFlagsUtils.displayCaseFlagsGroup(
-                state.hearingValues.serviceHearingValuesModel.caseFlags?.flags,
-                this.caseFlagsRefData,
-                CaseFlagType.REASONABLE_ADJUSTMENT
-              )
-            )
-          : partyDetails;
-        const partyWithFlags = CaseFlagsUtils.convertPartiesToPartyWithFlags(
-          this.caseFlagsRefData,
-          partyDetailsWithActiveFlags,
-          state.hearingValues.serviceHearingValuesModel.parties
-        );
+        let partiesWithFlags: { partyName: string; flags: CaseFlagReferenceModel[] }[];
         if (this.includeActiveReasonableAdjustments) {
-          partyWithFlags.forEach((flags, partyName) => {
-            partyWithFlags.set(
-              partyName,
-              flags.filter((flag, index) => flags.findIndex((candidate) => candidate.flagCode === flag.flagCode) === index)
-            );
-          });
+          const serviceParties = state.hearingValues.serviceHearingValuesModel.parties;
+          const activeReasonableAdjustments = CaseFlagsUtils.displayCaseFlagsGroup(
+            state.hearingValues.serviceHearingValuesModel.caseFlags?.flags,
+            this.caseFlagsRefData,
+            CaseFlagType.REASONABLE_ADJUSTMENT
+          );
+          partiesWithFlags = Array.from(
+            this.getPartyFlagsByPartyId(partyDetails, serviceParties, activeReasonableAdjustments).values()
+          );
+        } else {
+          const partyWithFlags = CaseFlagsUtils.convertPartiesToPartyWithFlags(
+            this.caseFlagsRefData,
+            partyDetails,
+            state.hearingValues.serviceHearingValuesModel.parties
+          );
+          partiesWithFlags = Array.from(partyWithFlags.entries()).map(([partyName, flags]) => ({ partyName, flags }));
         }
-        return partyWithFlags;
+        return partiesWithFlags;
       }),
       take(1),
-      map((partyWithFlags: Map<string, CaseFlagReferenceModel[]>) => {
+      map((partiesWithFlags: { partyName: string; flags: CaseFlagReferenceModel[] }[]) => {
         let result = '';
-        partyWithFlags.forEach((value, key) => {
-          if (value.length > 0) {
-            result += `<strong class='bold'>${key}</strong>\n<ul>`;
-            value.forEach((flag) => (result += `<li>${flag && flag.name ? flag.name : ''}</li>`));
+        partiesWithFlags.forEach(({ partyName, flags }) => {
+          if (flags.length > 0) {
+            result += `<strong class='bold'>${partyName}</strong>\n<ul>`;
+            flags.forEach((flag) => (result += `<li>${flag && flag.name ? flag.name : ''}</li>`));
             result += '</ul><br>';
           }
         });
@@ -65,11 +61,13 @@ export class CaseFlagAnswerConverter implements AnswerConverter {
     );
   }
 
-  private mergeActiveReasonableAdjustmentsByPartyId(
+  private getPartyFlagsByPartyId(
     partyDetails: PartyDetailsModel[],
+    serviceParties: PartyDetailsModel[],
     activeGroups: CaseFlagGroup[]
-  ): PartyDetailsModel[] {
+  ): Map<string, { partyName: string; flags: CaseFlagReferenceModel[] }> {
     const activeFlagIdsByPartyId = new Map<string, Set<string>>();
+    const activePartyNamesByPartyId = new Map<string, string>();
     activeGroups.forEach((group) => {
       group.partyFlags.forEach((flag) => {
         if (!flag.partyId || !flag.flagId) {
@@ -78,23 +76,55 @@ export class CaseFlagAnswerConverter implements AnswerConverter {
         const flagIds = activeFlagIdsByPartyId.get(flag.partyId) || new Set<string>();
         flagIds.add(flag.flagId);
         activeFlagIdsByPartyId.set(flag.partyId, flagIds);
+        if (flag.partyName && !activePartyNamesByPartyId.has(flag.partyId)) {
+          activePartyNamesByPartyId.set(flag.partyId, flag.partyName);
+        }
       });
     });
 
-    return partyDetails.map((party) => {
-      const activeFlagIds = activeFlagIdsByPartyId.get(party.partyID);
-      if (!activeFlagIds?.size || !party.individualDetails) {
-        return party;
+    const partyFlagsById = new Map<string, { partyName: string; flags: CaseFlagReferenceModel[] }>();
+    partyDetails.forEach((party) => {
+      const serviceParty = serviceParties.find((servicePartyValue) => servicePartyValue.partyID === party.partyID);
+      const activeFlagIds = Array.from(activeFlagIdsByPartyId.get(party.partyID) || []);
+      let partyName: string;
+      let flags: CaseFlagReferenceModel[];
+
+      if (party.individualDetails) {
+        const requestAdjustments = party.individualDetails.reasonableAdjustments || [];
+        const existingAdjustments = requestAdjustments.length
+          ? requestAdjustments
+          : serviceParty?.individualDetails?.reasonableAdjustments || [];
+        const partyWithActiveFlags = {
+          ...party,
+          individualDetails: {
+            ...party.individualDetails,
+            reasonableAdjustments: Array.from(new Set([...existingAdjustments, ...activeFlagIds])),
+          },
+        };
+        const convertedParty = CaseFlagsUtils.convertPartiesToPartyWithFlags(
+          this.caseFlagsRefData,
+          [partyWithActiveFlags],
+          serviceParties
+        );
+        const convertedEntry = Array.from(convertedParty.entries())[0];
+        if (!convertedEntry) {
+          return;
+        }
+        [partyName, flags] = convertedEntry;
+      } else {
+        partyName = serviceParty?.partyName || party.partyName || activePartyNamesByPartyId.get(party.partyID);
+        flags = activeFlagIds
+          .map((flagId) => CaseFlagsUtils.findFlagByFlagId(this.caseFlagsRefData, flagId))
+          .filter((flag) => flag !== null);
       }
-      return {
-        ...party,
-        individualDetails: {
-          ...party.individualDetails,
-          reasonableAdjustments: Array.from(
-            new Set([...(party.individualDetails.reasonableAdjustments || []), ...activeFlagIds])
-          ),
-        },
-      };
+
+      const uniqueFlags = flags.filter(
+        (flag, index) => flags.findIndex((candidate) => candidate.flagCode === flag.flagCode) === index
+      );
+      if (partyName && uniqueFlags.length > 0) {
+        partyFlagsById.set(party.partyID, { partyName, flags: uniqueFlags });
+      }
     });
+    return partyFlagsById;
   }
 }

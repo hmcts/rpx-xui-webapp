@@ -1,8 +1,12 @@
 import { expect, type FileChooser, type Locator, type Page } from '@playwright/test';
 
-export async function openFileChooserByKeyboard(page: Page, input: Locator): Promise<FileChooser> {
+export async function openFileChooserByKeyboard(
+  page: Page,
+  input: Locator,
+  { maxTabPresses = 60 }: { maxTabPresses?: number } = {}
+): Promise<FileChooser> {
   await expect(input).toBeVisible();
-  for (let attempt = 0; attempt < 60; attempt += 1) {
+  for (let attempt = 0; attempt < maxTabPresses; attempt += 1) {
     if (await input.evaluate((element) => element === document.activeElement)) break;
     await page.keyboard.press('Tab');
   }

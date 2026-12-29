@@ -1,8 +1,9 @@
 import { expect } from '@playwright/test';
-import type { ApiClient, ApiRequestOptions } from '@hmcts/playwright-common';
+import type { ApiClient, ApiRequestOptions, ApiResponsePayload } from '@hmcts/playwright-common';
 
 import { expectStatus, withRetry, withXsrf } from './apiTestUtils';
 import { expectTaskList } from './assertions';
+import { resolveHeader } from './nodeAppUtils';
 import type { Task, TaskListResponse, UserDetailsResponse } from './types';
 import { buildTaskSearchRequest, type SeededTaskResult } from './work-allocation';
 import type { ApiUserRole } from './auth';
@@ -199,17 +200,32 @@ export async function resolveWaCancellationTask(
   };
 }
 
-type TaskDetails = {
-  data?: { task?: TaskState; [key: string]: unknown };
-  status: number;
-  task?: TaskState;
+type OwnedTask = {
+  taskId: string;
+  caseReference: string;
 };
 
-export async function fetchTaskById(apiClient: WorkAllocationApiClient, id: string): Promise<TaskDetails> {
+export function assertCancellationDenied(response: Pick<ApiResponsePayload, 'status' | 'headers' | 'data'>): void {
+  expectStatus(response.status, [403]);
+  expect(resolveHeader(response.headers, 'content-type'), 'cancellation error media type').toMatch(
+    /^application\/json(?:\s*;|$)/i
+  );
+  expect(response.data, 'structured cancellation error').toEqual(
+    expect.objectContaining({ message: expect.stringMatching(/\S/) })
+  );
+}
+
+export async function fetchOwnedTask(apiClient: WorkAllocationApiClient, owned: OwnedTask): Promise<Task> {
   if (!apiClient.get) {
-    throw new Error('apiClient.get is required to fetch task by id');
+    throw new Error('apiClient.get is required to fetch the owned task');
   }
-  return apiClient.get(`workallocation/task/${id}`, { throwOnError: false }) as Promise<TaskDetails>;
+  const response = await apiClient.get<{ task: Task }>(`workallocation/task/${owned.taskId}`, { throwOnError: false });
+  expectStatus(response.status, [200]);
+  const task = response.data?.task;
+  expect(task, 'task readback is required').toBeDefined();
+  expect(task?.id, 'readback task ID').toBe(owned.taskId);
+  expect(task?.case_id, 'readback case reference').toBe(owned.caseReference);
+  return task!;
 }
 
 type TaskState = {
@@ -305,18 +321,15 @@ type SeededActionDeps = {
   withXsrfFn?: (role: ApiUserRole, fn: (headers: Record<string, string>) => Promise<void>) => Promise<void>;
 };
 
-export async function runSeededAction(action: string, getId: () => string, deps: SeededActionDeps): Promise<boolean> {
+export async function runSeededAction(action: string, owned: OwnedTask, deps: SeededActionDeps): Promise<boolean> {
   const withXsrfFn = deps.withXsrfFn ?? withXsrf;
-  const taskId = getId();
+  const { taskId } = owned;
 
   if (!taskId || taskId === '00000000-0000-0000-0000-000000000000') {
     throw new Error(`WA ${action} requires a real task id`);
   }
 
-  const before = await fetchTaskById(deps.apiClient, taskId);
-  expectStatus(before.status, [200]);
-  expect(before.data?.task, 'before task readback is required').toBeDefined();
-  const task = before.data!.task!;
+  const task = await fetchOwnedTask(deps.apiClient, owned);
   expect(['claim', 'assign', 'unclaim', 'unassign', 'complete', 'cancel']).toContain(action);
   expect(['assigned', 'unassigned']).toContain(task.task_state);
   if (action === 'claim') expect(task.task_state).toBe('unassigned');
@@ -340,9 +353,8 @@ export async function runSeededAction(action: string, getId: () => string, deps:
     });
     expectStatus(res.status, [200, 204]);
   });
-  const after = await fetchTaskById(deps.apiClient, taskId);
-  expectStatus(after.status, [200]);
-  assertStateTransition(action, before.data?.task, after.data?.task, deps.expectedAssignee);
+  const after = await fetchOwnedTask(deps.apiClient, owned);
+  assertStateTransition(action, task, after, deps.expectedAssignee);
   return true;
 }
 

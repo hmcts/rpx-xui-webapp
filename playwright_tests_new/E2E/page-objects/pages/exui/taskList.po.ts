@@ -1778,12 +1778,17 @@ export class TaskListPage extends Base {
     for (let attempt = 0; attempt < 2 && Date.now() < deadline; attempt += 1) {
       const remainingMs = Math.max(1_000, deadline - Date.now());
       const actionTimeoutMs = Math.max(250, Math.min(1_500, remainingMs));
-      const requestPromise = this.page.waitForRequest(requestMatcher, {
-        timeout: Math.min(5_000, remainingMs),
-      });
-      const pageErrorPromise = this.page.waitForEvent('pageerror', {
-        timeout: Math.min(2_000, remainingMs),
-      });
+      // Waiters can reject during the click or after a terminal click failure.
+      const requestPromise = this.page
+        .waitForRequest(requestMatcher, {
+          timeout: Math.min(5_000, remainingMs),
+        })
+        .catch(() => null);
+      const pageErrorPromise = this.page
+        .waitForEvent('pageerror', {
+          timeout: Math.min(2_000, remainingMs),
+        })
+        .catch(() => null);
 
       try {
         await targetButton.click({ noWaitAfter: true, timeout: actionTimeoutMs });
@@ -1799,10 +1804,7 @@ export class TaskListPage extends Base {
         }
       }
 
-      const [observedRequest, pageError] = await Promise.all([
-        requestPromise.catch(() => null),
-        pageErrorPromise.catch(() => null),
-      ]);
+      const [observedRequest, pageError] = await Promise.all([requestPromise, pageErrorPromise]);
       if (observedRequest) {
         return observedRequest;
       }

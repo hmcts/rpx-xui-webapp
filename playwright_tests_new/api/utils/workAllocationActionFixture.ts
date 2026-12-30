@@ -13,7 +13,7 @@ import {
 import type { Task } from './types';
 import workAllocationTarget from '../../../playwright-work-allocation-target.cjs';
 
-const { requireAatUrl, requireExuiUrl, resolveWorkAllocationTargetUrl } = workAllocationTarget;
+const { resolveWorkAllocationTargetUrl } = workAllocationTarget;
 
 const TASK_TYPE = 'newCaseTransferredToCourt';
 const AAT_WORKFLOW_URL = 'http://wa-workflow-api-aat.service.core-compute-aat.internal';
@@ -36,9 +36,54 @@ export function isWorkAllocationActorConfigError(error: unknown): boolean {
   return error instanceof FrameworkError && error.code === WA_FIXTURE_ACTOR_CONFIG_ERROR_CODE;
 }
 
-export function resolveActionWorkflowUrl(env: NodeJS.ProcessEnv = process.env): string {
-  const url = env.SERVICES_WA_WORKFLOW_API_URL?.trim() || env.WA_WORKFLOW_API_URL?.trim() || AAT_WORKFLOW_URL;
-  return requireAatUrl(url, 'workflow URL');
+type ActionEnvironment = 'aat' | 'demo';
+
+function resolveActionEnvironment(): ActionEnvironment {
+  const environment = process.env.TEST_ENV?.trim().toLowerCase() ?? 'aat';
+  if (environment !== 'aat' && environment !== 'demo') {
+    throw new Error('Owned WA fixture requires TEST_ENV=aat or TEST_ENV=demo.');
+  }
+  return environment;
+}
+
+export function requireActionServiceUrl(
+  value: string | undefined,
+  label: string,
+  environment: ActionEnvironment = resolveActionEnvironment()
+): string {
+  const url = new URL(value ?? '');
+  const publicService = url.protocol === 'https:' && url.hostname.endsWith(`.${environment}.platform.hmcts.net`);
+  const internalService =
+    url.protocol === 'http:' &&
+    new RegExp(`^[a-z0-9-]+-${environment}\\.service\\.core-compute-${environment}\\.internal$`).test(url.hostname);
+  if ((!publicService && !internalService) || url.username || url.password || url.port) {
+    throw new Error(`Owned WA fixture requires an approved ${environment.toUpperCase()} ${label}.`);
+  }
+  return url.origin;
+}
+
+export function requireExuiUrl(value: string | undefined, environment: ActionEnvironment = resolveActionEnvironment()): string {
+  const url = new URL(value ?? '');
+  if (
+    environment === 'aat' &&
+    url.protocol === 'https:' &&
+    /^xui-webapp-pr-\d+\.preview\.platform\.hmcts\.net$/.test(url.hostname) &&
+    !url.username &&
+    !url.password &&
+    !url.port
+  )
+    return url.origin;
+  return requireActionServiceUrl(value, 'EXUI URL', environment);
+}
+
+export async function resolveActionWorkflowUrl(
+  env: NodeJS.ProcessEnv = process.env,
+  environment: ActionEnvironment = resolveActionEnvironment()
+): Promise<string> {
+  const override = env.SERVICES_WA_WORKFLOW_API_URL?.trim() || env.WA_WORKFLOW_API_URL?.trim();
+  const url = override || (environment === 'aat' ? AAT_WORKFLOW_URL : undefined);
+  if (url) return requireActionServiceUrl(url, 'workflow URL', environment);
+  throw new Error('WA fixture requires private workflow runtime configuration.');
 }
 
 export function requireOwnedActionTask(task: Task, caseReference: string, taskName: string): string {
@@ -167,9 +212,6 @@ export function requireAuthenticatedUser(userDetails: ActionUserDetails, expecte
 }
 
 function listCourtAdminCourts(userDetails: ActionUserDetails): string[] {
-  if (!userDetails.userInfo?.roles?.includes('caseworker-privatelaw-courtadmin')) {
-    throw actorConfigError('WA fixture actor requires the PRL court-admin IDAM role.');
-  }
   const assignments = userDetails.roleAssignmentInfo ?? [];
   return [
     ...new Set(
@@ -254,13 +296,14 @@ export function memoiseActionActorReadiness(
 }
 
 export async function createWorkAllocationActionFixture(assigneeUserIdentifier?: string) {
+  const environment = resolveActionEnvironment();
   const configuration = resolvePrlHearingsCaseSetupConfig();
-  const baseUrl = requireExuiUrl(resolveWorkAllocationTargetUrl(process.env, sessionConfig.urls.exuiDefaultUrl));
+  const baseUrl = requireExuiUrl(resolveWorkAllocationTargetUrl(process.env, sessionConfig.urls.exuiDefaultUrl), environment);
   const s2sUrl = new URL(configuration.s2sUrl ?? '');
-  requireAatUrl(s2sUrl.toString(), 'S2S URL');
-  requireAatUrl(configuration.ccdDataStoreUrl, 'CCD URL');
-  requireAatUrl(configuration.prlCosApiUrl, 'PRL URL');
-  const workflowUrl = resolveActionWorkflowUrl();
+  requireActionServiceUrl(s2sUrl.toString(), 'S2S URL', environment);
+  requireActionServiceUrl(configuration.ccdDataStoreUrl, 'CCD URL', environment);
+  requireActionServiceUrl(configuration.prlCosApiUrl, 'PRL URL', environment);
+  const workflowUrl = await resolveActionWorkflowUrl(process.env, environment);
   const userIdentifier = 'WA_TASK_ADMIN';
   const credentials = resolveRuntimeUserCredentialsForIdentifier(userIdentifier);
   if (!credentials) throw actorConfigError(`WA fixture selected identity ${userIdentifier} has no configured credentials.`);

@@ -276,6 +276,7 @@
     "crypto": false
   },
   "resolutions": {
+    "@angular-devkit/build-angular/http-proxy-middleware": "4.2.2",
     "archiver-utils@npm:^2.1.0": "npm:5.0.2",
     "archiver-utils@npm:^3.0.4": "npm:5.0.2",
     "unzipper@npm:^0.10.11": "npm:0.12.5",

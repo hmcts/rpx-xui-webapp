@@ -156,7 +156,7 @@ export class CaseFlagsUtils {
     caseFlagsRefData: CaseFlagReferenceModel[],
     hearingRequest: HearingRequestMainModel,
     serviceHearingValues: ServiceHearingValuesModel
-  ): { party: PartyDetailsModel; partyName: string; flagIds: string[] }[] {
+  ): { party: PartyDetailsModel; partyName: string; flagIds: string[]; hasActiveLanguageInterpreter: boolean }[] {
     const matchingHearingValues = HearingsUtils.checkHearingCaseConsistency(hearingRequest, serviceHearingValues)
       ? serviceHearingValues
       : undefined;
@@ -164,10 +164,15 @@ export class CaseFlagsUtils {
     const flagsByPartyId = new Map<string, PartyFlagsDisplayModel[]>();
 
     for (const flag of activeFlags) {
-      if (flag.partyId && flag.displayPath.includes(CaseFlagType.REASONABLE_ADJUSTMENT)) {
-        const partyFlags = flagsByPartyId.get(flag.partyId) ?? [];
+      // PCS can return partyID. The ExUI API usually exposes it as partyId.
+      const partyId = flag.partyId || flag.partyID;
+      if (
+        partyId &&
+        (flag.displayPath.includes(CaseFlagType.REASONABLE_ADJUSTMENT) || flag.flagId === this.LANGUAGE_INTERPRETER_FLAG_ID)
+      ) {
+        const partyFlags = flagsByPartyId.get(partyId) ?? [];
         partyFlags.push(flag);
-        flagsByPartyId.set(flag.partyId, partyFlags);
+        flagsByPartyId.set(partyId, partyFlags);
       }
     }
 
@@ -179,9 +184,10 @@ export class CaseFlagsUtils {
         : party.partyName || serviceParty?.partyName || party.organisationDetails?.name || partyFlags[0]?.partyName;
       const flagIds = new Set(this.getPartyAdjustmentIds(party, serviceParty));
       partyFlags.forEach((flag) => flagIds.add(flag.flagId));
-      // The spoken-language interpreter row is derived from interpreterLanguage on the summary.
+      // The spoken-language flag is displayed separately from the submitted adjustments.
       flagIds.delete(this.LANGUAGE_INTERPRETER_FLAG_ID);
-      return { party, partyName, flagIds: Array.from(flagIds) };
+      const hasActiveLanguageInterpreter = partyFlags.some((flag) => flag.flagId === this.LANGUAGE_INTERPRETER_FLAG_ID);
+      return { party, partyName, flagIds: Array.from(flagIds), hasActiveLanguageInterpreter };
     });
   }
 

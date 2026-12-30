@@ -23,12 +23,17 @@ export class CaseFlagAnswerConverter implements AnswerConverter {
         const serviceHearingValues = state.hearingValues.serviceHearingValuesModel;
         if (this.includeActiveReasonableAdjustments) {
           return CaseFlagsUtils.getEffectivePartyAdjustments(this.caseFlagsRefData, request, serviceHearingValues).map(
-            ({ party, partyName, flagIds }) => ({
-              partyName,
-              flags: CaseFlagsUtils.addLanguageFlagIfMissing(flagIds, party.individualDetails)
-                .map((flagId) => CaseFlagsUtils.findFlagByFlagId(this.caseFlagsRefData, flagId))
-                .filter((flag) => flag !== null),
-            })
+            ({ party, partyName, flagIds, hasActiveLanguageInterpreter }) => {
+              const displayFlagIds = hasActiveLanguageInterpreter
+                ? [...flagIds, CaseFlagsUtils.LANGUAGE_INTERPRETER_FLAG_ID]
+                : CaseFlagsUtils.addLanguageFlagIfMissing(flagIds, party.individualDetails);
+              return {
+                partyName,
+                flags: displayFlagIds
+                  .map((flagId) => CaseFlagsUtils.findFlagByFlagId(this.caseFlagsRefData, flagId))
+                  .filter((flag) => flag !== null),
+              };
+            }
           );
         }
         const partyDetails = state.hearingConditions?.isHearingAmendmentsEnabled

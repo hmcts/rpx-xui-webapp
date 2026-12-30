@@ -69,9 +69,22 @@ describe('CaseFlagAnswerConverter', () => {
       expect(result$).toBeObservable(cold('(b|)', { b: expected }));
     });
 
-    it('suppresses the spoken-language interpreter row when sign-language support is active', () => {
+    it('shows both active interpreter flags when the service supplies partyID', () => {
       draftParties[0].individualDetails.interpreterLanguage = 'spa';
-      serviceValues.caseFlags.flags = serviceValues.caseFlags.flags.filter((flag) => ['PF0015', 'RA0042'].includes(flag.flagId));
+      serviceValues.caseFlags.flags = serviceValues.caseFlags.flags
+        .filter((flag) => ['PF0015', 'RA0042'].includes(flag.flagId))
+        .map(({ partyId, ...flag }) => ({ ...flag, partyID: partyId }));
+
+      const result$ = converter.transformAnswer(of(state));
+
+      const expected =
+        "<strong class='bold'>Jane Rogers</strong>\n<ul><li>Sign Language Interpreter</li><li>Language Interpreter</li></ul><br>";
+      expect(result$).toBeObservable(cold('(b|)', { b: expected }));
+    });
+
+    it('shows only sign-language support when the interpreter language is set for that flag alone', () => {
+      draftParties[0].individualDetails.interpreterLanguage = 'bfi';
+      serviceValues.caseFlags.flags = serviceValues.caseFlags.flags.filter((flag) => flag.flagId === 'RA0042');
 
       const result$ = converter.transformAnswer(of(state));
 

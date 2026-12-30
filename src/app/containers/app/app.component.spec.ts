@@ -1,6 +1,7 @@
 import { fakeAsync, tick } from '@angular/core/testing';
 import { RoutesRecognized } from '@angular/router';
 import { of, throwError } from 'rxjs';
+import { Logout, StopIdleSessionTimeout } from '../../store';
 import { AppComponent } from './app.component';
 
 describe('AppComponent', () => {
@@ -124,11 +125,12 @@ describe('AppComponent', () => {
     );
   });
 
-  it('timeoutNotificationEventHandler signout', () => {
+  it('clears the idle warning and dispatches logout when the idle timer expires', () => {
     const spyModal = spyOn(appComponent, 'updateTimeoutModal');
     appComponent.timeoutNotificationEventHandler({ eventType: 'sign-out' });
     expect(spyModal).toHaveBeenCalledWith('0 seconds', false);
-    expect(store.dispatch).toHaveBeenCalledTimes(2);
+    expect(timeoutNotificationService.close).toHaveBeenCalledOnceWith();
+    expect(store.dispatch.calls.allArgs()).toEqual([[new StopIdleSessionTimeout()], [new Logout()]]);
   });
 
   it('timeoutNotificationEventHandler updateTimeoutModal', () => {

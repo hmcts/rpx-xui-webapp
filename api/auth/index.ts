@@ -1,5 +1,6 @@
 import { AUTH, AuthOptions, SessionMetadata, oauth2, oidc, xuiNode } from '@hmcts/rpx-xui-node-lib';
 import { CookieOptions, NextFunction, Response } from 'express';
+import * as moment from 'moment-timezone';
 import { authenticationReadinessMiddleware, isStrategyReady, prepareAuthentication } from './startup';
 import { getConfigValue, showFeature } from '../configuration';
 import {
@@ -163,17 +164,19 @@ export const getXuiNodeMiddleware = () => {
     ssoLogoutURL: `${idamWebUrl}/o/endSession`,
   };
 
-  const baseStoreOptions = {
-    cookie: {
-      httpOnly: true,
-      sameSite: 'Lax',
-      secure: showFeature(FEATURE_SECURE_COOKIE_ENABLED),
-    },
+  const cookie = {
+    httpOnly: true,
+    sameSite: 'Lax',
+    secure: showFeature(FEATURE_SECURE_COOKIE_ENABLED),
+  };
+  const baseStoreOptions: SessionMetadata = {
+    cookie,
+    getAuthenticatedSessionExpiry: (signedInAt) => moment.tz(signedInAt, 'Europe/London').add(1, 'day').startOf('day').valueOf(),
     name: 'xui-webapp',
     resave: false,
     saveUninitialized: false,
     secret: getConfigValue(SESSION_SECRET),
-  } as SessionMetadata;
+  };
 
   const redisStoreOptions = {
     redisStore: {

@@ -1017,6 +1017,11 @@ def runPreviewPlaywrightSuites(boolean previewAccessibilityOnly, boolean include
 
 withPipeline(type, product, component) {
 
+    onPR {
+        // Give every benchmark run the full image build.
+        env.NO_SKIP_IMG_BUILD = "true"
+    }
+
     if (hearingsPoolOnly && !(env.BRANCH_NAME ?: '').startsWith('PR-')) {
         error('RUN_PRL_HEARINGS_POOL is supported on PR jobs only; use the profile launcher locally.')
     }

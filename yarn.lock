@@ -3354,6 +3354,24 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@hmcts/pw-reporter@file:.yarn/reporter-pilot/pw-reporter.tgz::locator=rpx-exui%40workspace%3A.":
+  version: 1.1.8-hmcts.1
+  resolution: "@hmcts/pw-reporter@file:.yarn/reporter-pilot/pw-reporter.tgz#.yarn/reporter-pilot/pw-reporter.tgz::hash=503b2b&locator=rpx-exui%40workspace%3A."
+  dependencies:
+    ansi-to-html: "npm:^0.7.2"
+    express: "npm:^5.0.0"
+    fs-extra: "npm:^11.1.1"
+    lodash: "npm:^4.17.21"
+    open: "npm:^11.0.0"
+    picocolors: "npm:^1.0.0"
+    portfinder: "npm:^1.0.32"
+    serve-static: "npm:^2.0.0"
+  bin:
+    pw-reporter-evidence: lib/check-evidence.js
+  checksum: 10/dd7ceba17f395121b187562ac0657a2d759ac224fd108270f52f6f47f802dee6b72fc4acd64c452014ed2c32b4688aad032b2211165438fa7aec375f896e9a09
+  languageName: node
+  linkType: hard
+
 "@hmcts/rpx-xui-common-lib@npm:3.2.31":
   version: 3.2.31
   resolution: "@hmcts/rpx-xui-common-lib@npm:3.2.31"
@@ -12694,7 +12712,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"express@npm:^5.2.1, express@npm:^5.3.0":
+"express@npm:^5.0.0, express@npm:^5.2.1, express@npm:^5.3.0":
   version: 5.3.0
   resolution: "express@npm:5.3.0"
   dependencies:
@@ -19719,6 +19737,7 @@ __metadata:
     "@hmcts/nodejs-healthcheck": "npm:^1.8.6"
     "@hmcts/playwright-common": "npm:1.1.8"
     "@hmcts/properties-volume": "npm:^1.4.1"
+    "@hmcts/pw-reporter": "file:.yarn/reporter-pilot/pw-reporter.tgz"
     "@hmcts/rpx-xui-common-lib": "npm:3.2.31"
     "@hmcts/rpx-xui-node-lib": "npm:2.30.36"
     "@microsoft/applicationinsights-web": "npm:^3.4.3"
@@ -20217,7 +20236,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"serve-static@npm:^2.2.0":
+"serve-static@npm:^2.0.0, serve-static@npm:^2.2.0":
   version: 2.2.1
   resolution: "serve-static@npm:2.2.1"
   dependencies:

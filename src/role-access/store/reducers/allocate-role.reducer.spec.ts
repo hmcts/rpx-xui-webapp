@@ -95,6 +95,26 @@ describe('Allocate Role Reducer', () => {
         const state = fromReducer.allocateRoleReducer(initialState, action);
         expect(state.allocateTo).toEqual(AllocateTo.ALLOCATE_TO_ME);
       });
+
+      it('clears the previously selected person when switching to self-allocation', () => {
+        const currentState = {
+          ...fromReducer.allocateRoleInitialState,
+          roleCategory: RoleCategory.ENFORCEMENT,
+          state: AllocateRoleState.CHOOSE_ALLOCATE_TO,
+          allocateTo: AllocateTo.ALLOCATE_TO_ANOTHER_PERSON,
+          person: { id: '111111', name: 'Test user', domain: RoleCategory.ENFORCEMENT },
+        };
+        const action = new fromActions.ChooseAllocateToAndGo({
+          allocateTo: AllocateTo.ALLOCATE_TO_ME,
+          allocateRoleState: AllocateRoleState.CHOOSE_DURATION,
+        });
+
+        const state = fromReducer.allocateRoleReducer(currentState, action);
+
+        expect(state.person).toBeNull();
+        expect(state.allocateTo).toBe(AllocateTo.ALLOCATE_TO_ME);
+        expect(state.state).toBe(AllocateRoleState.CHOOSE_DURATION);
+      });
     });
 
     describe('ChoosePersonAndGo action', () => {

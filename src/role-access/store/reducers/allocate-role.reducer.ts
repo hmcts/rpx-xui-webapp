@@ -1,4 +1,4 @@
-import { Actions, AllocateRoleState, AllocateRoleStateData, DurationOfRole } from '../../models';
+import { Actions, AllocateRoleState, AllocateRoleStateData, AllocateTo, DurationOfRole } from '../../models';
 import { AllocateRoleAction, AllocateRoleActionTypes } from '../actions';
 
 export const allocateRoleInitialState: AllocateRoleStateData = {
@@ -63,6 +63,7 @@ export function allocateRoleReducer(currentState = allocateRoleInitialState, act
       return {
         ...currentState,
         allocateTo: action.payload.allocateTo,
+        person: action.payload.allocateTo === AllocateTo.ALLOCATE_TO_ME ? null : currentState.person,
         state: action.payload.allocateRoleState,
       };
     }

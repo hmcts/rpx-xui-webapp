@@ -228,6 +228,9 @@ export class AllocateRoleHomeComponent implements OnInit, OnDestroy {
               case RoleCategory.ADMIN:
                 this.store.dispatch(new fromFeature.AllocateRoleChangeNavigation(AllocateRoleState.CHOOSE_ROLE));
                 break;
+              case RoleCategory.ENFORCEMENT:
+                this.store.dispatch(new fromFeature.AllocateRoleChangeNavigation(AllocateRoleState.CHOOSE_ALLOCATE_TO));
+                break;
               default:
                 throw new Error('Invalid user type');
             }
@@ -238,6 +241,19 @@ export class AllocateRoleHomeComponent implements OnInit, OnDestroy {
                 this.store.dispatch(new fromFeature.AllocateRoleChangeNavigation(AllocateRoleState.SEARCH_PERSON));
                 break;
               case Actions.Allocate:
+                if (this.roleCategory === RoleCategory.ENFORCEMENT) {
+                  switch (this.allocateTo) {
+                    case AllocateTo.ALLOCATE_TO_ME:
+                      this.store.dispatch(new fromFeature.AllocateRoleChangeNavigation(AllocateRoleState.CHOOSE_ALLOCATE_TO));
+                      break;
+                    case AllocateTo.ALLOCATE_TO_ANOTHER_PERSON:
+                      this.store.dispatch(new fromFeature.AllocateRoleChangeNavigation(AllocateRoleState.SEARCH_PERSON));
+                      break;
+                    default:
+                      throw new Error('Invalid allocate to');
+                  }
+                  break;
+                }
                 if (this.hasUserRole(UserRole.Judicial)) {
                   switch (this.roleCategory) {
                     case RoleCategory.JUDICIAL:

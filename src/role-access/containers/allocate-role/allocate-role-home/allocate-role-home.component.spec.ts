@@ -193,6 +193,47 @@ describe('AllocateRoleHomeComponent', () => {
       expect(storeDispatchMock).toHaveBeenCalledWith(new fromStore.AllocateRoleChangeNavigation(AllocateRoleState.CHOOSE_ROLE));
     });
 
+    describe('when allocating an Enforcement role', () => {
+      beforeEach(() => {
+        component.action = Actions.Allocate;
+        component.roleCategory = RoleCategory.ENFORCEMENT;
+        component.userRoleNames = [UserRole.Admin];
+      });
+
+      it('returns from person search to the assignee choice', () => {
+        component.navigationCurrentState = AllocateRoleState.SEARCH_PERSON;
+        component.allocateTo = AllocateTo.ALLOCATE_TO_ANOTHER_PERSON;
+
+        component.navigationHandler(navEvent);
+
+        expect(storeDispatchMock).toHaveBeenCalledWith(
+          new fromStore.AllocateRoleChangeNavigation(AllocateRoleState.CHOOSE_ALLOCATE_TO)
+        );
+      });
+
+      it('returns from duration to person search when allocating to another person', () => {
+        component.navigationCurrentState = AllocateRoleState.CHOOSE_DURATION;
+        component.allocateTo = AllocateTo.ALLOCATE_TO_ANOTHER_PERSON;
+
+        component.navigationHandler(navEvent);
+
+        expect(storeDispatchMock).toHaveBeenCalledWith(
+          new fromStore.AllocateRoleChangeNavigation(AllocateRoleState.SEARCH_PERSON)
+        );
+      });
+
+      it('returns from duration to the assignee choice when allocating to yourself', () => {
+        component.navigationCurrentState = AllocateRoleState.CHOOSE_DURATION;
+        component.allocateTo = AllocateTo.ALLOCATE_TO_ME;
+
+        component.navigationHandler(navEvent);
+
+        expect(storeDispatchMock).toHaveBeenCalledWith(
+          new fromStore.AllocateRoleChangeNavigation(AllocateRoleState.CHOOSE_ALLOCATE_TO)
+        );
+      });
+    });
+
     it('on CHOOSE_DURATION page when reallocate user', () => {
       component.navigationCurrentState = AllocateRoleState.CHOOSE_DURATION;
       component.action = Actions.Reallocate;

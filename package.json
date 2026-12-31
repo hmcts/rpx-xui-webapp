@@ -185,6 +185,7 @@
     "@eslint/js": "^9.39.5",
     "@faker-js/faker": "^9.2.0",
     "@hmcts/playwright-common": "1.1.8",
+    "@hmcts/pw-reporter": "file:playwright_tests_new/common/reporters/pilot/pw-reporter.tgz",
     "@pact-foundation/pact": "^15.0.1",
     "@pact-foundation/pact-node": "^10.18.0",
     "@playwright/test": "1.66.0",

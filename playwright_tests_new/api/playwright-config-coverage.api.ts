@@ -235,6 +235,39 @@ test.describe('Playwright config coverage', { tag: '@svc-internal' }, () => {
     expect(nodeApiProject?.workers).toBe(2);
   });
 
+  test('registers the AAT pilot after the evidence producer and retains Odhín', () => {
+    const pilotReporter = './playwright_tests_new/common/reporters/pilot/pw-reporter-pilot.cjs';
+    const odhinReporter = './playwright_tests_new/common/reporters/odhin-adaptive.reporter.cjs';
+    const eventsReporter = './playwright_tests_new/common/reporters/events.reporter.cjs';
+    const names = (config: { reporter: Array<[string, unknown?]> }) => config.reporter.map(([reporter]) => reporter);
+    expect(names(buildIntegrationConfig({ CI: 'true' }))).not.toContain(pilotReporter);
+    expect(names(buildIntegrationConfig({ CI: 'true', PW_REPORTER_PILOT: 'true', PW_INTEGRATION_ODHIN: 'false' }))).not.toContain(
+      pilotReporter
+    );
+    expect(
+      names(
+        buildIntegrationConfig({ CI: 'true', PW_REPORTER_PILOT: 'true', TEST_URL: 'https://manage-case.demo.platform.hmcts.net' })
+      )
+    ).not.toContain(pilotReporter);
+
+    const commit = 'abcdef0123456789abcdef0123456789abcdef01';
+    const config = buildIntegrationConfig({
+      CI: 'true',
+      PW_REPORTER_PILOT: 'true',
+      TEST_ENV: 'aat',
+      BUILD_NUMBER: '451',
+      JOB_NAME: 'fixture/integration',
+      GIT_COMMIT: commit,
+      PLAYWRIGHT_JSON_OUTPUT: 'separate-ci-evidence/result.json',
+    });
+    expect(names(config).indexOf(pilotReporter)).toBeGreaterThan(names(config).indexOf(eventsReporter));
+    expect(names(config).indexOf(odhinReporter)).toBeGreaterThan(names(config).indexOf(pilotReporter));
+    expect(getReporterTuple(config.reporter, pilotReporter)).toEqual([
+      pilotReporter,
+      { eventFile: 'separate-ci-evidence/events.ndjson', build: 'fixture/integration#451', commit },
+    ]);
+  });
+
   test('all suites reject focused tests locally and in CI', async () => {
     for (const env of [{ CI: undefined }, { CI: 'true' }]) {
       expect(buildConfig(env).forbidOnly).toBe(true);

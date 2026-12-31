@@ -13,6 +13,10 @@ const identityPoolRegistry = require('./playwright_tests_new/common/identityPool
 const { resolveConfiguredSessionPoolCapacities, resolveConfiguredPoolIdentities } = identityPoolRegistry;
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { capWorkerCountForParallelSuites } = require('./playwright-worker-cap.cjs');
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { resolveEventsPath } = require('./playwright_tests_new/common/analytics/events.cjs');
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { resolveBuildId } = require('./playwright_tests_new/common/analytics/trace.cjs');
 
 const temporaryProbePattern = '**/_tmp_*.spec.ts';
 const resolveLocalWorktreeTestIgnorePatterns = (rootDir = process.cwd()) => {
@@ -222,6 +226,21 @@ const buildConfig = (env = process.env) => {
     './playwright_tests_new/common/reporters/events.reporter.cjs',
     { outputFolder: odhinOutputFolder, repository: 'rpx-xui-webapp', suite: 'integration' },
   ]);
+  if (
+    enableOdhinReporter &&
+    env.PW_REPORTER_PILOT === 'true' &&
+    targetEnv.toLowerCase() === 'aat' &&
+    baseUrl === defaultBaseUrl
+  ) {
+    reporter.push([
+      './playwright_tests_new/common/reporters/pilot/pw-reporter-pilot.cjs',
+      {
+        eventFile: resolveEventsPath(env, { outputFolder: odhinOutputFolder }),
+        build: resolveBuildId(env),
+        commit: env.GIT_COMMIT,
+      },
+    ]);
+  }
   if (resolveFlag(env.PW_ENABLE_PERFETTO, true)) {
     reporter.push(['perfetto', { outputFile: resolvePerfettoOutputFile(env) }]);
   }

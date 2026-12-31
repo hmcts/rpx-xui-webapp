@@ -40,6 +40,11 @@ properties([
         description: 'Manual diagnostic-only integration shard override, for example 1/2. Leave empty for PR timing runs because shard reports are split.'
       ),
       booleanParam(
+        name: 'RUN_PW_REPORTER_PILOT',
+        defaultValue: false,
+        description: 'Run one AAT integration profile with Odhín and PW Reporter on the same attempts. Available on pilot branches.'
+      ),
+      booleanParam(
         name: 'PLAYWRIGHT_IGNORE_GLOBAL_EXCLUDES',
         defaultValue: false,
         description: 'Bypass Key Vault-backed Playwright global exclusions for a verification run that is fixing an excluded test.'
@@ -68,6 +73,14 @@ def vault     = "rpx"
 def channel   = '#xui-pipeline'
 
 def configuredPlaywrightEnvironment = (params.TEST_ENV ?: 'aat').trim().toLowerCase()
+def pwReporterPilot = params.RUN_PW_REPORTER_PILOT == true
+def pwReporterPilotDir = 'functional-output/tests/playwright-integration/pw-reporter-pilot'
+def pwReporterPilotBranch = 'test/pw-reporter-aat-pilot'
+def sourceBranch = env.CHANGE_BRANCH ?: env.BRANCH_NAME
+if (sourceBranch == pwReporterPilotBranch && !pwReporterPilot) {
+    echo 'PW Reporter pilot branch is idle. Select RUN_PW_REPORTER_PILOT for a manual AAT build.'
+    return
+}
 
 def configurePlaywrightEnvironment = {
     def targetEnvironment = configuredPlaywrightEnvironment
@@ -415,6 +428,19 @@ def resolveIntegrationRunConfigs = {
     return runConfigs
 }
 
+def validatePwReporterPilot = {
+    if (configuredPlaywrightEnvironment != 'aat' || env.BRANCH_NAME == 'master' || sourceBranch != pwReporterPilotBranch) {
+        error("The PW Reporter pilot requires AAT on the ${pwReporterPilotBranch} branch.")
+    }
+    def configurations = resolveIntegrationRunConfigs()
+    if (configurations.size() != 1 || configurations[0].shard || params.INTEGRATION_PW_SHARD?.trim()) {
+        error('The PW Reporter pilot requires one unsharded integration profile.')
+    }
+    if (!(configurations[0].workers ==~ /[1-9][0-9]?/)) {
+        error('The PW Reporter pilot requires a positive worker count of up to two digits.')
+    }
+}
+
 def runPlaywrightIntegrationProfileMatrix = {
     def failures = []
     def matrixFailure = null
@@ -422,6 +448,9 @@ def runPlaywrightIntegrationProfileMatrix = {
     def runConfigs = resolveIntegrationRunConfigs()
     def suiteResultsDir = 'functional-output/tests/playwright-integration/test-results'
     dir(suiteResultsDir) { deleteDir() }
+    if (pwReporterPilot) {
+        dir(pwReporterPilotDir) { deleteDir() }
+    }
     runConfigs.each { runConfig ->
         dir(runConfig.reportDir) { deleteDir() }
     }
@@ -432,6 +461,10 @@ def runPlaywrightIntegrationProfileMatrix = {
             def outputDir = runConfigs.size() == 1 ? suiteResultsDir : "${runConfig.reportDir}/test-results"
             def outcome = 'interrupted'
             def runnerCompleted = false
+            def pilotEnvironment = pwReporterPilot ? [
+                'PW_REPORTER_PILOT=true',
+                'PW_ODHIN_FORCE_EXIT_ON_COMPLETION=false'
+            ] : []
             sh "rm -f -- '${sessionConfigCompleteFile}'"
             try {
                 withEnv([
@@ -444,7 +477,7 @@ def runPlaywrightIntegrationProfileMatrix = {
                   "FUNCTIONAL_TESTS_WORKERS=${runConfig.workers}",
                   "PW_INTEGRATION_SESSION_CONFIGURATION_COMPLETE_FILE=${sessionConfigCompleteFile}",
                   "PLAYWRIGHT_IGNORE_GLOBAL_EXCLUDES=${params.PLAYWRIGHT_IGNORE_GLOBAL_EXCLUDES ? 'true' : 'false'}"
-                ]) {
+                ] + pilotEnvironment) {
                   yarnBuilder.yarn("test:playwright:integration:raw -- --workers=${runConfig.workers}${runConfig.shardArg}")
                 }
                 runnerCompleted = true
@@ -527,6 +560,43 @@ def runPlaywrightIntegrationProfileMatrix = {
             def message = "Integration landing report publication: ${reportingFailure.getMessage()}"
             failures << message
             echo "[playwright-integration] ${message}"
+        }
+        if (pwReporterPilot) {
+            try {
+                def pilotReceipt = "${pwReporterPilotDir}/pilot-receipt.json"
+                if (fileExists(pilotReceipt)) {
+                    archiveArtifacts(allowEmptyArchive: false, artifacts: pilotReceipt)
+                }
+                assertHtmlReportExists(pwReporterPilotDir, 'index.html')
+                steps.sh """
+                    node -e '
+                        try {
+                            const receipt = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
+                            if (receipt.reportReady !== true || !Number.isSafeInteger(receipt.attempts) || receipt.attempts < 1) {
+                                throw new Error();
+                            }
+                        } catch {
+                            console.error("PW Reporter pilot did not record a complete report.");
+                            process.exitCode = 1;
+                        }
+                    ' '${pilotReceipt}'
+                """
+                publishHTML([
+                    allowMissing         : false,
+                    alwaysLinkToLastBuild: false,
+                    keepAll              : true,
+                    reportDir            : pwReporterPilotDir,
+                    reportFiles          : 'index.html',
+                    reportName           : 'Playwright Integration PW Reporter Pilot'
+                ])
+            } catch (Exception pilotReportFailure) {
+                if (matrixFailure == null && pilotReportFailure instanceof org.jenkinsci.plugins.workflow.steps.FlowInterruptedException) {
+                    throw pilotReportFailure
+                }
+                def message = "PW Reporter pilot report publication: ${pilotReportFailure.getMessage()}"
+                failures << message
+                echo "[playwright-integration] ${message}"
+            }
         }
     }
     if (failures) {
@@ -673,7 +743,11 @@ static LinkedHashMap<String, Object> secret(String secretName, String envVar) {
 }
 
 withNightlyPipeline(type, product, component) {
-    enableSlackNotifications(channel)
+    if (pwReporterPilot) {
+        validatePwReporterPilot()
+    } else {
+        enableSlackNotifications(channel)
+    }
     configurePlaywrightEnvironment()
     loadVaultSecrets(secrets)
     env.PW_CIVIL_CASE_FLAGS_COURT_STAFF_ALIAS = 'CIVIL_COURT_STAFF'
@@ -767,6 +841,22 @@ withNightlyPipeline(type, product, component) {
         recordPlaywrightLoadEvent('Lint report publish', 'finish')
      }
     afterSuccess('fullFunctionalTest') {
+      if (pwReporterPilot) {
+        def pilotReports = resolveIntegrationRunConfigs().collect { run ->
+            [suite: 'Integration', path: "${run.reportDir}/ci-evidence/playwright.json"]
+        }
+        stage('Playwright Integration Tests') {
+            try {
+                recordPlaywrightLoadEvent('Integration', 'start')
+                runPlaywrightIntegrationProfileMatrix()
+            } finally {
+                writeNightlyBuildSummary(pilotReports)
+                recordPlaywrightLoadEvent('Integration', 'finish')
+                archivePlaywrightDiagnostics()
+            }
+        }
+        return
+      }
       def failureSummary = load 'scripts/notify-playwright-failures.groovy'
       def failureReports = [
           [suite: 'API', path: 'functional-output/tests/playwright-api/odhin-report/ci-evidence/playwright.json'],

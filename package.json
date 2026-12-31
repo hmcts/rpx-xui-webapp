@@ -30,6 +30,8 @@
     "lint:api:fix": "node ./node_modules/eslint/bin/eslint.js --fix api",
     "lint:prettier": "node ./node_modules/prettier/bin/prettier.cjs -c .",
     "lint:prettier:fix": "node ./node_modules/prettier/bin/prettier.cjs -w .",
+    "lint:staged": "git diff --cached --name-only --diff-filter=ACMR -z | xargs -0 node ./node_modules/prettier/bin/prettier.cjs --ignore-unknown --check",
+    "lint:staged:fix": "git diff --cached --name-only --diff-filter=ACMR -z | xargs -0 node ./node_modules/prettier/bin/prettier.cjs --ignore-unknown --write",
     "lint:reporting:scripts": "node --check scripts/publish-api-coverage.cjs && node --check scripts/ensure-load-profile-report.js && node --check scripts/ensure-odhin-report.js && node --check scripts/playwright-load-event.js && node --check scripts/playwright-load-monitor.js && node --check scripts/run-playwright-accessibility.cjs && node --check scripts/run-playwright-a11y.cjs && node --check scripts/run-playwright-smoke.cjs && node --check scripts/run-playwright-wave-a11y.cjs && node --check scripts/verify-playwright-browsers.js",
     "prepare": "husky install",
     "pact-stub": "$(find . -name pact-stub-service | grep -e 'bin/pact-stub-service$' | head -n 1) ./api/test/pact/pacts/ --port 8080",

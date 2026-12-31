@@ -31,6 +31,8 @@ const DATA_LOSS_TEST_TAGS = ['@e2e', '@e2e-case-flags', '@e2e-civil-data-loss', 
 const DATA_LOSS_TEST_TIMEOUT_MS = resolvePositiveInt(process.env.PW_CIVIL_DATA_LOSS_TEST_TIMEOUT_MS, 35 * 60_000);
 const missingCivilConfig = getCivilLipMediationApiMissingConfiguration({ allowMissingCitizenUsers: true });
 
+// Diagnostic PR: run the enabled Civil regression on master for comparison with PR #5834.
+// This comment-only change triggers CI; no EXUI-5542 changes are included.
 test.describe('Civil Create Case Flag data loss regression', { tag: DATA_LOSS_TEST_TAGS }, () => {
   test.describe.configure({ timeout: DATA_LOSS_TEST_TIMEOUT_MS });
 

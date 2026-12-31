@@ -10,6 +10,15 @@ const DEFAULT_CASE_DETAILS_FETCH_WAIT_TIMEOUT_MS = 60_000;
 const DEFAULT_CCD_EVENT_TRIGGER_WAIT_INTERVAL_MS = 3_000;
 const DEFAULT_BUSINESS_PROCESS_WAIT_INTERVAL_MS = 3_000;
 
+export class CivilBusinessProcessTimeoutError extends Error {
+  constructor(caseNumber: string, event: string, timeoutMs: number, lastStatus: string) {
+    super(
+      `Civil business process did not finish for case ${caseNumber} after ${timeoutMs}ms (${event}). Last status: ${lastStatus}`
+    );
+    this.name = 'CivilBusinessProcessTimeoutError';
+  }
+}
+
 export async function fetchCaseDetailsViaApi(page: Page, caseNumber: string): Promise<CcdCaseDetails> {
   const path = `data/internal/cases/${encodeURIComponent(caseNumber)}`;
   const deadline = Date.now() + DEFAULT_CASE_DETAILS_FETCH_WAIT_TIMEOUT_MS;
@@ -137,7 +146,7 @@ export async function waitForFinishedCivilBusinessProcess(
   config: CivilApiConfig,
   idamToken: string,
   caseNumber: string,
-  options: { timeoutMs?: number } = {}
+  options: { event: string; timeoutMs?: number }
 ): Promise<void> {
   const timeoutMs = options.timeoutMs ?? resolveCivilServiceBusinessProcessWaitTimeoutMs();
   const deadline = Date.now() + timeoutMs;
@@ -164,7 +173,7 @@ export async function waitForFinishedCivilBusinessProcess(
       incidentMessage = body.incidentMessage ?? '';
       lastStatus = body.businessProcess?.status ?? 'unknown';
       if (incidentMessage) {
-        throw new Error(`Civil business process failed for case ${caseNumber}: ${incidentMessage}`);
+        throw new Error(`Civil business process for ${options.event} failed for case ${caseNumber}: ${incidentMessage}`);
       }
       if (lastStatus === 'FINISHED') {
         return;
@@ -173,12 +182,13 @@ export async function waitForFinishedCivilBusinessProcess(
       lastStatus = `HTTP ${response.status()}`;
     }
 
-    await page.waitForTimeout(DEFAULT_BUSINESS_PROCESS_WAIT_INTERVAL_MS);
+    const remainingMs = deadline - Date.now();
+    if (remainingMs > 0) {
+      await page.waitForTimeout(Math.min(DEFAULT_BUSINESS_PROCESS_WAIT_INTERVAL_MS, remainingMs));
+    }
   }
 
-  throw new Error(
-    `Civil business process did not finish for case ${caseNumber} after ${timeoutMs}ms. Last status: ${lastStatus}`
-  );
+  throw new CivilBusinessProcessTimeoutError(caseNumber, options.event, timeoutMs, lastStatus);
 }
 
 function isRetryableCaseDetailsFetchStatus(status: number): boolean {

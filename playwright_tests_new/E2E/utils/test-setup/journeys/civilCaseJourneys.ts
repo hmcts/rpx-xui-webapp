@@ -103,7 +103,9 @@ export async function createCivilLipCaseInMediationViaApi(options: {
   });
   const caseNumber = resolveCaseNumberFromCivilResponse(createClaimResponse);
 
-  await waitForFinishedCivilBusinessProcess(options.page, config, tokens.claimantIdamToken, caseNumber);
+  await waitForFinishedCivilBusinessProcess(options.page, config, tokens.claimantIdamToken, caseNumber, {
+    event: 'create LiP claim',
+  });
 
   await submitCivilCitizenEvent({
     page: options.page,
@@ -115,7 +117,9 @@ export async function createCivilLipCaseInMediationViaApi(options: {
     s2sToken: tokens.s2sToken,
     context: 'issue Civil LiP claim after payment',
   });
-  await waitForFinishedCivilBusinessProcess(options.page, config, tokens.claimantIdamToken, caseNumber);
+  await waitForFinishedCivilBusinessProcess(options.page, config, tokens.claimantIdamToken, caseNumber, {
+    event: 'issue Civil LiP claim after payment',
+  });
 
   await assignCivilCaseRoleToUser({
     page: options.page,
@@ -135,7 +139,9 @@ export async function createCivilLipCaseInMediationViaApi(options: {
     s2sToken: tokens.s2sToken,
     context: 'submit defendant response',
   });
-  await waitForFinishedCivilBusinessProcess(options.page, config, tokens.defendantIdamToken, caseNumber);
+  await waitForFinishedCivilBusinessProcess(options.page, config, tokens.defendantIdamToken, caseNumber, {
+    event: 'submit defendant response',
+  });
 
   await submitCivilCitizenEvent({
     page: options.page,
@@ -147,7 +153,9 @@ export async function createCivilLipCaseInMediationViaApi(options: {
     s2sToken: tokens.s2sToken,
     context: 'submit claimant response to defence',
   });
-  await waitForFinishedCivilBusinessProcess(options.page, config, tokens.claimantIdamToken, caseNumber);
+  await waitForFinishedCivilBusinessProcess(options.page, config, tokens.claimantIdamToken, caseNumber, {
+    event: 'submit claimant response to defence',
+  });
 
   const caseDetails = await waitForCivilLipMediationCaseDetails({
     page: options.page,

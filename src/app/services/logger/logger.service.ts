@@ -73,7 +73,6 @@ export class LoggerService implements ILoggerService {
     this.monitoringService.logEvent(message);
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   public warn(message: any, ...additional: any[]): void {
     const formattedMessage = this.getMessage(message);
     this.ngxLogger.warn(formattedMessage);

@@ -10,7 +10,7 @@ import {
   TimeoutNotificationsService,
 } from '@hmcts/rpx-xui-common-lib';
 import { select, Store } from '@ngrx/store';
-import { combineLatest, fromEvent, merge, Subscription, debounceTime } from 'rxjs';
+import { combineLatest, fromEvent, merge, Subscription, debounceTime, timer } from 'rxjs';
 import { propsExist } from '../../../../api/lib/objectUtilities';
 import { SessionStorageService } from '../../services';
 import { environment as config } from '../../../environments/environment';
@@ -40,6 +40,8 @@ export class AppComponent implements OnInit, OnDestroy {
   private cookieBannerEnabled: boolean = false;
   public subscription: Subscription;
   private foregroundSessionSubscription: Subscription;
+  private sessionExpiryCheck: Subscription;
+  private hasAuthenticatedSession = false;
   private pageReloading: boolean = false;
   private timeoutNotificationServiceInitialised: boolean = false;
   private idleModalDisplayTimeInMilliseconds: number;
@@ -98,6 +100,7 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   public ngOnDestroy() {
+    this.hasAuthenticatedSession = false;
     if (this.cookieBannerEnabledSubscription) {
       this.cookieBannerEnabledSubscription.unsubscribe();
     }
@@ -109,6 +112,7 @@ export class AppComponent implements OnInit, OnDestroy {
     if (this.foregroundSessionSubscription) {
       this.foregroundSessionSubscription.unsubscribe();
     }
+    this.sessionExpiryCheck?.unsubscribe();
   }
 
   public handleCookieBannerFeatureToggle(): void {
@@ -146,6 +150,8 @@ export class AppComponent implements OnInit, OnDestroy {
    */
   public userDetailsHandler(ldClientId: string, userDetails: UserDetails) {
     if (userDetails?.userInfo) {
+      this.hasAuthenticatedSession = true;
+      this.scheduleSessionExpiryCheck(userDetails.sessionTimeout?.authenticatedSessionExpiresAt);
       this.initializeFeature(userDetails.userInfo, ldClientId);
       console.log('userDetailsHandler initialiseFeature is complete for user ' + userDetails.userInfo?.email);
       this.initialisationSyncService.initialisationComplete();
@@ -264,11 +270,7 @@ export class AppComponent implements OnInit, OnDestroy {
         return;
       }
       case 'keep-alive': {
-        this.authService.keepAlive().subscribe({
-          error: () => {
-            this.loggerService.log('Failed to call /auth/keepalive');
-          },
-        });
+        this.checkSession('Failed to call /auth/keepalive');
         return;
       }
       default: {
@@ -278,16 +280,43 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   public revalidateSessionOnForeground(): void {
+    this.checkSession('Failed to revalidate session after returning to app. Leaving user on current page.');
+  }
+
+  private scheduleSessionExpiryCheck(expiresAt?: number): void {
+    this.sessionExpiryCheck?.unsubscribe();
+    if (typeof expiresAt === 'number' && Number.isFinite(expiresAt)) {
+      this.sessionExpiryCheck = timer(Math.max(0, expiresAt - Date.now())).subscribe(() => {
+        this.checkSession('Failed to check the session at its expiry time.');
+      });
+    }
+  }
+
+  private checkSession(errorMessage: string): void {
     this.authService.keepAlive().subscribe({
       next: (isAuthenticated) => {
-        if (!isAuthenticated) {
-          this.loggerService.log('Session invalid after returning to app.');
+        if (isAuthenticated === false) {
+          this.handleEndedSession();
         }
       },
-      error: () => {
-        this.loggerService.log('Failed to revalidate session after returning to app. Leaving user on current page.');
-      },
+      error: () => this.loggerService.log(errorMessage),
     });
+  }
+
+  private handleEndedSession(): void {
+    if (!this.hasAuthenticatedSession) {
+      this.loggerService.log('Session invalid after returning to app.');
+      return;
+    }
+
+    this.hasAuthenticatedSession = false;
+    this.sessionExpiryCheck?.unsubscribe();
+    if (this.timeoutNotificationServiceInitialised) {
+      this.timeoutNotificationsService.close();
+    }
+    this.updateTimeoutModal('0 seconds', false);
+    this.sessionStorageService.setItem('redirectUrl', window.location.pathname);
+    this.authService.loginRedirect();
   }
 
   /**
@@ -311,6 +340,8 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   public signOutHandler() {
+    this.hasAuthenticatedSession = false;
+    this.sessionExpiryCheck?.unsubscribe();
     this.timeoutNotificationsService.close();
     this.store.dispatch(new fromRoot.StopIdleSessionTimeout());
     this.store.dispatch(new fromRoot.Logout());

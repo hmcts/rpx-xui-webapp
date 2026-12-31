@@ -1,10 +1,16 @@
 import { fakeAsync, tick } from '@angular/core/testing';
 import { RoutesRecognized } from '@angular/router';
-import { of, throwError } from 'rxjs';
+import { EMPTY, of, throwError } from 'rxjs';
+import type { UserDetails } from '../../models';
 import { Logout, StopIdleSessionTimeout } from '../../store';
 import { AppComponent } from './app.component';
 
 describe('AppComponent', () => {
+  const signedInUser: UserDetails = {
+    canShareCases: false,
+    sessionTimeout: { idleModalDisplayTime: 10, totalIdleTime: 50 },
+    userInfo: { id: '1', uid: '1', forename: '', surname: '', email: '', active: true, roles: ['caseworker'] },
+  };
   let environmentService;
   let appComponent: AppComponent;
   let store: any;
@@ -28,6 +34,7 @@ describe('AppComponent', () => {
       'initialise',
       'close',
     ]);
+    timeoutNotificationService.notificationOnChange.and.returnValue(EMPTY);
     featureToggleService = jasmine.createSpyObj('FeatureToggleService', ['isEnabled', 'getValue', 'initialize']);
     cookieService = jasmine.createSpyObj('CookieService', ['deleteCookieByPartialMatch', 'checkCookie']);
     loggerService = jasmine.createSpyObj('LoggerService', ['enableCookies', 'log']);
@@ -153,6 +160,49 @@ describe('AppComponent', () => {
     expect(authService.keepAlive).toHaveBeenCalled();
     expect(spyModal).not.toHaveBeenCalled();
   });
+
+  it('sends an open signed-in tab to login once when a keep-alive confirms the session ended', () => {
+    appComponent.userDetailsHandler('clientId', signedInUser);
+    appComponent.updateTimeoutModal('2 seconds', true);
+    authService.keepAlive.and.returnValue(of(false));
+
+    appComponent.timeoutNotificationEventHandler({ eventType: 'keep-alive' });
+    appComponent.revalidateSessionOnForeground();
+
+    expect(authService.loginRedirect).toHaveBeenCalledOnceWith();
+    expect(timeoutNotificationService.close).toHaveBeenCalledOnceWith();
+    expect(sessionStorageService.setItem).toHaveBeenCalledWith('redirectUrl', window.location.pathname);
+    expect(appComponent.timeoutModalConfig.isVisible).toBe(false);
+  });
+
+  it('checks the session at the server deadline even while the user stays on the page', fakeAsync(() => {
+    appComponent.userDetailsHandler('clientId', {
+      ...signedInUser,
+      sessionTimeout: { ...signedInUser.sessionTimeout, authenticatedSessionExpiresAt: Date.now() + 1000 },
+    });
+    authService.keepAlive.and.returnValue(of(false));
+
+    tick(999);
+    expect(authService.keepAlive).not.toHaveBeenCalled();
+    expect(authService.loginRedirect).not.toHaveBeenCalled();
+    tick(1);
+
+    expect(authService.keepAlive).toHaveBeenCalledOnceWith();
+    expect(authService.loginRedirect).toHaveBeenCalledOnceWith();
+  }));
+
+  it('allows an active user to stay on the page when a deadline check has a transport error', fakeAsync(() => {
+    appComponent.userDetailsHandler('clientId', {
+      ...signedInUser,
+      sessionTimeout: { ...signedInUser.sessionTimeout, authenticatedSessionExpiresAt: Date.now() + 1000 },
+    });
+    authService.keepAlive.and.returnValue(throwError(() => new Error('keepalive failed')));
+
+    tick(1000);
+
+    expect(authService.keepAlive).toHaveBeenCalledOnceWith();
+    expect(authService.loginRedirect).not.toHaveBeenCalled();
+  }));
 
   it('revalidateSessionOnForeground does not redirect when keepalive reports unauthenticated', () => {
     authService.keepAlive.and.returnValue(of(false));

@@ -276,6 +276,8 @@ describe('Index', () => {
     });
 
     it('should successfully return user details with roles and permissions', async () => {
+      const authenticatedSessionExpiresAt = Date.parse('2026-07-15T23:00:00Z');
+      const roleSessionTimeout = { idleModalDisplayTime: 10, totalIdleTime: 20, pattern: 'caseworker' };
       const mockRoleAssignmentInfo = [
         {
           jurisdiction: 'IA',
@@ -288,6 +290,7 @@ describe('Index', () => {
       ];
 
       req.session = {
+        authenticatedSessionExpiresAt,
         passport: {
           user: {
             userinfo: {
@@ -312,14 +315,10 @@ describe('Index', () => {
 
       sandbox.stub(userUtils, 'userDetailsValid').returns(true);
       const getConfigStub = sandbox.stub(config, 'getConfigValue');
-      getConfigStub.withArgs('sessionTimeouts').returns([{ roleId: 'caseworker', idleMinutes: 20 }]);
+      getConfigStub.withArgs('sessionTimeouts').returns([roleSessionTimeout]);
       getConfigStub.withArgs('caseSharePermissions').returns('pui-case-manager,pui-organisation-manager');
 
-      sandbox.stub(nodeLib, 'getUserSessionTimeout').returns({
-        idleModalDisplayTime: 10,
-        totalIdleTime: 20,
-        pattern: 'caseworker',
-      });
+      sandbox.stub(nodeLib, 'getUserSessionTimeout').returns(roleSessionTimeout);
       sandbox.stub(utils, 'containsDangerousCode').returns(false);
 
       await getUserDetails(req, res, next);
@@ -329,9 +328,7 @@ describe('Index', () => {
 
       // Verify the response structure and values
       expect(callArgs).to.have.property('canShareCases', true);
-      expect(callArgs).to.have.property('sessionTimeout');
-      // The actual sessionTimeout will be what getUserSessionTimeout returns
-      expect(callArgs.sessionTimeout).to.exist;
+      expect(callArgs.sessionTimeout).to.deep.equal({ ...roleSessionTimeout, authenticatedSessionExpiresAt });
       expect(callArgs).to.have.property('roleAssignmentInfo');
       expect(callArgs).to.have.property('userInfo');
       expect(callArgs.userInfo).to.include({

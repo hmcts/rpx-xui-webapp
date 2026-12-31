@@ -1,0 +1,50 @@
+version: 1.0-preview-1
+steps:
+  - id: pull-base
+    cmd: docker pull --platform linux/amd64 hmctsprod.azurecr.io/base/node:24-alpine
+    when: ['-']
+    retries: 3
+    retryDelay: 5
+
+  # Scope the cache to the deployable image tag so PRs have separate caches.
+  # The first build and builds after cache expiry can install from scratch.
+  - id: pull-dependencies-cache
+    cmd: docker pull --platform linux/amd64 {{REGISTRY_NAME}}.azurecr.io/{{CI_IMAGE_TAG}}-dependencies
+    when: ['-']
+    ignoreErrors: true
+
+  - id: dependencies
+    build: >
+      -t {{REGISTRY_NAME}}.azurecr.io/{{CI_IMAGE_TAG}}-dependencies
+      --cache-from {{REGISTRY_NAME}}.azurecr.io/{{CI_IMAGE_TAG}}-dependencies
+      --platform linux/amd64
+      --target dependencies
+      .
+    when:
+      - pull-base
+      - pull-dependencies-cache
+    timeout: 7200
+    retries: 3
+    retryDelay: 5
+
+  - id: runtime
+    build: >
+      -t {{REGISTRY_NAME}}.azurecr.io/{{CI_IMAGE_TAG}}
+      --cache-from {{REGISTRY_NAME}}.azurecr.io/{{CI_IMAGE_TAG}}-dependencies
+      --platform linux/amd64
+      --target runtime
+      .
+    when:
+      - dependencies
+    timeout: 7200
+    retries: 3
+    retryDelay: 5
+
+  - id: push-images
+    push:
+      - '{{REGISTRY_NAME}}.azurecr.io/{{CI_IMAGE_TAG}}'
+      - '{{REGISTRY_NAME}}.azurecr.io/{{CI_IMAGE_TAG}}-dependencies'
+    when:
+      - runtime
+    retries: 3
+    retryDelay: 5

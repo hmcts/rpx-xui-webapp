@@ -156,6 +156,58 @@ describe('SearchFilterService', () => {
     );
   });
 
+  it('should pass the CCD Text input ids to the workbasket Elasticsearch search', () => {
+    const filter = {
+      selected: {
+        jurisdiction: JURISDICTION,
+        caseType: CASE_TYPES[0],
+        caseState: [],
+        formGroup: new FormGroup({ '[CASE_REFERENCE]': new FormControl('1789*') }),
+        metadataFields: ['[CASE_REFERENCE]'],
+        page: 1,
+        textInputFields: ['[CASE_REFERENCE]'],
+        view: 'WORKBASKET',
+      },
+    };
+
+    searchFilterService.search(filter, true);
+
+    expect(ccdSearchServiceMock.searchCases).toHaveBeenCalledWith(
+      CASE_TYPE.id,
+      {
+        page: 1,
+        case_reference: '1789*',
+        workbasket_text_input_fields: JSON.stringify(['[CASE_REFERENCE]']),
+      },
+      {},
+      'WORKBASKET',
+      undefined
+    );
+  });
+
+  it('should pass an empty Text input list to disable wildcard eligibility for all fields', () => {
+    const filter = {
+      selected: {
+        jurisdiction: JURISDICTION,
+        caseType: CASE_TYPES[0],
+        caseState: [],
+        page: 1,
+        textInputFields: [],
+        view: 'WORKBASKET',
+      },
+    };
+
+    searchFilterService.search(filter, true);
+
+    expect(ccdSearchServiceMock.searchCases).toHaveBeenCalledWith(
+      CASE_TYPE.id,
+      { page: 1, workbasket_text_input_fields: '[]' },
+      {},
+      'WORKBASKET',
+      undefined
+    );
+  });
+
   it('should omit the state parameter when no case states are selected', () => {
     const filter = {
       selected: {

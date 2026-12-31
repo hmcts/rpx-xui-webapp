@@ -6,6 +6,38 @@ import { WILDCARD_SEARCH_FIELDS, WILDCARD_SEARCH_ROLES } from '../configuration/
 import { fieldNameMapper } from '../lib/util';
 import { ElasticSearchQuery, DateRangeBounds } from './interfaces/ElasticSearchQuery';
 
+// Keep wildcard behavior for older callers that do not send CCD input type information.
+const LEGACY_WORKBASKET_TEXT_METADATA_FIELDS: string[] = ['reference'];
+const WORKBASKET_TEXT_INPUT_FIELDS_PARAM = 'workbasket_text_input_fields';
+
+function normalizeWorkbasketInputId(fieldName: string): string {
+  return fieldName.replaceAll('[', '').replaceAll(']', '').toLowerCase();
+}
+
+function parseWorkbasketTextInputFields(value: unknown): string[] {
+  if (Array.isArray(value)) {
+    return value.filter((fieldName): fieldName is string => typeof fieldName === 'string');
+  }
+
+  if (typeof value !== 'string') {
+    return [];
+  }
+
+  try {
+    const parsed = JSON.parse(value);
+    if (Array.isArray(parsed)) {
+      return parsed.filter((fieldName): fieldName is string => typeof fieldName === 'string');
+    }
+  } catch {
+    // Accept comma-separated values from callers that do not JSON-encode the list.
+  }
+
+  return value
+    .split(',')
+    .map((fieldName) => fieldName.trim())
+    .filter(Boolean);
+}
+
 /**
  * Manually creating Elastic search query
  */
@@ -48,6 +80,15 @@ export function prepareElasticQuery(
   user: UserInfo
 ): ElasticSearchQuery {
   const metaCriteria = { ...queryParams } as { [key: string]: string };
+  const hasWorkbasketTextInputFields = Object.prototype.hasOwnProperty.call(queryParams, WORKBASKET_TEXT_INPUT_FIELDS_PARAM);
+  const workbasketTextInputFields = parseWorkbasketTextInputFields(queryParams[WORKBASKET_TEXT_INPUT_FIELDS_PARAM]);
+  const normalizedWorkbasketTextInputFields = new Set(workbasketTextInputFields.map(normalizeWorkbasketInputId));
+  const normalizedWorkbasketTextMetadataFields = new Set(
+    workbasketTextInputFields.map((fieldName) =>
+      fieldNameMapper(normalizeWorkbasketInputId(fieldName), caseMetaDataFiledsMapping)
+    )
+  );
+  delete metaCriteria[WORKBASKET_TEXT_INPUT_FIELDS_PARAM];
   const { bounds, error } = readLastModifiedBounds(metaCriteria);
   if (error !== undefined) {
     throw new Error(error);
@@ -60,6 +101,8 @@ export function prepareElasticQuery(
   const from: number = page * size;
   const canPerformWildCardSearch: boolean = userCanPerformWildCardSearch(user);
   const caseType: string = metaCriteria.ctid;
+  const useCase: string = metaCriteria.use_case;
+  const isWorkbasketSearch: boolean = useCase === 'WORKBASKET';
   const fieldsToApplyWildCardSearchesTo = getConfigValue(WILDCARD_SEARCH_FIELDS) as { [key: string]: string[] };
   const stateIds = getStateIds(metaCriteria.state);
   delete metaCriteria.state;
@@ -104,14 +147,32 @@ export function prepareElasticQuery(
     for (const criterion of Object.keys(metaCriteria)) {
       if (metaCriteria[criterion]) {
         const keyName = fieldNameMapper(criterion.replace('[', '').replace(']', '').toLowerCase(), caseMetaDataFiledsMapping);
-        const match: any = {
-          match: {
-            [keyName]: {
-              operator: 'and',
-              query: metaCriteria[criterion],
+        const searchTerm = metaCriteria[criterion];
+        let match: any;
+        if (
+          canPerformWildCardSearch &&
+          isWorkbasketSearch &&
+          (hasWorkbasketTextInputFields
+            ? normalizedWorkbasketTextMetadataFields.has(keyName)
+            : LEGACY_WORKBASKET_TEXT_METADATA_FIELDS.includes(keyName)) &&
+          typeof searchTerm === 'string' &&
+          searchTerm.endsWith('*')
+        ) {
+          match = {
+            wildcard: {
+              [`${keyName}.keyword`]: searchTerm.toLowerCase(),
             },
-          },
-        };
+          };
+        } else {
+          match = {
+            match: {
+              [keyName]: {
+                operator: 'and',
+                query: searchTerm,
+              },
+            },
+          };
+        }
         matchList.push(match);
       }
     }
@@ -123,8 +184,33 @@ export function prepareElasticQuery(
       const searchTerm: string = caseCriteria[criterion] as string;
       if (searchTerm) {
         let match: any;
-        // if criterion is in the list of configured fields to apply wild card search use should query
-        if (canPerformWildCardSearch && canApplyWildCardSearch(fieldsToApplyWildCardSearchesTo, caseType, criterion)) {
+        if (
+          canPerformWildCardSearch &&
+          isWorkbasketSearch &&
+          hasWorkbasketTextInputFields &&
+          normalizedWorkbasketTextInputFields.has(normalizeWorkbasketInputId(criterion)) &&
+          typeof searchTerm === 'string' &&
+          searchTerm.endsWith('*')
+        ) {
+          const prefix = searchTerm.slice(0, -1);
+          match = prefix.trim()
+            ? {
+                match_phrase_prefix: {
+                  [field]: {
+                    query: prefix,
+                  },
+                },
+              }
+            : {
+                wildcard: {
+                  [field]: searchTerm.toLowerCase(),
+                },
+              };
+        } else if (
+          canPerformWildCardSearch &&
+          !isWorkbasketSearch &&
+          canApplyWildCardSearch(fieldsToApplyWildCardSearchesTo, caseType, criterion)
+        ) {
           if (phraseHasSpecialCharacters(searchTerm)) {
             match = {
               match_phrase: {

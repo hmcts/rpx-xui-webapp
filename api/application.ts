@@ -51,6 +51,10 @@ function loadIndexHtml(staticRoot: string): string {
 
 const staticRoot = resolveStaticRoot();
 const indexHtmlRaw = loadIndexHtml(staticRoot);
+const builtSecurityTxtPath = path.join(staticRoot, 'assets', 'security.txt');
+const securityTxtPath = existsSync(builtSecurityTxtPath)
+  ? builtSecurityTxtPath
+  : path.join(__dirname, '..', 'src', 'assets', 'security.txt');
 
 function escapeHtmlAttribute(value: string): string {
   return value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
@@ -109,6 +113,11 @@ export async function createApp() {
     app.disable('x-powered-by');
     app.disable('X-Powered-By');
   }
+
+  app.get('/.well-known/security.txt', (_req, res) => {
+    res.type('text/plain; charset=utf-8');
+    res.sendFile(securityTxtPath, { cacheControl: false });
+  });
 
   const cookieParserMiddleware = cookieParser(getConfigValue(SESSION_SECRET)) as unknown as express.RequestHandler;
   app.use(cookieParserMiddleware);

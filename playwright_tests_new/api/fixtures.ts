@@ -196,19 +196,7 @@ export const test = base.extend<ApiFixtures>({
     }
     const needsDiagnostics = ['failed', 'timedOut', 'skipped'].some((status) => status === testInfo.status);
 
-    if (entries.length && needsDiagnostics) {
-      const pretty = entries.map((entry) => JSON.stringify(entry, null, 2)).join('\n\n---\n\n');
-      await fs.writeFile(testInfo.outputPath('node-api-calls.json'), JSON.stringify(entries, null, 2), 'utf8');
-      await fs.writeFile(testInfo.outputPath('node-api-calls.pretty.txt'), pretty, 'utf8');
-      await testInfo.attach('node-api-calls.json', {
-        body: JSON.stringify(entries, null, 2),
-        contentType: 'application/json',
-      });
-      await testInfo.attach('node-api-calls.pretty.txt', {
-        body: pretty,
-        contentType: 'text/plain',
-      });
-    }
+    await writeApiCallArtifacts(testInfo, entries, needsDiagnostics);
 
     if (needsDiagnostics) {
       const errorMessage = testInfo.error?.message || '';
@@ -456,6 +444,62 @@ async function buildRequestContext(
   return context;
 }
 
+async function writeApiCallArtifacts(testInfo: TestInfo, entries: ApiLogEntry[], needsDiagnostics: boolean): Promise<void> {
+  if (!entries.length) {
+    return;
+  }
+
+  // Passing-test inventory needs routes and outcomes, never request or response data.
+  const inventory = entries.map((entry) => ({
+    method: entry.method,
+    url: inventoryRoute(entry.url),
+    status: entry.status,
+    durationMs: entry.durationMs,
+  }));
+  const serialized = JSON.stringify(needsDiagnostics ? entries : inventory, null, 2);
+  // The report's API inventory is built from node-api-calls.json, so it must be
+  // written for passing tests too, not only for the ones being diagnosed.
+  await fs.writeFile(testInfo.outputPath('node-api-calls.json'), serialized, 'utf8');
+
+  if (!needsDiagnostics) {
+    return;
+  }
+
+  const pretty = entries.map((entry) => JSON.stringify(entry, null, 2)).join('\n\n---\n\n');
+  await fs.writeFile(testInfo.outputPath('node-api-calls.pretty.txt'), pretty, 'utf8');
+  await testInfo.attach('node-api-calls.json', {
+    body: serialized,
+    contentType: 'application/json',
+  });
+  await testInfo.attach('node-api-calls.pretty.txt', {
+    body: pretty,
+    contentType: 'text/plain',
+  });
+}
+
+function inventoryRoute(rawUrl: string): string {
+  try {
+    return new URL(rawUrl, 'https://inventory.invalid').pathname
+      .split('/')
+      .map((segment) => {
+        let decoded: string;
+        try {
+          decoded = decodeURIComponent(segment);
+        } catch {
+          return '{id}';
+        }
+        return /@|\d{4,}|^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$|^[0-9a-f]{16,}$|^(?=.*\d)[a-z0-9_-]{6,}$/i.test(
+          decoded
+        ) || decoded === '{id}'
+          ? '{id}'
+          : segment;
+      })
+      .join('/');
+  } catch {
+    return '/unknown';
+  }
+}
+
 export const __test__ = {
   annotateApiIdentity,
   attachApiServiceFailures,
@@ -470,4 +514,6 @@ export const __test__ = {
   redactRequestContextDetails,
   shouldAutoInjectXsrf,
   stripTrailingSlash,
+  writeApiCallArtifacts,
+  inventoryRoute,
 };

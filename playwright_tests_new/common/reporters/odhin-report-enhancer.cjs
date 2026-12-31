@@ -12,6 +12,7 @@ const {
 const { applyPresentation, removePresentationArtifacts } = require('./presentation/enhance.cjs');
 const { injectAccessibilityWorkspace, applyAccessibilitySourceLocations } = require('./presentation/accessibility.cjs');
 const { redactText } = require('./failure-context.cjs');
+const { readNodeApiInventory, publishNodeApiInventory, injectNodeApiInventory } = require('./node-api-inventory.cjs');
 
 const evidenceLinkAttributes = ' target="_blank" rel="noopener noreferrer"';
 
@@ -1543,7 +1544,8 @@ function enhanceDashboardHtml(
   evidenceEntries = [],
   perfettoFiles = [],
   perfettoHrefPrefix = '../test-results',
-  testMetadata = []
+  testMetadata = [],
+  apiInventory = { endpoints: [], logFiles: 0 }
 ) {
   const htmlWithDefaultTestRows = defaultTestListRowsPerPage(html);
   const normalizedStats = normalizeFeatureStats(featureStats);
@@ -1551,8 +1553,6 @@ function enhanceDashboardHtml(
   const root = parse(htmlWithDefaultTestRows);
   removePresentationArtifacts(root);
   injectEnhancerStyles(root);
-  root.querySelector('#TabNodeApi')?.remove();
-  root.querySelector('.main-tablinks[onclick*="TabNodeApi"]')?.remove();
   removeDashboardAccessibilityEvidence(root);
   removeAccessibilityTableEnhancements(root);
 
@@ -1575,6 +1575,7 @@ function enhanceDashboardHtml(
     buildDeveloperHint
   );
   injectFailureTriage(root, testMetadata);
+  injectNodeApiInventory(root, apiInventory);
   if (perfettoFiles.length) injectPerfettoTab(root, perfettoFiles, perfettoHrefPrefix);
 
   applyPresentation(root, testMetadata);
@@ -1651,7 +1652,7 @@ function readAccessibilityEvidenceEntries(outputFolder, warnings = []) {
   return resolveAccessibilityStatuses(evidenceDir, Array.from(entriesByKey.values()));
 }
 
-function enhanceGeneratedReport(outputFolder, featureStats, testMetadata = []) {
+function enhanceGeneratedReport(outputFolder, featureStats, testMetadata = [], configuredTestResultsFolder) {
   if (!outputFolder || !fs.existsSync(outputFolder)) {
     return;
   }
@@ -1661,10 +1662,12 @@ function enhanceGeneratedReport(outputFolder, featureStats, testMetadata = []) {
   const evidenceEntries = readAccessibilityEvidenceEntries(outputFolder, evidenceWarnings);
   const remediationPack = writeAccessibilityRemediationPack(outputFolder, evidenceEntries, evidenceWarnings);
   const testResultsFolder = [
+    configuredTestResultsFolder,
     path.join(outputFolder, 'test-results'),
     path.join(outputFolder, '..', 'test-results'),
     path.join(outputFolder, '..', '..', 'test-results'),
-  ].find((folder) => fs.existsSync(folder));
+  ].find((folder) => folder && fs.existsSync(folder));
+  const apiInventory = publishNodeApiInventory(outputFolder, readNodeApiInventory(testResultsFolder));
   const perfettoFiles =
     testResultsFolder && fs.existsSync(testResultsFolder)
       ? fs.readdirSync(testResultsFolder).filter((name) => /^perfetto(?:[-_].*)?\.json$/i.test(name))
@@ -1682,7 +1685,15 @@ function enhanceGeneratedReport(outputFolder, featureStats, testMetadata = []) {
   reportFiles.forEach((fileName) => {
     const filePath = path.join(outputFolder, fileName);
     const currentHtml = fs.readFileSync(filePath, 'utf8');
-    const nextHtml = enhanceDashboardHtml(currentHtml, normalizedStats, evidenceEntries, perfettoFiles, 'perfetto', testMetadata);
+    const nextHtml = enhanceDashboardHtml(
+      currentHtml,
+      normalizedStats,
+      evidenceEntries,
+      perfettoFiles,
+      'perfetto',
+      testMetadata,
+      apiInventory
+    );
     if (!remediationPack && !nextHtml.includes('id="odhin-a11y-remediation"')) {
       fs.writeFileSync(filePath, nextHtml, 'utf8');
       return;

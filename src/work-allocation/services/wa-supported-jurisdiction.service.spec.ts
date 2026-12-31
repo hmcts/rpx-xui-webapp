@@ -128,6 +128,37 @@ describe('WASupportedJurisdictionsService', () => {
     httpMock.expectNone('/api/wa-supported-jurisdiction/get');
   }));
 
+  it('refreshes stored jurisdictions and shares that HTTP request with other consumers', fakeAsync(() => {
+    let cachedValue = JSON.stringify(['CIVIL', 'IA']);
+    sessionStorageService.getItem.and.callFake(() => cachedValue);
+    sessionStorageService.setItem.and.callFake((_key, value) => (cachedValue = value));
+    const results: string[][] = [];
+
+    service.getWASupportedJurisdictions(true).subscribe((jurisdictions) => results.push(jurisdictions));
+    service.getWASupportedJurisdictions().subscribe((jurisdictions) => results.push(jurisdictions));
+    httpMock.expectOne('/api/wa-supported-jurisdiction/get').flush(['IA']);
+
+    expect(results).toEqual([['IA'], ['IA']]);
+    service.getWASupportedJurisdictions().subscribe((jurisdictions) => results.push(jurisdictions));
+    tick();
+    expect(results).toEqual([['IA'], ['IA'], ['IA']]);
+    httpMock.expectNone('/api/wa-supported-jurisdiction/get');
+  }));
+
+  it('does not reuse stale storage after the refresh fails', () => {
+    sessionStorageService.getItem.and.returnValue(JSON.stringify(['CIVIL', 'IA']));
+    const error = jasmine.createSpy('refresh error');
+    const retry = jasmine.createSpy('retry result');
+
+    service.getWASupportedJurisdictions(true).subscribe({ error });
+    httpMock.expectOne('/api/wa-supported-jurisdiction/get').flush({}, { status: 503, statusText: 'Unavailable' });
+    service.getWASupportedJurisdictions().subscribe(retry);
+    httpMock.expectOne('/api/wa-supported-jurisdiction/get').flush(['IA']);
+
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(retry).toHaveBeenCalledOnceWith(['IA']);
+  });
+
   it('should store the HTTP response in session storage', () => {
     let result: string[];
 

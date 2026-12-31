@@ -37,6 +37,7 @@ export const ROUTES: Routes = [
         data: {
           accessDeniedRedirectUrl: '/cases',
           requiredNavigationHref: '/work/my-work/list',
+          refreshWASupportedJurisdictions: true,
         },
         resolve: {
           locations: LocationResolver,

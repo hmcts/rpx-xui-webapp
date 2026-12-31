@@ -9,9 +9,11 @@ import { RouterTestingModule } from '@angular/router/testing';
 import { SessionStorageService } from '@hmcts/ccd-case-ui-toolkit';
 import { ExuiCommonLibModule, FeatureToggleService, FilterService } from '@hmcts/rpx-xui-common-lib';
 import { Store, StoreModule } from '@ngrx/store';
-import { BehaviorSubject, ReplaySubject, Subject, defer, of, throwError } from 'rxjs';
+import { NEVER, Observable, BehaviorSubject, ReplaySubject, Subject, defer, of, throwError } from 'rxjs';
 import * as fromAppStore from '../../../app/store';
+import type Task from '../../models/tasks/task.model';
 import { LocationDataService, WASupportedJurisdictionsService, WorkAllocationTaskService } from '../../services';
+import { MyWorkFilterReadiness } from '../../services/my-work-filter-readiness.service';
 import { TaskTypesService } from '../../services/task-types.service';
 import { MyWorkFilterComponent } from './my-work-filter.component';
 import { servicesMap } from '../../utils';
@@ -338,7 +340,9 @@ describe('MyWorkFilterComponent booking handoff', () => {
   function initialise(
     assignedTasks = of([]),
     actualFilterService: FilterService = filterService,
-    persistence?: 'local' | 'session'
+    persistence?: 'local' | 'session',
+    supportedServices: Observable<string[]> = of(['IA']),
+    readiness?: MyWorkFilterReadiness
   ): void {
     component = new MyWorkFilterComponent(
       { snapshot: { data: {} } } as ActivatedRoute,
@@ -347,7 +351,7 @@ describe('MyWorkFilterComponent booking handoff', () => {
       locationService,
       router,
       { getUsersAssignedTasks: () => assignedTasks, currentTasks$: of([]) } as any,
-      { getWASupportedJurisdictions: () => of(['IA']) } as WASupportedJurisdictionsService,
+      { getWASupportedJurisdictions: () => supportedServices } as WASupportedJurisdictionsService,
       { getTypesOfWork: () => of(typesOfWorkForBooking) } as TaskTypesService,
       {
         getItem: (key: string) =>
@@ -356,7 +360,8 @@ describe('MyWorkFilterComponent booking handoff', () => {
         removeItem: (key: string) => sessionItems.delete(key),
       } as any,
       { pipe: () => of(userDetails) } as any,
-      { getValue: () => serviceNames } as any
+      { getValue: () => serviceNames } as any,
+      readiness
     );
     component.persistence = persistence;
     component.errorChanged.subscribe(errorChanged);
@@ -606,7 +611,13 @@ describe('MyWorkFilterComponent booking handoff', () => {
     initialise();
     expect(locationService.getSpecificLocations).toHaveBeenCalledWith([london.epimms_id], []);
 
-    const newerSetting = { id: filterId, fields: [{ name: 'locations', value: [aberdeen] }] };
+    const newerSetting = {
+      id: filterId,
+      fields: [
+        { name: 'services', value: ['IA'] },
+        { name: 'locations', value: [aberdeen] },
+      ],
+    };
     filterService.get.and.returnValue(newerSetting);
     pendingLocations.next([london]);
 
@@ -675,7 +686,13 @@ describe('MyWorkFilterComponent booking handoff', () => {
     initialise();
     expect(locationService.getSpecificLocations).toHaveBeenCalledWith([london.epimms_id], []);
 
-    const newerSetting = { id: filterId, fields: [{ name: 'locations', value: [aberdeen] }] };
+    const newerSetting = {
+      id: filterId,
+      fields: [
+        { name: 'services', value: ['IA'] },
+        { name: 'locations', value: [aberdeen] },
+      ],
+    };
     filterService.get.and.returnValue(newerSetting);
     pendingLocations.error(new Error('Location service unavailable'));
     expect(component.bookingLocationLookupFailed).toBe(true);
@@ -709,6 +726,109 @@ describe('MyWorkFilterComponent booking handoff', () => {
     expect(filterService.get(filterId)).toEqual(savedSetting);
   });
 
+  [
+    { saved: ['services_all', 'IA', 'SSCS'], expected: ['IA'] },
+    { saved: ['SSCS'], expected: ['services_all', 'CIVIL', 'IA'] },
+  ].forEach(({ saved, expected }) => {
+    it(`restores ${saved.join(', ')} after eligibility resolves, even while the badge lookup is pending`, () => {
+      const services = new Subject<string[]>();
+      const readiness = jasmine.createSpyObj<MyWorkFilterReadiness>('readiness', ['finish']);
+      userDetails.roleAssignmentInfo.push({ jurisdiction: 'CIVIL', roleType: 'ORGANISATION', bookable: false });
+      const otherFields = [
+        { name: 'locations', value: [aberdeen] },
+        { name: 'types-of-work', value: ['hearing_work'] },
+      ];
+      const savedSetting = { id: filterId, fields: [{ name: 'services', value: saved }, ...otherFields] };
+      filterService.get.and.returnValue(savedSetting);
+
+      initialise(NEVER, filterService, 'local', services, readiness);
+      expect(filterService.persist).not.toHaveBeenCalled();
+      expect(readiness.finish).not.toHaveBeenCalled();
+
+      services.next(['IA', 'CIVIL']);
+      expect(filterService.persist).toHaveBeenCalledOnceWith(
+        { id: filterId, fields: [{ name: 'services', value: expected }, ...otherFields] },
+        'memory'
+      );
+      expect(filterService.persist).toHaveBeenCalledBefore(readiness.finish);
+      expect(readiness.finish).toHaveBeenCalledOnceWith(true);
+      expect(savedSetting.fields[0].value).toEqual(saved);
+      expect(component.filterOptionsReady).toBeFalse();
+    });
+  });
+
+  it('waits for the initial defaults when there is no saved filter', () => {
+    const assignedTasks = new Subject<Task[]>();
+    const readiness = jasmine.createSpyObj<MyWorkFilterReadiness>('readiness', ['finish']);
+    filterService.get.and.returnValue(null);
+    filterService.persist.and.callFake((setting) => filterService.get.and.returnValue(setting));
+
+    initialise(assignedTasks, filterService, 'local', of(['IA']), readiness);
+    expect(readiness.finish).not.toHaveBeenCalled();
+
+    assignedTasks.next([]);
+    expect(filterService.persist).toHaveBeenCalledOnceWith(
+      jasmine.objectContaining({ fields: jasmine.arrayContaining([{ name: 'services', value: ['services_all', 'IA'] }]) }),
+      'local'
+    );
+    expect(filterService.persist).toHaveBeenCalledBefore(readiness.finish);
+    expect(readiness.finish).toHaveBeenCalledOnceWith(true);
+  });
+
+  it('publishes the initial filter when the assigned-task count is unavailable on an ordinary visit', () => {
+    const readiness = jasmine.createSpyObj<MyWorkFilterReadiness>('readiness', ['finish']);
+    filterService.get.and.returnValue(null);
+    filterService.persist.and.callFake((setting) => filterService.get.and.returnValue(setting));
+
+    initialise(
+      throwError(() => ({ status: 400 })),
+      filterService,
+      'local',
+      of(['IA']),
+      readiness
+    );
+
+    expect(filterService.persist).toHaveBeenCalledBefore(readiness.finish);
+    expect(readiness.finish).toHaveBeenCalledOnceWith(true);
+    expect(component.filterOptionsReady).toBeTrue();
+    expect(router.navigate).not.toHaveBeenCalled();
+  });
+
+  it('blocks My Work list searches when no services are enabled', () => {
+    const readiness = jasmine.createSpyObj<MyWorkFilterReadiness>('readiness', ['finish']);
+    filterService.get.and.returnValue({ id: filterId, fields: [{ name: 'services', value: ['SSCS'] }] });
+
+    initialise(NEVER, filterService, 'local', of([]), readiness);
+
+    expect(readiness.finish).toHaveBeenCalledOnceWith(false);
+    expect(filterService.persist).not.toHaveBeenCalled();
+  });
+
+  it('uses the saved filter if an ancillary lookup fails after the booking handoff completed', () => {
+    const readiness = jasmine.createSpyObj<MyWorkFilterReadiness>('readiness', ['finish']);
+    history.replaceState({ location: { ids: [london.epimms_id] }, bookingHandoffId: 'completed-handoff' }, '');
+    sessionItems.set('booking-filter-applied:completed-handoff', 'true');
+    filterService.get.and.returnValue({
+      id: filterId,
+      fields: [
+        { name: 'services', value: ['IA'] },
+        { name: 'locations', value: [aberdeen] },
+      ],
+    });
+
+    initialise(
+      throwError(() => ({ status: 503 })),
+      filterService,
+      'local',
+      of(['IA']),
+      readiness
+    );
+
+    expect(readiness.finish).toHaveBeenCalledOnceWith(true);
+    expect(filterService.persist).not.toHaveBeenCalled();
+    expect(router.navigate).not.toHaveBeenCalled();
+  });
+
   it('initialises controls and defaults only once when service names emit again', () => {
     history.replaceState({ location: { ids: [london.epimms_id] } }, '');
     initialise();
@@ -733,7 +853,16 @@ describe('MyWorkFilterComponent booking handoff', () => {
     initialise();
     expect(removeItem).not.toHaveBeenCalledWith(filterId);
     expect(component.bookingLocations).toEqual([london.epimms_id]);
-    expect(filterService.persist).not.toHaveBeenCalled();
+    expect(filterService.persist).toHaveBeenCalledOnceWith(
+      {
+        id: filterId,
+        fields: [
+          { name: 'locations', value: [aberdeen] },
+          { name: 'services', value: ['services_all', 'IA'] },
+        ],
+      },
+      'memory'
+    );
   });
 
   it('tracks completion for the originating entry when pending requests finish after a tab change', () => {
@@ -756,7 +885,13 @@ describe('MyWorkFilterComponent booking handoff', () => {
 
     // Returning to and reloading the original entry must retain later filter edits.
     history.replaceState(bookingEntry, '');
-    filterService.get.and.returnValue({ id: filterId, fields: [{ name: 'locations', value: [aberdeen] }] });
+    filterService.get.and.returnValue({
+      id: filterId,
+      fields: [
+        { name: 'services', value: ['IA'] },
+        { name: 'locations', value: [aberdeen] },
+      ],
+    });
     filterService.persist.calls.reset();
     initialise();
     expect(filterService.persist).not.toHaveBeenCalled();
@@ -790,7 +925,7 @@ describe('MyWorkFilterComponent booking handoff', () => {
     const savedSetting = {
       id: filterId,
       fields: [
-        { name: 'services', value: ['SSCS'] },
+        { name: 'services', value: ['IA'] },
         { name: 'locations', value: [] },
         { name: 'types-of-work', value: ['hearing_work'] },
       ],

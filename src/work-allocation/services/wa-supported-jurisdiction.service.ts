@@ -12,6 +12,7 @@ import { logAndRethrow } from './work-allocation-error.utils';
 export class WASupportedJurisdictionsService {
   public static readonly jurisdictionUrl: string = '/api/wa-supported-jurisdiction';
   public static readonly jurisdictionStorageKey: string = 'waSupportedJurisdictions_cache';
+  private useCachedJurisdictions = true;
   private supportedJurisdictionsRequest$: Observable<string[]> | null = null;
 
   public constructor(
@@ -35,8 +36,12 @@ export class WASupportedJurisdictionsService {
       );
   }
 
-  public getWASupportedJurisdictions(): Observable<string[]> {
-    const cachedJurisdictions = this.getCachedJurisdictions();
+  public getWASupportedJurisdictions(refresh = false): Observable<string[]> {
+    if (refresh) {
+      // A failed refresh must not make a retired service eligible again through session storage.
+      this.useCachedJurisdictions = false;
+    }
+    const cachedJurisdictions = this.useCachedJurisdictions ? this.getCachedJurisdictions() : null;
     if (cachedJurisdictions) {
       // Preserve asynchronous HTTP delivery so case-viewer tabs can finish initializing.
       return scheduled([cachedJurisdictions], asyncScheduler);
@@ -59,6 +64,7 @@ export class WASupportedJurisdictionsService {
                 WASupportedJurisdictionsService.jurisdictionStorageKey,
                 JSON.stringify(jurisdictions)
               );
+              this.useCachedJurisdictions = true;
             } catch {
               // Cache failures must not prevent delivery of a successful API response.
             }

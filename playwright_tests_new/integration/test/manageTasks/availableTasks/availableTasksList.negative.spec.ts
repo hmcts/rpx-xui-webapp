@@ -77,54 +77,43 @@ test.describe(`Available Task List as ${userIdentifier}`, { tag: ['@integration'
     });
   });
 
-  errorStates.forEach((errorStatus) => {
-    test(`User sees the no tasks message on available tasks, if the api returns ${errorStatus}`, async ({
-      taskListPage,
-      page,
-    }) => {
-      const emptyMockResponse = {};
-      await test.step('Setup route mock for empty task list', async () => {
-        await setupManageTasksBaseRoutes(page, {
-          taskListHandler: async (route) => {
-            const body = JSON.stringify(emptyMockResponse);
-            await route.fulfill({ status: errorStatus, contentType: 'application/json', body });
-          },
-        });
-      });
-      await test.step('Navigate to the my tasks list page', async () => {
-        await taskListPage.goto();
-        await taskListPage.taskTableTabs.filter({ hasText: 'Available tasks' }).first().click();
-        await taskListPage.waitForTaskListShellReady('available tasks tab');
-        await expect(taskListPage.taskListTable).toBeVisible();
-        await taskListPage.exuiSpinnerComponent.wait();
-      });
-      await test.step('Verify table shows no results for empty mock', async () => {
-        expect(await taskListPage.taskListTable.textContent()).toContain(
-          'There are no available tasks. Use the location filter to view available tasks at other locations.'
-        );
-      });
-    });
-  });
-
-  test(`User sees the no tasks message on available tasks, if the api times out`, async ({ taskListPage, page }) => {
-    await test.step('Setup route mock for empty task list', async () => {
+  for (const status of errorStates) {
+    test(`shows the error page when the Available Tasks search returns ${status}`, async ({ page }) => {
+      let listErrorServed = false;
       await setupManageTasksBaseRoutes(page, {
         taskListHandler: async (route) => {
-          await route.abort('timedout');
+          const request = route.request().postDataJSON();
+          if (request.view === 'AvailableTasks' && typeof request.refined === 'boolean') {
+            listErrorServed = true;
+            await route.fulfill({ status, json: {} });
+          } else {
+            await route.fulfill({ json: { tasks: [], total_records: 0 } });
+          }
         },
       });
+
+      await page.goto('/work/my-work/available', { waitUntil: 'commit' });
+      await expect(page).toHaveURL(status === 403 ? /\/not-authorised$/ : /\/service-down$/);
+      expect(listErrorServed).toBe(true);
     });
-    await test.step('Navigate to the my tasks list page', async () => {
-      await taskListPage.goto();
-      await taskListPage.taskTableTabs.filter({ hasText: 'Available tasks' }).first().click();
-      await taskListPage.waitForTaskListShellReady('available tasks tab');
-      await expect(taskListPage.taskListTable).toBeVisible();
-      await taskListPage.exuiSpinnerComponent.wait();
+  }
+
+  test('shows Service down when the Available Tasks search times out', async ({ page }) => {
+    let listRequestAborted = false;
+    await setupManageTasksBaseRoutes(page, {
+      taskListHandler: async (route) => {
+        const request = route.request().postDataJSON();
+        if (request.view === 'AvailableTasks' && typeof request.refined === 'boolean') {
+          listRequestAborted = true;
+          await route.abort('timedout');
+        } else {
+          await route.fulfill({ json: { tasks: [], total_records: 0 } });
+        }
+      },
     });
-    await test.step('Verify table shows no results for empty mock', async () => {
-      expect(await taskListPage.taskTableFooter.textContent()).toContain(
-        'There are no available tasks. Use the location filter to view available tasks at other locations.'
-      );
-    });
+
+    await page.goto('/work/my-work/available', { waitUntil: 'commit' });
+    await expect(page).toHaveURL(/\/service-down$/);
+    expect(listRequestAborted).toBe(true);
   });
 });

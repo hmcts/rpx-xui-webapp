@@ -570,6 +570,11 @@ describe('workAllocation', () => {
 
       await getTasksByCaseIdAndEventId(req, response, next);
 
+      expect(spy).to.have.been.calledWithExactly(
+        `${baseWorkAllocationTaskUrl}/task/search-for-completable`,
+        { case_id: '1234567890123456', event_id: 'submit', case_jurisdiction: 'IA', case_type: 'Asylum' },
+        req
+      );
       expect(response.status).to.have.been.calledWith(200);
       expect(response.send).to.have.been.calledWith(mockTasks);
     });
@@ -676,7 +681,7 @@ describe('workAllocation', () => {
   describe('postTaskSearchForCompletable', () => {
     it('should search for completable tasks for supported jurisdiction', async () => {
       const mockTasks = [{ id: 'task1', completable: true }];
-      spy = sandbox.stub(caseWorkerServiceModule, 'handlePostSearch').resolves({ status: 200, data: mockTasks });
+      spy = sandbox.stub(utilModule, 'handlePost').resolves({ status: 200, data: mockTasks });
 
       const req = mockReq({
         body: {
@@ -692,6 +697,11 @@ describe('workAllocation', () => {
 
       await postTaskSearchForCompletable(req, response, next);
 
+      expect(spy).to.have.been.calledWithExactly(
+        `${baseWorkAllocationTaskUrl}/task/search-for-completable`,
+        { case_id: '1234567890123456', event_id: 'submit', case_jurisdiction: 'IA', case_type: 'Asylum' },
+        req
+      );
       expect(response.status).to.have.been.calledWith(200);
       expect(response.send).to.have.been.calledWith(mockTasks);
     });
@@ -717,7 +727,7 @@ describe('workAllocation', () => {
 
     it('should handle errors when searching for completable tasks', async () => {
       const error = new Error('Search failed');
-      spy = sandbox.stub(caseWorkerServiceModule, 'handlePostSearch').rejects(error);
+      spy = sandbox.stub(utilModule, 'handlePost').rejects(error);
 
       const req = mockReq({
         body: {

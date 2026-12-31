@@ -17,7 +17,6 @@ import { RoleAssignment } from '../user/interfaces/roleAssignment';
 import { PUI_CASE_MANAGER } from '../user/utils';
 import { getWASupportedJurisdictionsList } from '../waSupportedJurisdictions';
 import * as caseServiceMock from './caseService.mock';
-import { handlePostSearch } from './caseWorkerService';
 import {
   fetchNewUserData,
   fetchRoleAssignments,
@@ -83,6 +82,17 @@ const logger: JUILogger = log4jui.getLogger('workallocation');
 type RouteParam = string | string[];
 
 const getRouteParam = (param: RouteParam): string => (Array.isArray(param) ? param[0] : param);
+
+async function searchTasksForCompletable(
+  payload: { case_id: string; event_id: string; case_jurisdiction: string; case_type: string },
+  jurisdiction: string,
+  req: EnhancedRequest
+) {
+  const jurisdictions = getWASupportedJurisdictionsList(req);
+  return jurisdictions.includes(jurisdiction)
+    ? handlePost(prepareTaskSearchForCompletable(baseWorkAllocationTaskUrl), payload, req)
+    : { status: 200, data: [] };
+}
 
 /**
  * getTask
@@ -283,12 +293,9 @@ export async function getTasksByCaseIdAndEventId(req: EnhancedRequest, res: Resp
   const traceProps = { functionCall: 'getTasksByCaseIdAndEventId' };
   try {
     const payload = { case_id: caseId, event_id: eventId, case_jurisdiction: jurisdiction, case_type: caseType };
-    const jurisdictions = getWASupportedJurisdictionsList(req);
     // Adding log in app insights for task completion journey
     trackTrace(`Search for completable task of eventId and caseId: ${eventId} ${caseId}`, traceProps);
-    const { status, data } = jurisdictions.includes(jurisdiction)
-      ? await handlePost(`${baseWorkAllocationTaskUrl}/task/search-for-completable`, payload, req)
-      : { status: 200, data: [] };
+    const { status, data } = await searchTasksForCompletable(payload, jurisdiction, req);
     return res.status(status).send(data);
   } catch (e) {
     trackTrace(
@@ -381,17 +388,13 @@ export async function postTaskSearchForCompletable(req: EnhancedRequest, res: Re
       return sendValidationError(res, validationFailure);
     }
 
-    const jurisdictions = getWASupportedJurisdictionsList(req);
-    const postTaskPath: string = prepareTaskSearchForCompletable(baseWorkAllocationTaskUrl);
     const reqBody = {
       case_id: req.body.searchRequest.ccdId,
       case_jurisdiction: req.body.searchRequest.jurisdiction,
       case_type: req.body.searchRequest.caseTypeId,
       event_id: req.body.searchRequest.eventId,
     };
-    const { status, data } = jurisdictions.includes(req.body.searchRequest.jurisdiction)
-      ? await handlePostSearch(postTaskPath, reqBody, req)
-      : { status: 200, data: [] };
+    const { status, data } = await searchTasksForCompletable(reqBody, req.body.searchRequest.jurisdiction, req);
     res.status(status);
     res.send(data);
   } catch (error) {

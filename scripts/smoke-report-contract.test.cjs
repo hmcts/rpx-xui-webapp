@@ -61,3 +61,16 @@ test('Accessibility only removes stale smoke artifacts before skipping the brows
   assert.equal(fs.existsSync(reportDir), false);
   assert.equal(fs.existsSync(outputDir), false);
 });
+
+test('Demo smoke replaces inherited preview URLs only for the selected target', () => {
+  const preview = 'https://xui-webapp-pr-1.preview.platform.hmcts.net';
+  const demo = 'https://manage-case.demo.platform.hmcts.net';
+  const env = { TEST_URL: preview, EXUI_BASE_URL: preview, MANAGE_CASES_BASE_URL: preview + '/cases' };
+  assert.equal(buildSmokeEnvironment(env).TEST_URL, preview);
+  const selected = buildSmokeEnvironment({ ...env, PW_PREVIEW_SMOKE_DEMO: 'true' });
+  assert.equal(selected.TEST_URL, demo);
+  assert.equal(selected.EXUI_BASE_URL, demo);
+  assert.equal(selected.MANAGE_CASES_BASE_URL, demo + '/cases');
+  assert.equal(selected.TEST_TYPE, 'DEMO');
+  assert.equal(selected.TEST_ENV, 'demo');
+});

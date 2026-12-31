@@ -336,8 +336,8 @@ async function resolveApiIdsFromAggregatedJurisdictions({
     throw new FrameworkError(
       'CCD_IDENTITY_PREFLIGHT_DENIED',
       'setup',
-      `Direct CCD identity preflight failed with HTTP ${status} for '${request.scenario}': the selected user ` +
-        `was refused create-access jurisdictions. This is a user/test-data configuration problem, not a transient failure.`
+      `Direct CCD identity preflight failed with HTTP ${status} for '${request.scenario}': ` +
+        'create access was not verified. The response does not establish the cause of the denial.'
     );
   }
   if (TRANSIENT_AGGREGATED_STATUS_CODES.has(status)) {

@@ -1,4 +1,4 @@
-# Manage Cases
+# Manage Cases.
 
 ## Run Playwright against Demo from your laptop
 

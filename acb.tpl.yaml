@@ -9,8 +9,9 @@ steps:
   # Scope the cache to the deployable image tag so PRs have separate caches.
   # The first build and builds after cache expiry can install from scratch.
   - id: pull-dependencies-cache
-    cmd: docker pull --platform linux/amd64 {{REGISTRY_NAME}}.azurecr.io/{{CI_IMAGE_TAG}}-dependencies || true
+    cmd: docker pull --platform linux/amd64 {{REGISTRY_NAME}}.azurecr.io/{{CI_IMAGE_TAG}}-dependencies
     when: ["-"]
+    ignoreErrors: true
 
   - id: dependencies
     build: >

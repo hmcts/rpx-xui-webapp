@@ -108,6 +108,9 @@ export class HearingAnswersPipe implements PipeTransform {
       case AnswerSource.CASE_FLAGS:
         converter = new CaseFlagAnswerConverter(this.route);
         break;
+      case AnswerSource.CASE_FLAGS_WITH_ACTIVE_REASONABLE_ADJUSTMENTS:
+        converter = new CaseFlagAnswerConverter(this.route, true);
+        break;
       case AnswerSource.REASONABLE_ADJUSTMENT_FLAGS:
         converter = new ReasonableAdjustmentFlagsAnswerConverter(this.route);
         break;

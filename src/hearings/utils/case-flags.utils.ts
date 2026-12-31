@@ -1,11 +1,13 @@
 import * as _ from 'underscore';
 import { CaseFlagGroup } from '../models/caseFlagGroup.model';
 import { CaseFlagReferenceModel } from '../models/caseFlagReference.model';
+import { HearingRequestMainModel } from '../models/hearingRequestMain.model';
 import { CaseFlagType, PartyType } from '../models/hearings.enum';
 import { AmendmentLabelStatus } from '../models/hearingsUpdateMode.enum';
 import { PartyDetailsModel } from '../models/partyDetails.model';
 import { PartyFlagsDisplayModel, PartyFlagsModel } from '../models/partyFlags.model';
 import { RequestDetailsModel } from '../models/requestDetails.model';
+import { ServiceHearingValuesModel } from '../models/serviceHearingValues.model';
 import { HearingsUtils } from './hearings.utils';
 import { IndividualDetailsModel } from '../models/individualDetails.model';
 
@@ -150,6 +152,45 @@ export class CaseFlagsUtils {
     return foundFlag;
   }
 
+  public static getEffectivePartyAdjustments(
+    caseFlagsRefData: CaseFlagReferenceModel[],
+    hearingRequest: HearingRequestMainModel,
+    serviceHearingValues: ServiceHearingValuesModel
+  ): { party: PartyDetailsModel; partyName: string; flagIds: string[]; hasActiveLanguageInterpreter: boolean }[] {
+    const matchingHearingValues = HearingsUtils.checkHearingCaseConsistency(hearingRequest, serviceHearingValues)
+      ? serviceHearingValues
+      : undefined;
+    const activeFlags = this.getAllActiveDisplayFlags(matchingHearingValues?.caseFlags?.flags, caseFlagsRefData);
+    const flagsByPartyId = new Map<string, PartyFlagsDisplayModel[]>();
+
+    for (const flag of activeFlags) {
+      // PCS can return partyID. The ExUI API usually exposes it as partyId.
+      const partyId = flag.partyId || flag.partyID;
+      if (
+        partyId &&
+        (flag.displayPath.includes(CaseFlagType.REASONABLE_ADJUSTMENT) || flag.flagId === this.LANGUAGE_INTERPRETER_FLAG_ID)
+      ) {
+        const partyFlags = flagsByPartyId.get(partyId) ?? [];
+        partyFlags.push(flag);
+        flagsByPartyId.set(partyId, partyFlags);
+      }
+    }
+
+    return hearingRequest.partyDetails.map((party) => {
+      const serviceParty = matchingHearingValues?.parties?.find((value) => value.partyID === party.partyID);
+      const partyFlags = flagsByPartyId.get(party.partyID) ?? [];
+      const partyName = party.individualDetails
+        ? `${party.individualDetails.firstName} ${party.individualDetails.lastName}`
+        : party.partyName || serviceParty?.partyName || party.organisationDetails?.name || partyFlags[0]?.partyName;
+      const flagIds = new Set(this.getPartyAdjustmentIds(party, serviceParty));
+      partyFlags.forEach((flag) => flagIds.add(flag.flagId));
+      // The spoken-language flag is displayed separately from the submitted adjustments.
+      flagIds.delete(this.LANGUAGE_INTERPRETER_FLAG_ID);
+      const hasActiveLanguageInterpreter = partyFlags.some((flag) => flag.flagId === this.LANGUAGE_INTERPRETER_FLAG_ID);
+      return { party, partyName, flagIds: Array.from(flagIds), hasActiveLanguageInterpreter };
+    });
+  }
+
   public static convertPartiesToPartyWithFlags(
     caseFlagReferenceModels: CaseFlagReferenceModel[],
     partyDetails: PartyDetailsModel[],
@@ -163,13 +204,7 @@ export class CaseFlagsUtils {
         : foundPartyFromService
           ? foundPartyFromService.partyName
           : '';
-      let reasonableAdjustments = party.individualDetails?.reasonableAdjustments || [];
-      // If reasonable adjustments are not found in the hearing request,
-      // check the service hearing values in case flags have been set after the hearing was requested
-      if (reasonableAdjustments.length === 0 && foundPartyFromService?.individualDetails?.reasonableAdjustments?.length > 0) {
-        reasonableAdjustments = foundPartyFromService.individualDetails.reasonableAdjustments;
-      }
-      const allFlagIds: string[] = reasonableAdjustments.slice();
+      const allFlagIds = this.getPartyAdjustmentIds(party, foundPartyFromService).slice();
       const flags = this.addLanguageFlagIfMissing(allFlagIds, party?.individualDetails);
 
       const allFlags: CaseFlagReferenceModel[] = flags
@@ -180,6 +215,11 @@ export class CaseFlagsUtils {
       }
     });
     return partyWithFlags;
+  }
+
+  private static getPartyAdjustmentIds(party: PartyDetailsModel, serviceParty?: PartyDetailsModel): string[] {
+    const requestAdjustments = party.individualDetails?.reasonableAdjustments;
+    return requestAdjustments?.length ? requestAdjustments : (serviceParty?.individualDetails?.reasonableAdjustments ?? []);
   }
 
   public static convertPartiesToPartyWithReasonableAdjustmentFlags(

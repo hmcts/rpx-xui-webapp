@@ -1,11 +1,13 @@
 import { CUSTOM_ELEMENTS_SCHEMA } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ActivatedRoute } from '@angular/router';
 import { LoadingService } from '@hmcts/ccd-case-ui-toolkit';
-import { provideMockStore } from '@ngrx/store/testing';
+import { MockStore, provideMockStore } from '@ngrx/store/testing';
+import * as _ from 'lodash';
 import { of } from 'rxjs';
 import { Store } from '@ngrx/store';
 import { MockRpxTranslatePipe } from '../../../../app/shared/test/mock-rpx-translate.pipe';
-import { initialState } from '../../../hearing.test.data';
+import { caseFlagsRefData, initialState } from '../../../hearing.test.data';
 import { ACTION, AnswerSource, IsHiddenSource } from '../../../models/hearings.enum';
 import { HearingsService } from '../../../services/hearings.service';
 import { HearingViewEditSummaryComponent } from './hearing-view-edit-summary.component';
@@ -27,7 +29,12 @@ describe('HearingViewEditSummaryComponent', () => {
     beforeEach(() => {
       TestBed.configureTestingModule({
         declarations: [HearingViewEditSummaryComponent, MockRpxTranslatePipe],
-        providers: [LoadingService, provideMockStore({ initialState }), { provide: HearingsService, useValue: hearingsService }],
+        providers: [
+          LoadingService,
+          provideMockStore({ initialState }),
+          { provide: HearingsService, useValue: hearingsService },
+          { provide: ActivatedRoute, useValue: { snapshot: { data: { caseFlags: caseFlagsRefData } } } },
+        ],
         schemas: [CUSTOM_ELEMENTS_SCHEMA],
       }).compileComponents();
       fixture = TestBed.createComponent(HearingViewEditSummaryComponent);
@@ -119,7 +126,7 @@ describe('HearingViewEditSummaryComponent', () => {
             {
               id: 'caseFlags',
               answerTitle: 'Reasonable adjustments',
-              answerSource: AnswerSource.CASE_FLAGS,
+              answerSource: AnswerSource.CASE_FLAGS_WITH_ACTIVE_REASONABLE_ADJUSTMENTS,
               changeLink: '/hearings/request/hearing-requirements#linkAmendFlags',
             },
           ],
@@ -197,6 +204,23 @@ describe('HearingViewEditSummaryComponent', () => {
     it('should call navigateAction when executeAction is called with a valid form', () => {
       component.executeAction(ACTION.VIEW_EDIT_REASON);
       expect(component.validationErrors.length).toEqual(0);
+    });
+
+    it('continues to change reasons when an active adjustment is the only change', () => {
+      const state = _.cloneDeep(initialState);
+      const request = state.hearings.hearingRequest;
+      request.hearingRequestMainModel.partyDetails[0].individualDetails.reasonableAdjustments = [];
+      state.hearings.hearingRequestToCompare = _.cloneDeep(request);
+      const serviceValues = state.hearings.hearingValues.serviceHearingValuesModel;
+      serviceValues.parties[0].individualDetails.reasonableAdjustments = [];
+      serviceValues.caseFlags.flags = serviceValues.caseFlags.flags.filter((flag) => flag.flagId === 'RA0042');
+      TestBed.inject(MockStore).setState(state);
+      const dispatch = spyOn(mockStore, 'dispatch');
+
+      component.executeAction(ACTION.VIEW_EDIT_REASON);
+
+      expect(component.validationErrors).toEqual([]);
+      expect(dispatch).toHaveBeenCalledWith(new fromHearingStore.ViewEditSubmitHearingReason(request.hearingRequestMainModel));
     });
 
     it('should call removeUnnecessarySummaryTemplateItems in ngOnInit', () => {
@@ -286,6 +310,7 @@ describe('HearingViewEditSummaryComponent', () => {
         providers: [
           provideMockStore({ initialState: { hearings: {} } }),
           { provide: HearingsService, useValue: hearingsService },
+          { provide: ActivatedRoute, useValue: { snapshot: { data: {} } } },
         ],
         schemas: [CUSTOM_ELEMENTS_SCHEMA],
       }).compileComponents();

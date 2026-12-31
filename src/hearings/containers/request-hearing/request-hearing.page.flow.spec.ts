@@ -1,4 +1,7 @@
+import { ActivatedRoute } from '@angular/router';
+import * as _ from 'lodash';
 import { of } from 'rxjs';
+import { caseFlagsRefData, initialState } from '../../hearing.test.data';
 import { HearingRequestMainModel } from '../../models/hearingRequestMain.model';
 import { ACTION } from '../../models/hearings.enum';
 import { HearingsService } from '../../services/hearings.service';
@@ -153,6 +156,56 @@ describe('RequestHearingPageFlow', () => {
         hearingState.hearingRequest.hearingRequestMainModel as HearingRequestMainModel
       )
     );
+  });
+
+  describe('submitting with active reasonable adjustments', () => {
+    let draftRequest: HearingRequestMainModel;
+    let expectedRequest: HearingRequestMainModel;
+    let flow: RequestHearingPageFlowSpec;
+
+    beforeEach(() => {
+      const state = _.cloneDeep(initialState.hearings);
+      draftRequest = state.hearingRequest.hearingRequestMainModel;
+      const [individual, ...otherParties] = draftRequest.partyDetails;
+      const serviceValues = state.hearingValues.serviceHearingValuesModel;
+      individual.individualDetails.reasonableAdjustments = [];
+      serviceValues.parties[0].individualDetails.reasonableAdjustments = ['RA0053'];
+      serviceValues.caseFlags.flags = serviceValues.caseFlags.flags.filter((flag) =>
+        ['RA0042', 'PF0015', 'RA0005'].includes(flag.flagId)
+      );
+      expectedRequest = {
+        ...draftRequest,
+        partyDetails: [
+          {
+            ...individual,
+            individualDetails: { ...individual.individualDetails, reasonableAdjustments: ['RA0053', 'RA0042'] },
+          },
+          ...otherParties,
+        ],
+      };
+      mockStore.pipe.and.returnValue(of(state));
+      const route = { snapshot: { data: { caseFlags: caseFlagsRefData } } } as unknown as ActivatedRoute;
+      flow = new RequestHearingPageFlowSpec(mockStore, hearingsService, mockFeatureToggleService, route);
+      mockStore.dispatch.calls.reset();
+    });
+
+    afterEach(() => {
+      flow.unsubscribe();
+    });
+
+    it('submits the effective individual adjustments for a new request', () => {
+      flow.navigateAction(ACTION.SUBMIT);
+
+      expect(mockStore.dispatch).toHaveBeenCalledOnceWith(new fromHearingStore.SubmitHearingRequest(expectedRequest));
+      expect(draftRequest.partyDetails[0].individualDetails.reasonableAdjustments).toEqual([]);
+    });
+
+    it('submits the effective individual adjustments for an amendment from Check Your Answers', () => {
+      flow.navigateAction(ACTION.VIEW_EDIT_SUBMIT);
+
+      expect(mockStore.dispatch).toHaveBeenCalledOnceWith(new fromHearingStore.ViewEditSubmitHearingRequest(expectedRequest));
+      expect(draftRequest.partyDetails[0].individualDetails.reasonableAdjustments).toEqual([]);
+    });
   });
 
   afterEach(() => {

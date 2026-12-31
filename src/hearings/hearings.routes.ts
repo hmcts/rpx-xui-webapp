@@ -48,7 +48,7 @@ import { AdditionalFacilitiesResolver } from './resolvers/additional-facilities.
 import { AdjournHearingActualReasonResolver } from './resolvers/adjourn-hearing-actual-reason.resolver';
 import { CancelHearingActualReasonResolver } from './resolvers/cancel-hearing-actual-reason.resolver';
 import { CancelHearingRequestReasonResolver } from './resolvers/cancel-hearing-request-reason.resolver';
-import { CaseFlagsResolver } from './resolvers/case-flags.resolver';
+import { CaseFlagsResolver, resolveLegacyAmendmentCaseFlags } from './resolvers/case-flags.resolver';
 import { CaseTypesResolver } from './resolvers/case-types.resolver';
 import { CourtLocationsDataResolver } from './resolvers/court-locations-resolver.resolve';
 import { HearingActualPartyChannelResolverService } from './resolvers/hearing-actual-party-channel-resolver.service';
@@ -462,6 +462,7 @@ export const ROUTES: Routes = [
         resolve: {
           hearingTypes: RefDataResolver,
           hearingChangeReasons: HearingChangeReasonResolver,
+          caseFlags: resolveLegacyAmendmentCaseFlags,
         },
         component: HearingChangeReasonsComponent,
         data: {

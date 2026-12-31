@@ -137,6 +137,21 @@ describe('HearingAnswersPipe', () => {
     expect(result$).toBeObservable(expected);
   });
 
+  it('should include active reasonable adjustments for the CYA answer source', () => {
+    const state = _.cloneDeep(STATE);
+    state.hearingConditions.isHearingAmendmentsEnabled = true;
+    const partyDetails = state.hearingRequest.hearingRequestMainModel.partyDetails[0];
+    partyDetails.individualDetails.reasonableAdjustments = [];
+    const serviceValues = state.hearingValues.serviceHearingValuesModel;
+    serviceValues.parties[0].individualDetails.reasonableAdjustments = [];
+    serviceValues.caseFlags.flags = serviceValues.caseFlags.flags.filter((flag) => flag.flagId === 'RA0042');
+
+    const result$ = hearingAnswersPipe.transform(AnswerSource.CASE_FLAGS_WITH_ACTIVE_REASONABLE_ADJUSTMENTS, of(state), 0);
+    const caseFlags = "<strong class='bold'>Jane Smith</strong>\n<ul><li>Sign Language Interpreter</li></ul><br>";
+    const expected = cold('(b|)', { b: caseFlags });
+    expect(result$).toBeObservable(expected);
+  });
+
   it('should transform reasonable adjustment flags', () => {
     const result$ = hearingAnswersPipe.transform(AnswerSource.REASONABLE_ADJUSTMENT_FLAGS, of(STATE), 0);
     const caseFlags =

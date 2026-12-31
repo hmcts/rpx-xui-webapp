@@ -3384,9 +3384,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@hmcts/rpx-xui-node-lib@npm:2.30.36":
-  version: 2.30.36
-  resolution: "@hmcts/rpx-xui-node-lib@npm:2.30.36"
+"@hmcts/rpx-xui-node-lib@npm:2.30.36-exui-5628-1":
+  version: 2.30.36-exui-5628-1
+  resolution: "@hmcts/rpx-xui-node-lib@npm:2.30.36-exui-5628-1"
   dependencies:
     "@dr.pogodin/csurf": "npm:^1.17.1"
     axios: "npm:^1.21.1"
@@ -3405,7 +3405,7 @@ __metadata:
     session-file-store: "npm:^1.5.0"
   peerDependencies:
     helmet: ^7.0.0
-  checksum: 10/127420a83844271ffb8def50aff367ad3c6f52663e483723e8fdb25bebe2a13aa8844c091973359f14f354e8626d07e538f0f310690cf7ec9426b21ac9690e0b
+  checksum: 10/dd4cf4f37f5d85742a8373aafbe4a134b019d24ef0205566a77405538a183606b2547d630e52f7bc7ae7152c72b41eb97a1f43172164fc7a62d9d55c0ccf500a
   languageName: node
   linkType: hard
 
@@ -19720,7 +19720,7 @@ __metadata:
     "@hmcts/playwright-common": "npm:1.1.8"
     "@hmcts/properties-volume": "npm:^1.4.1"
     "@hmcts/rpx-xui-common-lib": "npm:3.2.31"
-    "@hmcts/rpx-xui-node-lib": "npm:2.30.36"
+    "@hmcts/rpx-xui-node-lib": "npm:2.30.36-exui-5628-1"
     "@microsoft/applicationinsights-web": "npm:^3.4.3"
     "@ng-idle/core": "npm:^16.0.0"
     "@ng-idle/keepalive": "npm:^16.0.0"

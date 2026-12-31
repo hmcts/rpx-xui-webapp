@@ -94,7 +94,11 @@ describe('App Selectors', () => {
     const details = {
       userInfo: { id: 'user-1', email: 'user@example.com', roles: [], token: 'Bearer secret' },
       canShareCases: true,
-      sessionTimeout: { idleModalDisplayTime: 10, totalIdleTime: 30 },
+      sessionTimeout: {
+        idleModalDisplayTime: 10,
+        totalIdleTime: 30,
+        authenticatedSessionExpiresAt: Date.parse('2026-07-15T23:00:00Z'),
+      },
       roleAssignmentInfo: [{ jurisdiction: 'IA', isCaseAllocator: true }],
     } as any;
     let selectedDetails;
@@ -105,6 +109,7 @@ describe('App Selectors', () => {
 
     expect(selectedDetails.userInfo).toEqual({ id: 'user-1', email: 'user@example.com', roles: [] });
     expect(selectedDetails.canShareCases).toBeTrue();
+    expect(selectedDetails.sessionTimeout).toEqual(details.sessionTimeout);
     expect(selectedDetails.roleAssignmentInfo).toEqual(details.roleAssignmentInfo);
     expect(sessionStorage.getItem('userDetails')).not.toContain('Bearer secret');
   });

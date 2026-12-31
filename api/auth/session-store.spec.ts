@@ -56,6 +56,8 @@ describe('Auth session store selection', () => {
     });
     expect(options.session.redisStore.cookie.httpOnly).to.equal(true);
     expect(options.session.redisStore.saveUninitialized).to.equal(false);
+    const expiry = options.session.redisStore.getAuthenticatedSessionExpiry(Date.parse('2026-07-15T20:00:00Z'));
+    expect(expiry).to.equal(Date.parse('2026-07-15T23:00:00Z'));
   });
 
   it('still fails clearly for a missing secret when Redis is explicitly enabled', () => {
@@ -64,5 +66,46 @@ describe('Auth session store selection', () => {
     config.withArgs(REDIS_CLOUD_URL).throws(original);
     expect(() => getXuiNodeMiddleware()).to.throw(original);
     expect(configure.called).to.equal(false);
+  });
+
+  describe('Manage Cases session expiry', () => {
+    const cases = [
+      { name: 'a winter login', signIn: '2026-01-15T20:00:00Z', expiry: '2026-01-16T00:00:00Z' },
+      { name: 'a summer login', signIn: '2026-07-15T20:00:00Z', expiry: '2026-07-15T23:00:00Z' },
+      { name: 'a login in the last millisecond of a UK day', signIn: '2026-07-15T22:59:59.999Z', expiry: '2026-07-15T23:00:00Z' },
+      { name: 'a login at UK midnight', signIn: '2026-07-15T23:00:00Z', expiry: '2026-07-16T23:00:00Z' },
+      { name: 'the spring clock change', signIn: '2026-03-29T00:00:00Z', expiry: '2026-03-29T23:00:00Z' },
+      { name: 'the autumn clock change', signIn: '2026-10-24T23:00:00Z', expiry: '2026-10-26T00:00:00Z' },
+    ];
+
+    for (const { name, signIn, expiry } of cases) {
+      it(`expires at the next UK midnight for ${name}`, async () => {
+        await getXuiNodeMiddleware();
+        const { getAuthenticatedSessionExpiry } = configure.firstCall.args[0].session.fileStore;
+        expect(getAuthenticatedSessionExpiry(Date.parse(signIn))).to.equal(Date.parse(expiry));
+      });
+    }
+
+    it('expires at UK midnight when the server is already on the next calendar day', async () => {
+      const originalTimezone = process.env.TZ;
+      const signedInAt = Date.parse('2026-07-15T22:30:00Z');
+
+      try {
+        process.env.TZ = 'Asia/Tokyo';
+        expect(new Date(signedInAt).getTimezoneOffset()).to.equal(-9 * 60);
+        expect(new Date(signedInAt).getDate()).to.equal(16);
+
+        feature.withArgs(FEATURE_REDIS_ENABLED).returns(true);
+        await getXuiNodeMiddleware();
+        const { getAuthenticatedSessionExpiry } = configure.firstCall.args[0].session.redisStore;
+        expect(getAuthenticatedSessionExpiry(signedInAt)).to.equal(Date.parse('2026-07-15T23:00:00Z'));
+      } finally {
+        if (originalTimezone === undefined) {
+          delete process.env.TZ;
+        } else {
+          process.env.TZ = originalTimezone;
+        }
+      }
+    });
   });
 });

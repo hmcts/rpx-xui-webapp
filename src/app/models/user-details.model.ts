@@ -7,6 +7,7 @@ export interface UserInfo extends ToolkitUserInfo {
 }
 
 export interface UserDetails extends ToolkitUserDetails {
+  sessionTimeout: ToolkitUserDetails['sessionTimeout'] & { authenticatedSessionExpiresAt?: number };
   userInfo: UserInfo;
 }
 

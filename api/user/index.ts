@@ -32,7 +32,10 @@ export async function getUserDetails(req, res: Response, next: NextFunction): Pr
     const permissions = CASE_SHARE_PERMISSIONS.split(',');
     const canShareCases = roles?.some((role) => permissions.includes(role));
     const sessionTimeouts = getConfigValue<RoleGroupSessionTimeout[]>(SESSION_TIMEOUTS);
-    const sessionTimeout = getUserSessionTimeout(roles, sessionTimeouts);
+    const sessionTimeout = {
+      ...getUserSessionTimeout(roles, sessionTimeouts),
+      authenticatedSessionExpiresAt: req.session.authenticatedSessionExpiresAt,
+    };
     const roleAssignmentInfo = await getUserRoleAssignments(rawUserInfo, req);
     const bearerToken = req.session.passport.user.tokenset.accessToken;
     if (containsDangerousCode(bearerToken)) {

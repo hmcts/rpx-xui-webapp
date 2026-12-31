@@ -8,6 +8,7 @@ import { SessionStorageService } from '../../../app/services';
   standalone: false,
   selector: 'exui-phase-banner',
   templateUrl: './phase-banner.component.html',
+  styleUrls: ['./phase-banner.component.scss'],
 })
 export class PhaseBannerComponent implements OnInit, OnDestroy {
   @Input() public type: string;

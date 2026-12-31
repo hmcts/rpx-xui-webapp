@@ -13,6 +13,7 @@ interface CookieDetails {
   standalone: false,
   selector: 'exui-cookie-policy',
   templateUrl: './cookie-policy.component.html',
+  styleUrls: ['./cookie-policy.component.scss'],
 })
 export class CookiePolicyComponent {
   public readonly googlePurpose = "This helps us count how many people visit the service by tracking if you've visited before";

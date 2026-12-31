@@ -108,6 +108,7 @@ ignore/
 !.yarn/patches
 !.yarn/plugins
 !.yarn/releases
+!.yarn/reporter-pilot/
 !.yarn/sdks
 !.yarn/versions
 

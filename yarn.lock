@@ -3354,9 +3354,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@hmcts/pw-reporter@file:playwright_tests_new/common/reporters/pilot/pw-reporter.tgz::locator=rpx-exui%40workspace%3A.":
+"@hmcts/pw-reporter@file:.yarn/reporter-pilot/pw-reporter.tgz::locator=rpx-exui%40workspace%3A.":
   version: 1.1.8-hmcts.1
-  resolution: "@hmcts/pw-reporter@file:playwright_tests_new/common/reporters/pilot/pw-reporter.tgz#playwright_tests_new/common/reporters/pilot/pw-reporter.tgz::hash=503b2b&locator=rpx-exui%40workspace%3A."
+  resolution: "@hmcts/pw-reporter@file:.yarn/reporter-pilot/pw-reporter.tgz#.yarn/reporter-pilot/pw-reporter.tgz::hash=503b2b&locator=rpx-exui%40workspace%3A."
   dependencies:
     ansi-to-html: "npm:^0.7.2"
     express: "npm:^5.0.0"
@@ -19737,7 +19737,7 @@ __metadata:
     "@hmcts/nodejs-healthcheck": "npm:^1.8.6"
     "@hmcts/playwright-common": "npm:1.1.8"
     "@hmcts/properties-volume": "npm:^1.4.1"
-    "@hmcts/pw-reporter": "file:playwright_tests_new/common/reporters/pilot/pw-reporter.tgz"
+    "@hmcts/pw-reporter": "file:.yarn/reporter-pilot/pw-reporter.tgz"
     "@hmcts/rpx-xui-common-lib": "npm:3.2.31"
     "@hmcts/rpx-xui-node-lib": "npm:2.30.36"
     "@microsoft/applicationinsights-web": "npm:^3.4.3"

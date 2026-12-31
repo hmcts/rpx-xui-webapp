@@ -2,7 +2,7 @@ version: 1.0-preview-1
 steps:
   - id: pull-base
     cmd: docker pull --platform linux/amd64 hmctsprod.azurecr.io/base/node:24-alpine
-    when: ["-"]
+    when: ['-']
     retries: 3
     retryDelay: 5
 
@@ -10,7 +10,7 @@ steps:
   # The first build and builds after cache expiry can install from scratch.
   - id: pull-dependencies-cache
     cmd: docker pull --platform linux/amd64 {{REGISTRY_NAME}}.azurecr.io/{{CI_IMAGE_TAG}}-dependencies
-    when: ["-"]
+    when: ['-']
     ignoreErrors: true
 
   - id: dependencies
@@ -42,8 +42,8 @@ steps:
 
   - id: push-images
     push:
-      - "{{REGISTRY_NAME}}.azurecr.io/{{CI_IMAGE_TAG}}"
-      - "{{REGISTRY_NAME}}.azurecr.io/{{CI_IMAGE_TAG}}-dependencies"
+      - '{{REGISTRY_NAME}}.azurecr.io/{{CI_IMAGE_TAG}}'
+      - '{{REGISTRY_NAME}}.azurecr.io/{{CI_IMAGE_TAG}}-dependencies'
     when:
       - runtime
     retries: 3

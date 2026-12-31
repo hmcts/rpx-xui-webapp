@@ -3,6 +3,7 @@
   "include": [
     "./playwright.config.ts",
     "./playwright.e2e.config.ts",
+    "./playwright.hearings-pool.config.ts",
     "./playwright-nightly.config.ts",
     "./playwright.integration.config.ts",
     "./playwright-config-utils.ts",

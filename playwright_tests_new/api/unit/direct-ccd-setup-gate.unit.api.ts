@@ -143,8 +143,16 @@ test.describe('direct CCD case setup gate', { tag: '@svc-internal' }, () => {
   }
 
   for (const status of [401, 403]) {
-    test(`reports HTTP ${status} identity preflight as a non-transient user/config problem without retrying`, async () => {
-      const { request, attempts } = aggregatedPreflightRequest('identity-denied', () => ({ status: () => status }));
+    test(`reports HTTP ${status} identity preflight denial without attributing a cause or retrying`, async () => {
+      let responseBodyReads = 0;
+      const { request, attempts } = aggregatedPreflightRequest('identity-denied', () => ({
+        status: () => status,
+        headers: () => ({ 'content-type': 'text/html' }),
+        text: async () => {
+          responseBodyReads += 1;
+          return '<html>The request is blocked. synthetic-private-response</html>';
+        },
+      }));
       const error = await caseSetupTest
         .resolveApiIdsFromAggregatedJurisdictions({ request, userId: 'denied-user', effectiveTimeoutMs: 100 })
         .catch((caught: unknown) => caught);
@@ -154,12 +162,12 @@ test.describe('direct CCD case setup gate', { tag: '@svc-internal' }, () => {
       expect((error as FrameworkError).phase).toBe('setup');
       expect((error as Error).message).toBe(
         `[CCD_IDENTITY_PREFLIGHT_DENIED] Direct CCD identity preflight failed with HTTP ${status} for 'identity-denied': ` +
-          'the selected user was refused create-access jurisdictions. This is a user/test-data configuration problem, ' +
-          'not a transient failure.'
+          'create access was not verified. The response does not establish the cause of the denial.'
       );
       expect(isTransientWorkflowFailure(error)).toBe(false);
       expect(isDependencyEnvironmentFailure(error)).toBe(false);
       expect(attempts()).toBe(1);
+      expect(responseBodyReads).toBe(0);
     });
   }
 

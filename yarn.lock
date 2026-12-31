@@ -9237,18 +9237,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"axios@npm:1.20.0":
-  version: 1.20.0
-  resolution: "axios@npm:1.20.0"
-  dependencies:
-    follow-redirects: "npm:^1.16.0"
-    form-data: "npm:^4.0.6"
-    https-proxy-agent: "npm:^5.0.1"
-    proxy-from-env: "npm:^2.1.0"
-  checksum: 10/0376b6178baecbe0f5d36088f5b5f6c21362ce301e0731f77172f9c89be740bdee20d8ae6ab186340d7cb752020c6a4f1381290e5a5cd10f6f9003941615ac77
-  languageName: node
-  linkType: hard
-
 "axios@npm:^1.12.1, axios@npm:^1.13.5, axios@npm:^1.19.0, axios@npm:^1.21.1, axios@npm:^1.8.4":
   version: 1.22.0
   resolution: "axios@npm:1.22.0"
@@ -9257,6 +9245,18 @@ __metadata:
     form-data: "npm:^4.0.6"
     https-proxy-agent: "npm:^5.0.1"
   checksum: 10/c846a0246114ee16f2c118e744fbfb4392023f9d9d8a22005ccc8bddfeb5fe319c3f26d42b6f10cd4a91d1eb74e6daa22ecedd1e972b59ffc2e1173a96250c6e
+  languageName: node
+  linkType: hard
+
+"axios@npm:axios@1.21.0":
+  version: 1.21.0
+  resolution: "axios@npm:1.21.0"
+  dependencies:
+    follow-redirects: "npm:^1.16.0"
+    form-data: "npm:^4.0.6"
+    https-proxy-agent: "npm:^5.0.1"
+    proxy-from-env: "npm:^2.1.0"
+  checksum: 10/1d350436e2bcda52ea62607452bbefa17fa04c43192ecb989d5650215306f9aabfd98bbd1690fcf24ee4c9587630af2e7795feab4e7931f80c43ddd6eceeecc9
   languageName: node
   linkType: hard
 
@@ -13548,14 +13548,14 @@ __metadata:
   linkType: hard
 
 "global-agent@npm:^4.1.3":
-  version: 4.1.10
-  resolution: "global-agent@npm:4.1.10"
+  version: 4.1.11
+  resolution: "global-agent@npm:4.1.11"
   dependencies:
     globalthis: "npm:^1.0.2"
     matcher: "npm:^4.0.0"
     semver: "npm:^7.3.5"
     serialize-error: "npm:^8.1.0"
-  checksum: 10/fadd58f6c468cdbf9e6c45968814231f64b16ac0789af20af533d188ab47e0881fbfe7ce69a685d03b7f764cefb91bda7cd6e4a98978d0dc4eecbd2230e1ec81
+  checksum: 10/ded5943803ef4bd09dbea28f1a85eb7a165e7bd737d9fae380188d14d2781f04c3ee82483a380b9ab5d30161fbbd66ed2dbc0d33ce1394549441a6c3707bd984
   languageName: node
   linkType: hard
 
@@ -16099,11 +16099,11 @@ __metadata:
   linkType: hard
 
 "marked@npm:^18.0.5":
-  version: 18.4.1
-  resolution: "marked@npm:18.4.1"
+  version: 18.4.4
+  resolution: "marked@npm:18.4.4"
   bin:
     marked: bin/marked.js
-  checksum: 10/113abe0ace6a99af57ae7f94735cb26fc9949ecd0b6a202634a8c3c9b454479734640714b9623db6bd010fc676ee14202fbc0c112095c7e3aeb535c2588319a4
+  checksum: 10/82095525de7f9c7f9dd409f810ca28874b244916e19e619f153036a5b026e11da401f77bfdbecf759cfce2b147622802f7c749e5304a72cfe065b09b7e8be15c
   languageName: node
   linkType: hard
 

@@ -17,7 +17,7 @@ const defaultWelshLanguageSessionMappings: readonly SolicitorCredentialMapping[]
   { userIdentifier: 'PRL_SOLICITOR', usernameEnv: 'PRL_SOLICITOR_USERNAME', passwordEnv: 'PRL_SOLICITOR_PASSWORD' },
   { userIdentifier: 'NOC_SOLICITOR', usernameEnv: 'NOC_SOLICITOR_USERNAME', passwordEnv: 'NOC_SOLICITOR_PASSWORD' },
 ] as const;
-const WELSH_LANGUAGE_LEASE_ROOT = path.join(process.cwd(), '.sessions', 'welsh-language-leases');
+const DEFAULT_WELSH_LANGUAGE_LEASE_ROOT = path.join(process.cwd(), '.sessions', 'welsh-language-leases');
 const WELSH_LANGUAGE_LEASE_STALE_MS = 5 * 60 * 1000;
 const WELSH_LANGUAGE_LEASE_RETRY_MS = 1_000;
 const WELSH_LANGUAGE_LEASE_MAX_WAIT_MS = 2 * 60 * 1000;
@@ -59,6 +59,11 @@ function ensureDirectory(dirPath: string) {
   }
 }
 
+export function resolveWelshLanguageLeaseRoot(env: NodeJS.ProcessEnv = process.env): string {
+  const sessionDir = env.PW_SESSION_DIR?.trim();
+  return sessionDir ? path.join(sessionDir, 'welsh-language-leases') : DEFAULT_WELSH_LANGUAGE_LEASE_ROOT;
+}
+
 function getWelshLanguageLeaseKey(userIdentifier: SessionIdentityInput): string {
   const identityKey =
     typeof userIdentifier === 'string' ? userIdentifier : (userIdentifier.email ?? userIdentifier.userIdentifier);
@@ -66,8 +71,9 @@ function getWelshLanguageLeaseKey(userIdentifier: SessionIdentityInput): string 
 }
 
 function getWelshLanguageLeaseFilePath(userIdentifier: SessionIdentityInput): string {
-  ensureDirectory(WELSH_LANGUAGE_LEASE_ROOT);
-  const leaseFilePath = path.join(WELSH_LANGUAGE_LEASE_ROOT, `${getWelshLanguageLeaseKey(userIdentifier)}.lock`);
+  const leaseRoot = resolveWelshLanguageLeaseRoot();
+  ensureDirectory(leaseRoot);
+  const leaseFilePath = path.join(leaseRoot, `${getWelshLanguageLeaseKey(userIdentifier)}.lock`);
   if (!fs.existsSync(leaseFilePath)) {
     fs.writeFileSync(leaseFilePath, '', 'utf8');
   }

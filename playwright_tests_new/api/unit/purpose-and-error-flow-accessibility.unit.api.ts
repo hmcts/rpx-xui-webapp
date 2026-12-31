@@ -34,7 +34,6 @@ import {
 import { buildAxeRunOptions, runAxeAudit } from '../../E2E/utils/accessibility/axeEvidence';
 import { collectPurposeAndOperationFindings } from '../../E2E/utils/accessibility/purposeAndOperationRules';
 
-const NEGATIVE_ASSERTION_TIMEOUT_MS = 500;
 const BEFORE_REVIEW = new Date('2026-12-01T00:00:00Z');
 const AFTER_REVIEW = new Date(`${KNOWN_FINDING_REVIEW_BY}T23:59:59.999Z`);
 AFTER_REVIEW.setUTCDate(AFTER_REVIEW.getUTCDate() + 1);
@@ -221,12 +220,11 @@ const errorForm = (
   </script></body></html>`;
 
 test.describe('error flow checks', { tag: '@svc-internal' }, () => {
-  async function runChecks(page: Page, timeout?: number) {
+  async function runChecks(page: Page) {
     const outcomes: Array<{ name: string; passed: boolean; message?: string }> = [];
     for (const check of errorFlowChecks(page, {
       submit: page.locator('#submit'),
       correct: () => page.locator('#reason').fill('Because'),
-      timeout,
     })) {
       try {
         await check.run();
@@ -248,23 +246,38 @@ test.describe('error flow checks', { tag: '@svc-internal' }, () => {
     expect((await runChecks(page)).filter((outcome) => !outcome.passed)).toEqual([]);
   });
 
-  test('fails each broken behaviour on its own', async ({ page }) => {
-    const broken = [
-      { behaviour: { focusSummary: false, focusField: true, describe: true, cleared: true }, failing: 0 },
-      { behaviour: { focusSummary: true, focusField: false, describe: true, cleared: true }, failing: 1 },
-      { behaviour: { focusSummary: true, focusField: true, describe: false, cleared: true }, failing: 1 },
-      { behaviour: { focusSummary: true, focusField: true, describe: true, cleared: false }, failing: 2 },
-    ];
-    for (const { behaviour, failing } of broken) {
+  const broken = [
+    {
+      name: 'focus the error summary after invalid submission',
+      behaviour: { focusSummary: false, focusField: true, describe: true, cleared: true },
+      expected: [false, true, true],
+    },
+    {
+      name: 'move focus to the invalid field from the summary link',
+      behaviour: { focusSummary: true, focusField: false, describe: true, cleared: true },
+      expected: [true, false, true],
+    },
+    {
+      name: 'associate the invalid field with its visible error',
+      behaviour: { focusSummary: true, focusField: true, describe: false, cleared: true },
+      expected: [true, false, true],
+    },
+    {
+      name: 'clear errors after correcting and resubmitting',
+      behaviour: { focusSummary: true, focusField: true, describe: true, cleared: false },
+      expected: [true, true, false],
+    },
+  ];
+  for (const { name, behaviour, expected } of broken) {
+    test(`detects a form that does not ${name}`, async ({ page }) => {
       await page.setContent(errorForm(behaviour));
-      // The failing assertions wait for a change that never comes, so they get a short timeout.
-      const outcomes = await runChecks(page, NEGATIVE_ASSERTION_TIMEOUT_MS);
+      const outcomes = await runChecks(page);
       expect(
         outcomes.map((outcome) => outcome.passed),
-        `${JSON.stringify(behaviour)}\n${JSON.stringify(outcomes, null, 2)}`
-      ).toEqual([0, 1, 2].map((index) => index !== failing));
-    }
-  });
+        JSON.stringify(outcomes, null, 2)
+      ).toEqual(expected);
+    });
+  }
 });
 
 test.describe('shared page titles', { tag: '@svc-internal' }, () => {

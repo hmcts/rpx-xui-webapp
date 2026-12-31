@@ -26,6 +26,7 @@ node_modules
 .yarn/install-state.gz
 .yarn/unplugged/
 **/.cache
+.cache/ms-playwright
 **/.parcel-cache
 debug.log
 *.log

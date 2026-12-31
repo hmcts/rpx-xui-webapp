@@ -1,26 +1,38 @@
-import { Component, OnInit } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, OnDestroy, OnInit } from '@angular/core';
 import { ActivatedRoute, NavigationExtras, Router } from '@angular/router';
 import { AlertService } from '@hmcts/ccd-case-ui-toolkit';
 import { LoggerService } from 'src/app/services/logger/logger.service';
+import { YesNoRadioContextService } from 'src/app/shared/services/yes-no-radio-context.service';
 @Component({
   standalone: false,
   selector: 'exui-case-details-home',
   templateUrl: './case-details-home.component.html',
 })
-export class CaseDetailsHomeComponent implements OnInit {
+export class CaseDetailsHomeComponent implements OnInit, AfterViewInit, OnDestroy {
   private readonly extras: NavigationExtras;
   public caseInfo: { cid: string; caseType: string; jurisdiction: string };
+  private disconnectRadioLabelObserver?: () => void;
 
   constructor(
     private readonly alertService: AlertService,
     private readonly activatedRoute: ActivatedRoute,
     private readonly router: Router,
-    private readonly loggerService: LoggerService
+    private readonly loggerService: LoggerService,
+    private readonly element: ElementRef<HTMLElement>,
+    private readonly yesNoRadioContextService: YesNoRadioContextService
   ) {
     const navigation = this.router.getCurrentNavigation();
     if (navigation) {
       this.extras = navigation.extras;
     }
+  }
+
+  public ngAfterViewInit(): void {
+    this.disconnectRadioLabelObserver = this.yesNoRadioContextService.observe(this.element.nativeElement);
+  }
+
+  public ngOnDestroy(): void {
+    this.disconnectRadioLabelObserver?.();
   }
 
   public ngOnInit() {

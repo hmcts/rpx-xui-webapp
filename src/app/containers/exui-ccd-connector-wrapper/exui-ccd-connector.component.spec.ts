@@ -6,7 +6,15 @@ import { ExuiCcdConnectorComponent } from './exui-ccd-connector.component';
 @Component({
   standalone: false,
   selector: 'ccd-test-component',
-  template: '',
+  template: `
+    <fieldset>
+      <legend>Is the practitioner named as an executor?</legend>
+      <input id="yes" name="executor" type="radio" value="Yes" />
+      <label for="yes">Yes</label>
+      <input id="no" name="executor" type="radio" value="No" />
+      <label for="no">No</label>
+    </fieldset>
+  `,
 })
 class MockCcdComponent {
   @Output() submitted = new EventEmitter();
@@ -120,6 +128,26 @@ describe('CCD Connector Component', () => {
 
     it('should set hostBindingValue when ccdComponent exists', () => {
       expect(component.hostBindingValue).toBe('CCD-TEST-COMPONENT');
+    });
+
+    it('should include the question in each yes/no radio label for assistive technology', () => {
+      const yesLabel = hostFixture.nativeElement.querySelector('label[for="yes"]');
+      const noLabel = hostFixture.nativeElement.querySelector('label[for="no"]');
+
+      expect(yesLabel.querySelector('.govuk-visually-hidden').textContent).toBe(': Is the practitioner named as an executor?');
+      expect(noLabel.querySelector('.govuk-visually-hidden').textContent).toBe(': Is the practitioner named as an executor?');
+    });
+
+    it('should update the hidden question context when the field label changes', async () => {
+      const legend = hostFixture.nativeElement.querySelector('legend');
+      legend.firstChild.nodeValue = 'Is the practitioner acting as an executor?';
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      const questionContexts = hostFixture.nativeElement.querySelectorAll('[data-yes-no-question]');
+      expect(Array.from(questionContexts, (context: HTMLElement) => context.textContent)).toEqual([
+        ': Is the practitioner acting as an executor?',
+        ': Is the practitioner acting as an executor?',
+      ]);
     });
 
     it('should dispatch action when event is emitted', () => {

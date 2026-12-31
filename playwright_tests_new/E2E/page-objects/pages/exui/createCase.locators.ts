@@ -98,8 +98,8 @@ export function buildCreateCaseLocators(page: Page) {
     additionalPeople: page.locator('#People'),
     addNewPersonButton: page.locator('#People').locator('button.write-collection-add-item__top'),
     doYouAgreeGroup,
-    doYouAgreeYesRadio: doYouAgreeGroup.getByRole('radio', { name: /^Yes$/i }).first(),
-    doYouAgreeNoRadio: doYouAgreeGroup.getByRole('radio', { name: /^No$/i }).first(),
+    doYouAgreeYesRadio: doYouAgreeGroup.getByRole('radio', { name: /^Yes\b/i }).first(),
+    doYouAgreeNoRadio: doYouAgreeGroup.getByRole('radio', { name: /^No\b/i }).first(),
 
     fileUploadComponent: primaryDocumentUploadComponent,
     fileUploadInput: page.locator('#DocumentUrl'),

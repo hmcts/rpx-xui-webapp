@@ -20,7 +20,10 @@
           [formControl]="yesNoControl"
           [value]="value"
         />
-        <label class="form-label" [for]="id() + '-' + value">{{ value | rpxTranslate }}</label>
+        <label class="form-label" [for]="id() + '-' + value">
+          {{ value | rpxTranslate }}
+          <span class="govuk-visually-hidden">: {{ questionField.question_text | rpxTranslate }}</span>
+        </label>
       </div>
     </div>
   </fieldset>

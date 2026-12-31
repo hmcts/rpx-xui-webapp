@@ -83,6 +83,10 @@ export async function openDocumentUploadRecoveryJourney(
     );
   });
 
-  await openDynamicFieldConfigJourney(page, { caseData: documentUploadRecoveryCaseData() });
+  const hostname = process.env.TEST_URL ? new URL(process.env.TEST_URL).hostname : '';
+  await openDynamicFieldConfigJourney(page, {
+    skipSessionCookies: ['localhost', '127.0.0.1', '[::1]'].includes(hostname),
+    caseData: documentUploadRecoveryCaseData(),
+  });
   return { uploadRequests, createCaseRequests };
 }

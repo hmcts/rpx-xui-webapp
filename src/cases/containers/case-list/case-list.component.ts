@@ -521,11 +521,8 @@ export class CaseListComponent implements OnInit, OnDestroy {
 
   public getOrganisationDetailsFromStore(): void {
     this.store.dispatch(new fromStore.LoadOrganisation());
-    this.orgStore.pipe(select(fromStore.getOrganisationSel)).subscribe((response) => {
+    this.orgStore.pipe(select(fromStore.getOrganisationSel), takeUntil(this.unsubscribe$)).subscribe((response) => {
       this.organisationDetails = response;
-      if (this.organisationDetails?.organisationIdentifier) {
-        sessionStorage.setItem('organisationDetails', JSON.stringify(this.organisationDetails));
-      }
     });
   }
 

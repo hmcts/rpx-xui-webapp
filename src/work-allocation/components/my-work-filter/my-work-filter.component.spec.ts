@@ -9,6 +9,7 @@ import { RouterTestingModule } from '@angular/router/testing';
 import { SessionStorageService } from '@hmcts/ccd-case-ui-toolkit';
 import { ExuiCommonLibModule, FeatureToggleService, FilterService } from '@hmcts/rpx-xui-common-lib';
 import { Store, StoreModule } from '@ngrx/store';
+import { RpxTranslationModule } from 'rpx-xui-translation';
 import { BehaviorSubject, ReplaySubject, Subject, defer, of, throwError } from 'rxjs';
 import * as fromAppStore from '../../../app/store';
 import { LocationDataService, WASupportedJurisdictionsService, WorkAllocationTaskService } from '../../services';
@@ -82,7 +83,7 @@ describe('MyWorkFilterComponent', () => {
     postcode: 'AB11 6LT',
   };
   const mockStore = jasmine.createSpyObj('mockStore', ['pipe']);
-  const mockTaskService = jasmine.createSpyObj('mockTaskService', ['searchTask', 'getUsersAssignedTasks', 'currentTasks$']);
+  const mockTaskService = jasmine.createSpyObj('mockTaskService', ['searchTask', 'getUsersAssignedTasks']);
   const locationService = jasmine.createSpyObj('locationService', ['path', 'getSpecificLocations']);
   const mockWASupportedJurisdictionService = jasmine.createSpyObj('mockWASupportedJurisdictionService', [
     'getWASupportedJurisdictions',
@@ -91,8 +92,9 @@ describe('MyWorkFilterComponent', () => {
   mockWASupportedJurisdictionService.getWASupportedJurisdictions.and.returnValue(of(['IA', 'SSCS']));
   const mockFeatureToggleService = jasmine.createSpyObj('featureToggleService', ['getValue']);
   mockTaskService.getUsersAssignedTasks.and.returnValue(of([]));
+  mockTaskService.currentTasks$ = of([null]);
+  locationService.path.and.returnValue('/work/my-work/list');
   locationService.getSpecificLocations.and.returnValue(of([]));
-  mockTaskService.currentTasks$.and.returnValue(of([null]));
   mockStore.pipe.and.returnValue(of({ roleAssignmentInfo: [{ jurisdiction: 'IA', roleType: 'ORGANISATION' }] }));
   const roleAssignmentInfo = [
     {
@@ -149,7 +151,18 @@ describe('MyWorkFilterComponent', () => {
     storeMock.pipe.and.returnValue(of(roleAssignmentInfo));
     TestBed.configureTestingModule({
       declarations: [MyWorkFilterComponent, WrapperComponent],
-      imports: [CdkTableModule, ExuiCommonLibModule, RouterTestingModule, ExuiCommonLibModule, StoreModule],
+      imports: [
+        CdkTableModule,
+        ExuiCommonLibModule,
+        RouterTestingModule,
+        StoreModule,
+        RpxTranslationModule.forRoot({
+          baseUrl: '',
+          debounceTimeMs: 300,
+          validity: { days: 1 },
+          testMode: true,
+        }),
+      ],
       providers: [
         { provide: Store, useValue: mockStore },
         {
@@ -226,9 +239,9 @@ describe('MyWorkFilterComponent', () => {
     expect(typesOfWorkSelectedFields.value.length).toBe(typesOfWork.length + 1);
   });
 
-  xit('should store default locations from booking navigation', () => {
+  it('should store default locations from booking navigation', () => {
     component.bookingLocations = ['Location1'];
-    locationService.getSpecificLocations.and.returnValue(['Location1']);
+    locationService.getSpecificLocations.and.returnValue(of(['Location1']));
     component.ngOnInit();
     expect(component.defaultLocations).toBe(component.bookingLocations);
     expect(locationService.getSpecificLocations).toHaveBeenCalled();
@@ -238,7 +251,7 @@ describe('MyWorkFilterComponent', () => {
     expect(component.allowTypesOfWorkFilter).toBe(true);
   });
 
-  xit('should not get the base location as default location if not within region', () => {
+  it('should not get the base location as default location if not within region', () => {
     mockStore.pipe.and.returnValue(
       of({
         roleAssignmentInfo: [
@@ -263,7 +276,7 @@ describe('MyWorkFilterComponent', () => {
   // TODO - as this is integrated with the common-lib it seems as though a fix needs to happen
   // in the common lib GenericFilterComponent component to account for the
   // findLocationField not being present
-  xit('should render filter with "Types of work" filter visible', fakeAsync(() => {
+  it('should render filter with "Types of work" filter visible', fakeAsync(() => {
     component.onToggleFilter(true);
     fixture.detectChanges();
     tick(500);
@@ -276,7 +289,7 @@ describe('MyWorkFilterComponent', () => {
   // TODO - as this is integrated with the common-lib it seems as though a fix needs to happen
   // in the common lib GenericFilterComponent component to account for the
   // findLocationField not being present
-  xit('should render filter with "Types of work" filter NOT visible', fakeAsync(() => {
+  it('should render filter with "Types of work" filter NOT visible', fakeAsync(() => {
     component.allowTypesOfWorkFilter = false;
     component.onToggleFilter(false);
     fixture.detectChanges();

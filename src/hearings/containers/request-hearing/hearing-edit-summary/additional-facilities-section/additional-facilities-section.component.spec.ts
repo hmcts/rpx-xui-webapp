@@ -181,7 +181,10 @@ describe('AdditionalFacilitiesSectionComponent', () => {
   });
 
   describe('pageTitleDisplayLabel', () => {
-    xit('should not set pageTitleDisplayLabel', () => {
+    it('should set the empty label when the hearing is unchanged', () => {
+      const hearingRequestMainModel = initialState.hearings.hearingRequest.hearingRequestMainModel;
+      component.hearingRequestMainModel = { ...hearingRequestMainModel };
+      component.hearingRequestToCompareMainModel = { ...hearingRequestMainModel };
       hearingsService.propertiesUpdatedOnPageVisit = {
         hearingId: 'h000001',
         caseFlags: initialState.hearings.hearingValues.serviceHearingValuesModel.caseFlags,
@@ -198,7 +201,7 @@ describe('AdditionalFacilitiesSectionComponent', () => {
         },
       };
       component.ngOnInit();
-      expect(component.pageTitleDisplayLabel).toBeUndefined();
+      expect(component.pageTitleDisplayLabel).toEqual(AmendmentLabelStatus.EMPTY);
     });
 
     it('should set pageTitleDisplayLabel to amended if case additional security flag value is manually amended by user', () => {

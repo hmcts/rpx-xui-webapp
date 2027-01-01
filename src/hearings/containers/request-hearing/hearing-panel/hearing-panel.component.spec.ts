@@ -332,7 +332,7 @@ describe('HearingPanelComponent', () => {
     expect(component.validationErrors.length).toBeGreaterThan(0);
   });
 
-  xit('should check form valid', () => {
+  it('should check form valid', () => {
     component.panelJudgeForm.controls.specificPanel.setValue('');
     expect(component.isFormValid()).toBeFalsy();
     component.showSpecificPanel(RadioOptions.YES);

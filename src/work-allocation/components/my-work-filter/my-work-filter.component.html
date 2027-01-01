@@ -1,25 +1,34 @@
-<p *ngIf="!bookingLocationLookupFailed && defaultLocations && defaultLocations.length">Access tasks and cases.</p>
-<p *ngIf="!bookingLocationLookupFailed && defaultLocations && !defaultLocations.length">{{ noDefaultLocationMessage }}</p>
-<button
-  *ngIf="bookingLocationLookupFailed"
-  id="booking-location-retry"
-  class="govuk-button"
-  type="button"
-  [disabled]="bookingLocationRetryPending"
-  (click)="retryBookingLocations()"
->
-  Try again
-</button>
-<div *ngIf="filterOptionsReady && !bookingLocationLookupFailed" class="button-heading" [ngClass]="{ hideFilter: hideFilter }">
-  <button class="govuk-button hmcts-button--secondary" type="button" (click)="onToggleFilter(allowTypesOfWorkFilter)">
-    {{ toggleFilter ? 'Hide' : 'Show' }} work filter
+@if (!bookingLocationLookupFailed && defaultLocations && defaultLocations.length) {
+  <p>Access tasks and cases.</p>
+}
+@if (!bookingLocationLookupFailed && defaultLocations && !defaultLocations.length) {
+  <p>{{ noDefaultLocationMessage }}</p>
+}
+@if (bookingLocationLookupFailed) {
+  <button
+    id="booking-location-retry"
+    class="govuk-button"
+    type="button"
+    [disabled]="bookingLocationRetryPending"
+    (click)="retryBookingLocations()"
+  >
+    Try again
   </button>
-  <ng-container *ngIf="showFilteredText">
-    <span class="hmcts-badge hmcts-badge--black">Filtered view</span>
-    <span class="govuk-hint">All of your work may not be visible.</span>
-  </ng-container>
-</div>
-<div class="govuk-!-padding-3 filter govuk-!-margin-bottom-3" *ngIf="toggleFilter && !bookingLocationLookupFailed">
-  <h2 class="govuk-visually-hidden">Work filter</h2>
-  <xuilib-generic-filter [config]="fieldsConfig" [settings]="fieldsSettings"></xuilib-generic-filter>
-</div>
+}
+@if (filterOptionsReady && !bookingLocationLookupFailed) {
+  <div class="button-heading" [ngClass]="{ hideFilter: hideFilter }">
+    <button class="govuk-button hmcts-button--secondary" type="button" (click)="onToggleFilter(allowTypesOfWorkFilter)">
+      {{ toggleFilter ? 'Hide' : 'Show' }} work filter
+    </button>
+    @if (showFilteredText) {
+      <span class="hmcts-badge hmcts-badge--black">Filtered view</span>
+      <span class="govuk-hint">All of your work may not be visible.</span>
+    }
+  </div>
+}
+@if (toggleFilter && !bookingLocationLookupFailed) {
+  <div class="govuk-!-padding-3 filter govuk-!-margin-bottom-3">
+    <h2 class="govuk-visually-hidden">Work filter</h2>
+    <xuilib-generic-filter [config]="fieldsConfig" [settings]="fieldsSettings"></xuilib-generic-filter>
+  </div>
+}

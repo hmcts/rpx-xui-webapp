@@ -1,5 +1,5 @@
 import { Location } from '@angular/common';
-import { Component, inject, NgZone, OnDestroy, OnInit, Optional } from '@angular/core';
+import { Component, inject, NgZone, OnDestroy, OnInit, Optional, ChangeDetectionStrategy } from '@angular/core';
 import { AbstractControl, FormBuilder, FormControl, FormGroup, Validators } from '@angular/forms';
 import { ActivatedRoute, ParamMap, Router } from '@angular/router';
 import { Store } from '@ngrx/store';
@@ -22,6 +22,7 @@ import { HearingCancellationService } from '../../../services/hearing-cancellati
 @Component({
   standalone: false,
   selector: 'exui-hearing-actuals-timing',
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './hearing-actuals-timing.component.html',
 })
 export class HearingActualsTimingComponent implements OnInit, OnDestroy {

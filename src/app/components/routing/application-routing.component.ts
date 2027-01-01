@@ -1,5 +1,5 @@
 import { CurrentUserService } from '@hmcts/ccd-case-ui-toolkit';
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, ChangeDetectionStrategy } from '@angular/core';
 import { Router } from '@angular/router';
 import { FeatureToggleService } from '@hmcts/rpx-xui-common-lib';
 import { Store } from '@ngrx/store';
@@ -14,6 +14,7 @@ import { LoggerService } from '../../services/logger/logger.service';
 
 @Component({
   standalone: false,
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './application-routing.component.html',
 })
 export class ApplicationRoutingComponent implements OnInit {

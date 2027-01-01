@@ -32,7 +32,7 @@ describe('NocValidators', () => {
     expect(postcodeValidator(control)).toBeNull();
   });
 
-  xit('phoneUKValidator invalid case', () => {
+  it('phoneUKValidator invalid case', () => {
     control.setValue('123546547897');
     const phoneUKValidator = NocValidators.phoneUKValidator();
     expect(phoneUKValidator(control)).toEqual({ phoneUK: true });

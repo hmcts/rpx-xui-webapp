@@ -1,6 +1,7 @@
 import { fakeAsync, tick } from '@angular/core/testing';
 import { RoutesRecognized } from '@angular/router';
 import { of, throwError } from 'rxjs';
+import * as fromRoot from '../../store';
 import { AppComponent } from './app.component';
 
 describe('AppComponent', () => {
@@ -267,9 +268,7 @@ describe('AppComponent', () => {
     expect(timeoutNotificationService.initialise).toHaveBeenCalled();
   });
 
-  xit('loadAndListenForUserDetails', () => {
-    appComponent.loadAndListenForUserDetails();
-    environmentService.config$.and.returnValue(of({ launchDarklyClientId: '4452' }));
+  it('loadAndListenForUserDetails', () => {
     const userDetails = {
       sessionTimeout: {
         idleModalDisplayTime: 23434,
@@ -286,8 +285,15 @@ describe('AppComponent', () => {
         uid: '23435',
       },
     };
+    environmentService.config$ = of({ launchDarklyClientId: '4452' });
     store.pipe.and.returnValue(of(userDetails));
+    const userDetailsHandlerSpy = spyOn(appComponent, 'userDetailsHandler');
+
+    appComponent.loadAndListenForUserDetails();
+
+    expect(store.dispatch).toHaveBeenCalledWith(new fromRoot.LoadUserDetails(true));
     expect(store.pipe).toHaveBeenCalled();
+    expect(userDetailsHandlerSpy).toHaveBeenCalledWith('4452', userDetails);
   });
 
   describe('cookie actions', () => {

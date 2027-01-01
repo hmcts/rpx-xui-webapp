@@ -1,5 +1,5 @@
 import { CurrentUserService } from '@hmcts/ccd-case-ui-toolkit';
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, ChangeDetectionStrategy } from '@angular/core';
 import { Store } from '@ngrx/store';
 import * as fromRoot from '../../app/store';
 
@@ -7,6 +7,7 @@ import * as fromRoot from '../../app/store';
   standalone: false,
   selector: 'exui-refunds',
   templateUrl: './refunds.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./refunds.component.scss'],
 })
 export class RefundsComponent implements OnInit {

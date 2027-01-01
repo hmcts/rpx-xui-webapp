@@ -1,7 +1,7 @@
-<ng-container *ngIf="caseDetails$ | async as caseDetails">
+@if (caseDetails$ | async; as caseDetails) {
   <ccd-case-viewer
     [caseDetails]="caseDetails"
     [prependedTabs]="prependedTabs$ | async"
     [appendedTabs]="appendedTabs$ | async"
   ></ccd-case-viewer>
-</ng-container>
+}

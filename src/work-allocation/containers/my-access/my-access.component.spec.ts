@@ -1,7 +1,7 @@
 import { HttpClientTestingModule } from '@angular/common/http/testing';
 import { HttpClient } from '@angular/common/http';
 import { CdkTableModule } from '@angular/cdk/table';
-import { Component, ViewChild } from '@angular/core';
+import { Component, ViewChild, ChangeDetectionStrategy } from '@angular/core';
 import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { RouterTestingModule } from '@angular/router/testing';
@@ -28,6 +28,7 @@ import { MyAccessComponent } from './my-access.component';
 
 @Component({
   standalone: false,
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: '<exui-my-access></exui-my-access>',
 })
 class WrapperComponent {
@@ -54,7 +55,7 @@ describe('MyAccessComponent', () => {
     'getDetailedWASupportedJurisdictions',
   ]);
   const mockJurisdictionsService = jasmine.createSpyObj('mockJurisdictionsService', ['getJurisdictions']);
-  const mockRolesService = jasmine.createSpyObj('mockRolesService', ['getRoles', 'getValidRoles']);
+  const mockRolesService = jasmine.createSpyObj('mockRolesService', ['getRoles', 'getValidRoles', 'getCaseRolesUserDetails']);
 
   beforeEach(waitForAsync(() => {
     TestBed.configureTestingModule({
@@ -107,6 +108,7 @@ describe('MyAccessComponent', () => {
     mockJurisdictionsService.getJurisdictions.and.returnValue(of([]));
     mockRolesService.getRoles.and.returnValue(of([]));
     mockRolesService.getValidRoles.and.returnValue(of([]));
+    mockRolesService.getCaseRolesUserDetails.and.returnValue(of([]));
 
     fixture.detectChanges();
 
@@ -121,10 +123,11 @@ describe('MyAccessComponent', () => {
   });
 
   // on merge bookingUi and WA service isPaginationEnabled$ seems not part of component so at this stage it s deactivated
-  xit('should make a call to load cases using the default search request', () => {
+  it('should make a call to load cases using the default search request', () => {
     const searchRequest = component.getSearchCaseRequestPagination();
     const payload = { searchRequest, view: component.view };
-    expect(mockCaseService.searchCase).toHaveBeenCalledWith(payload);
+    expect(mockCaseService.getMyAccess).toHaveBeenCalledWith(payload);
+    expect(mockCaseService.searchCase).not.toHaveBeenCalled();
     expect(component.cases).toBeDefined();
     expect(component.cases.length).toEqual(2);
   });

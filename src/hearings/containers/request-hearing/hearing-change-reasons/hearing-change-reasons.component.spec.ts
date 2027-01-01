@@ -18,7 +18,7 @@ import { HearingsFeatureService } from '../../../services/hearings-feature.servi
 import { HearingsUtils } from '../../../utils/hearings.utils';
 import * as fromHearingStore from '../../../store';
 import { HearingChangeReasonsComponent } from './hearing-change-reasons.component';
-import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
+import { provideHttpClient, withInterceptorsFromDi, withXhr } from '@angular/common/http';
 
 describe('HearingChangeReasonsComponent', () => {
   let component: HearingChangeReasonsComponent;
@@ -112,7 +112,7 @@ describe('HearingChangeReasonsComponent', () => {
           useValue: hearingsFeatureServiceMock,
         },
         FormBuilder,
-        provideHttpClient(withInterceptorsFromDi()),
+        provideHttpClient(withXhr(), withInterceptorsFromDi()),
         provideHttpClientTesting(),
       ],
     }).compileComponents();

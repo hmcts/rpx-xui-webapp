@@ -1,5 +1,5 @@
 import { CdkTableModule } from '@angular/cdk/table';
-import { Component, Input, ViewChild } from '@angular/core';
+import { Component, Input, ViewChild, ChangeDetectionStrategy } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 
@@ -17,6 +17,7 @@ import { WorkCaseListComponent } from './work-case-list.component';
 
 @Component({
   standalone: false,
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: ` <exui-work-case-list
     [fields]="fields"
     [cases]="cases"
@@ -115,69 +116,35 @@ describe('CaseListComponent', () => {
     expect(component.getDisplayedColumn(caseFieldConfig)).toEqual(displayedColumns);
   });
 
-  // required no sorting on EUI-4476 so exclude the test
-  xit('should take in the field name and trigger a new Request to the API to get a sorted result set.', async () => {
-    // mock the emitter and dispatch the connected event
+  it('does not render sorting for case name and sorts by hearing date', async () => {
     spyOn(component.sortEvent, 'emit');
     const element = fixture.debugElement.nativeElement;
-    const button = element.querySelector('#sort_by_caseName');
+    expect(element.querySelector('#sort_by_caseName')).toBeNull();
+    const button = element.querySelector('#sort_by_next_hearing_date');
+    expect(button).not.toBeNull();
     button.dispatchEvent(new Event('click'));
     fixture.detectChanges();
-
-    // check the emitter had been called and that it gets called with the first field which is caseName
-    expect(component.sortEvent.emit).toHaveBeenCalled();
-    expect(component.sortEvent.emit).toHaveBeenCalledWith('caseName');
+    expect(component.sortEvent.emit).toHaveBeenCalledWith('next_hearing_date');
   });
 
   it('reset sort button is hidden by default', async () => {
     expect(component.showResetSortButton).toBeFalsy();
   });
 
-  // required no sorting on EUI-4476 so exclude the test
-  xit('show reset sort button after clicking column header', async () => {
-    /// mock the emitter and dispatch the connected event
-    spyOn(component.sortEvent, 'emit');
-    const element = fixture.debugElement.nativeElement;
-    const button = element.querySelector('#sort_by_caseName');
-    button.dispatchEvent(new Event('click'));
+  it('shows reset sort when the active sort differs from the default sort', async () => {
     component.sortedBy = { fieldName: 'caseName', order: SortOrder.DESC };
     fixture.detectChanges();
-
-    expect(component.showResetSortButton).toBeTruthy();
+    expect(component.showResetSortButton).toBe(true);
+    expect(fixture.debugElement.nativeElement.querySelector('.reset-sort-button')).not.toBeNull();
   });
 
-  // required no sorting on EUI-4476 so exclude the test
-  xit('should allow sorting for different columns.', async () => {
-    // mock the emitter and dispatch the connected event
+  it('does not render sort buttons for the non-sortable case columns', async () => {
     spyOn(component.sortEvent, 'emit');
-    let element = fixture.debugElement.nativeElement;
-    let button = element.querySelector('#sort_by_caseName');
-    button.dispatchEvent(new Event('click'));
-    fixture.detectChanges();
-
-    // check the emitter had been called and that it gets called with the field defined which is caseName
-    expect(component.sortEvent.emit).toHaveBeenCalled();
-    expect(component.sortEvent.emit).toHaveBeenCalledWith('caseName');
-
-    // mock the emitter and dispatch the connected event to a column to the right
-    element = fixture.debugElement.nativeElement;
-    button = element.querySelector('#sort_by_jurisdiction');
-    button.dispatchEvent(new Event('click'));
-    fixture.detectChanges();
-
-    // check the emitter had been called and that it gets called with the new field defined which is caseName
-    expect(component.sortEvent.emit).toHaveBeenCalled();
-    expect(component.sortEvent.emit).toHaveBeenCalledWith('jurisdiction');
-
-    // mock the emitter and dispatch the connected event to a column to the left
-    element = fixture.debugElement.nativeElement;
-    button = element.querySelector('#sort_by_caseCategory');
-    button.dispatchEvent(new Event('click'));
-    fixture.detectChanges();
-
-    // check the emitter had been called and that it gets called with the new field defined which is caseCategory
-    expect(component.sortEvent.emit).toHaveBeenCalled();
-    expect(component.sortEvent.emit).toHaveBeenCalledWith('caseCategory');
+    const element = fixture.debugElement.nativeElement;
+    for (const fieldName of ['caseName', 'jurisdiction', 'caseCategory', 'caseRole', 'startDate', 'endDate']) {
+      expect(element.querySelector(`#sort_by_${fieldName}`)).toBeNull();
+    }
+    expect(component.sortEvent.emit).not.toHaveBeenCalled();
   });
 
   it('should open and close the selected row.', async () => {
@@ -364,38 +331,14 @@ describe('CaseListComponent', () => {
     expect(component.actionEvent.emit).toHaveBeenCalledWith({ invokedCase: secondCase, action });
   });
 
-  // required no sorting on EUI-4476 so exclude the test
-  xit('should allow a check to verify whether column sorted.', async () => {
-    // mock the emitter and dispatch the connected event (with example case field buttons selected)
+  it('does not render sortable header buttons for disabled case columns', async () => {
     spyOn(component.sortEvent, 'emit');
     const element = fixture.debugElement.nativeElement;
-    const caseName = element.querySelector('#sort_by_caseName');
-    const categoryButton = element.querySelector('#sort_by_caseCategory');
-    const startDateButton = element.querySelector('#sort_by_startDate');
-    caseName.dispatchEvent(new Event('click'));
-    fixture.detectChanges();
-
-    // check the case name is being sorted via ascending
-    expect(component.sortEvent.emit).toHaveBeenCalled();
-    expect(component.sortEvent.emit).toHaveBeenCalledWith('caseName');
-
-    // check that the case name is being sorted via descending
-    caseName.dispatchEvent(new Event('click'));
-    fixture.detectChanges();
-    expect(component.sortEvent.emit).toHaveBeenCalled();
-    expect(component.sortEvent.emit).toHaveBeenCalledWith('caseName');
-
-    // click the second example button and verify that sorting is for case category
-    categoryButton.dispatchEvent(new Event('click'));
-    fixture.detectChanges();
-    expect(component.sortEvent.emit).toHaveBeenCalled();
-    expect(component.sortEvent.emit).toHaveBeenCalledWith('caseCategory');
-
-    // click the first example button and verify that sorting is again for case reference
-    startDateButton.dispatchEvent(new Event('click'));
-    fixture.detectChanges();
-    expect(component.sortEvent.emit).toHaveBeenCalled();
-    expect(component.sortEvent.emit).toHaveBeenCalledWith('startDate');
+    expect(element.querySelector('#sort_by_caseName')).toBeNull();
+    expect(element.querySelector('#sort_by_jurisdiction')).toBeNull();
+    expect(element.querySelector('#sort_by_caseCategory')).toBeNull();
+    expect(element.querySelector('#sort_by_startDate')).toBeNull();
+    expect(component.sortEvent.emit).not.toHaveBeenCalled();
   });
 
   describe('act upon deep linking', () => {

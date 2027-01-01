@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit, ChangeDetectionStrategy } from '@angular/core';
 import { CaseNotifier, CaseView, LoadingService } from '@hmcts/ccd-case-ui-toolkit';
 import { Observable, of, Subject, Subscription } from 'rxjs';
 import { catchError, filter, finalize, first, mergeMap, switchMap, take, takeUntil } from 'rxjs/operators';
@@ -13,6 +13,7 @@ import { getAssigneeIdsFromTasks, getAssigneeNameFromList } from '../../../work-
   standalone: false,
   selector: 'exui-tasks-container',
   templateUrl: './tasks-container.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./tasks-container.component.scss'],
 })
 export class TasksContainerComponent implements OnInit, OnDestroy {

@@ -15,7 +15,7 @@ import { JudicialUserModel } from '../../../models/judicialUser.model';
 import { LovRefDataModel } from '../../../models/lovRefData.model';
 import { HearingsService } from '../../../services/hearings.service';
 import { HearingPanelComponent } from './hearing-panel.component';
-import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
+import { provideHttpClient, withInterceptorsFromDi, withXhr } from '@angular/common/http';
 
 describe('HearingPanelComponent', () => {
   let component: HearingPanelComponent;
@@ -299,7 +299,7 @@ describe('HearingPanelComponent', () => {
             },
           },
         },
-        provideHttpClient(withInterceptorsFromDi()),
+        provideHttpClient(withXhr(), withInterceptorsFromDi()),
         provideHttpClientTesting(),
       ],
     }).compileComponents();
@@ -332,7 +332,7 @@ describe('HearingPanelComponent', () => {
     expect(component.validationErrors.length).toBeGreaterThan(0);
   });
 
-  xit('should check form valid', () => {
+  it('should check form valid', () => {
     component.panelJudgeForm.controls.specificPanel.setValue('');
     expect(component.isFormValid()).toBeFalsy();
     component.showSpecificPanel(RadioOptions.YES);
